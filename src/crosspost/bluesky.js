@@ -1,0 +1,137 @@
+// Posting to Bluesky. The record's key is chosen before sending, so asking for
+// that key afterwards tells whether an interrupted attempt went through.
+import { randomInt } from "node:crypto";
+import { NetworkError, call } from "./http.js";
+import { shorten, titleOf, wordsFor } from "./text.js";
+
+const TEXT_LIMIT = 300;
+const TEXT_BYTES = 3000;
+const IMAGE_BYTES = 1_000_000;
+const IMAGE_COUNT = 4;
+const COLLECTION = "app.bsky.feed.post";
+const KEY_ALPHABET = "234567abcdefghijklmnopqrstuvwxyz";
+
+let lastStamp = 0n;
+
+/** A timestamp key (TID): 53 bits of microseconds and 10 random bits. */
+export function newKey(now = Date.now()) {
+  let stamp = BigInt(now) * 1000n;
+  if (stamp <= lastStamp) stamp = lastStamp + 1n;
+  lastStamp = stamp;
+  let value = (stamp << 10n) | BigInt(randomInt(1024));
+  let key = "";
+  for (let i = 0; i < 13; i++) {
+    key = KEY_ALPHABET[Number(value & 31n)] + key;
+    value >>= 5n;
+  }
+  return key;
+}
+
+/** Text and link positions, which Bluesky counts in UTF-8 bytes. */
+export function richText(runs) {
+  let text = "";
+  let bytes = 0;
+  const facets = [];
+  for (const run of runs) {
+    const size = Buffer.byteLength(run.text);
+    if (run.href && size) {
+      facets.push({
+        index: { byteStart: bytes, byteEnd: bytes + size },
+        features: [{ $type: "app.bsky.richtext.facet#link", uri: run.href }],
+      });
+    }
+    text += run.text;
+    bytes += size;
+  }
+  return { text, ...(facets.length ? { facets } : {}) };
+}
+
+export function composeForBluesky(item, page, { withImages }) {
+  const words = wordsFor(item);
+  // With pictures there is no room for a link card, so the link goes in the text.
+  const link = withImages ? [{ text: "\n\n" }, { text: new URL(page).host, href: page }] : [];
+  const room = TEXT_LIMIT - link.reduce((sum, run) => sum + run.text.length, 0);
+  let { runs } = shorten(words.runs, room);
+  for (let limit = room; Buffer.byteLength(richText([...runs, ...link]).text) > TEXT_BYTES; limit -= 20) {
+    ({ runs } = shorten(words.runs, limit));
+  }
+  return { ...richText([...runs, ...link]), title: titleOf(words.paragraphs) || new URL(page).host };
+}
+
+export function bluesky({ handle, appPassword, service = "https://bsky.social", fetchImpl }) {
+  let session = null;
+  const xrpc = (method) => new URL(`/xrpc/${method}`, session?.service ?? service).href;
+
+  async function signIn() {
+    if (session) return session;
+    const { data } = await call(xrpc("com.atproto.server.createSession"), {
+      method: "POST", json: { identifier: handle, password: appPassword }, fetchImpl,
+    });
+    const home = data.didDoc?.service?.find((s) => s.id?.endsWith("#atproto_pds"))?.serviceEndpoint;
+    session = { did: data.did, token: data.accessJwt, service: home?.startsWith("https://") ? home : service };
+    return session;
+  }
+
+  async function authorised(method, options = {}) {
+    const { token } = await signIn();
+    const { query, headers, ...rest } = options;
+    const url = new URL(xrpc(method));
+    if (query) url.search = new URLSearchParams(query);
+    return call(url.href, { ...rest, headers: { ...headers, authorization: `Bearer ${token}` }, fetchImpl });
+  }
+
+  const locate = (did, key) => ({ remoteId: key, url: `https://bsky.app/profile/${did}/post/${key}` });
+
+  return {
+    name: "bluesky",
+    canEdit: false,
+    prepare: () => ({ key: newKey() }),
+
+    /** The post left by an earlier attempt with this key, if there is one. */
+    async findEarlier({ key }) {
+      const { did } = await signIn();
+      try {
+        await authorised("com.atproto.repo.getRecord", { query: { repo: did, collection: COLLECTION, rkey: key } });
+        return locate(did, key);
+      } catch (error) {
+        if (error instanceof NetworkError && (error.status === 404 || /RecordNotFound|could not locate record/i.test(error.message))) return null;
+        throw error;
+      }
+    },
+
+    async create({ item, page, images, attempt }) {
+      const { did } = await signIn();
+      const fitting = images.filter((image) => image.bytes.length <= IMAGE_BYTES).slice(0, IMAGE_COUNT);
+      const uploaded = [];
+      for (const image of fitting) {
+        const { data } = await authorised("com.atproto.repo.uploadBlob", {
+          method: "POST", headers: { "content-type": image.mime }, body: image.bytes,
+        });
+        uploaded.push({ alt: image.alt, image: data.blob });
+      }
+      const { title, ...words } = composeForBluesky(item, page, { withImages: uploaded.length > 0 });
+      const record = {
+        $type: COLLECTION, ...words, createdAt: new Date().toISOString(),
+        ...(item.language ? { langs: [item.language] } : {}),
+        embed: uploaded.length
+          ? { $type: "app.bsky.embed.images", images: uploaded }
+          : { $type: "app.bsky.embed.external", external: { uri: page, title, description: "" } },
+      };
+      await authorised("com.atproto.repo.createRecord", {
+        method: "POST", json: { repo: did, collection: COLLECTION, rkey: attempt.key, record },
+      });
+      return {
+        ...locate(did, attempt.key),
+        ...(uploaded.length < images.length ? { note: `${images.length - uploaded.length} pictures were too large or too many` } : {}),
+      };
+    },
+
+    /** Deleting something already gone succeeds, so this is safe to repeat. */
+    async remove({ remoteId }) {
+      const { did } = await signIn();
+      await authorised("com.atproto.repo.deleteRecord", {
+        method: "POST", json: { repo: did, collection: COLLECTION, rkey: remoteId },
+      });
+    },
+  };
+}
