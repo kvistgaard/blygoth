@@ -104,7 +104,9 @@ export async function publish({ folder, output, store, now = Date.now() }) {
     if (!files.has(`page/${number}/index.html`)) await rm(path.join(output, "page", number), { recursive: true });
   }
   if (events.some(({ kind }) => kind === "withdrawn")) await removeUnusedPictures(output, documents, pins);
-  return { events, problems: [...unreadable, ...problems], warnings: [...warnings, ...metadata.warnings], written, documents, posts, settings };
+  const wrong = [...unreadable, ...problems];
+  await store.write("problems", Object.fromEntries(wrong.map(({ id, message }) => [id, message])));
+  return { events, problems: wrong, warnings: [...warnings, ...metadata.warnings], written, documents, posts, settings };
 }
 
 /** Pictures go with a withdrawn post, unless another post or a pinned version shows them. */

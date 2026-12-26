@@ -6,6 +6,7 @@ on:
 
 permissions:
   contents: write # to save what was found
+  issues: write # to answer where a post was written
 
 concurrency: blygoth # never two at once
 
@@ -32,12 +33,12 @@ jobs:
           PUSH_PRIVATE_KEY: ${{ secrets.PUSH_PRIVATE_KEY }}
           PUSH_CONTACT: ${{ vars.PUSH_CONTACT }}
           WEBMENTION_IO_TOKEN: ${{ secrets.WEBMENTION_IO_TOKEN }}
-      # Copies that could not be sent before are tried again.
+      # Copies that could not be sent before are tried again, and so is anything
+      # written on GitHub that the Write workflow missed.
       - if: vars.BLYG_PUBLISH == 'yes' && !cancelled()
-        uses: kvistgaard/blygoth/publish@main
+        uses: kvistgaard/blygoth/write@main
         with:
           folder: ${{ vars.WEBSITE_FOLDER }}
-          report-mistakes: "no"
         env:
           BLUESKY_HANDLE: ${{ vars.BLUESKY_HANDLE }}
           BLUESKY_APP_PASSWORD: ${{ secrets.BLUESKY_APP_PASSWORD }}

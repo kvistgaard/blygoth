@@ -8,7 +8,7 @@ import { PostError } from "./markdown.js";
 
 export const MIME = { jpg: "image/jpeg", png: "image/png", gif: "image/gif", webp: "image/webp" };
 
-function typeOf(bytes) {
+export function typeOf(bytes) {
   if (bytes.subarray(0, 3).equals(Buffer.from([0xff, 0xd8, 0xff]))) return "jpg";
   if (bytes.subarray(0, 4).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47]))) return "png";
   if (bytes.subarray(0, 4).toString("latin1") === "GIF8") return "gif";

@@ -1,0 +1,40 @@
+name: Write
+# Issues and comments by the owner of this repository become posts. While the
+# variable BLYG_PUBLISH is not "yes", they are saved but not published.
+on:
+  issues:
+    types: [opened, edited]
+  issue_comment:
+    types: [created, edited]
+  workflow_dispatch:
+
+permissions:
+  contents: write # to save the posts
+  issues: write # to answer
+
+concurrency: blygoth # never together with a check
+
+jobs:
+  write:
+    if: github.event_name == 'workflow_dispatch' || github.event.sender.login == github.repository_owner
+    runs-on: ubuntu-slim
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: main # the newest state, also when this run had to wait
+      - if: vars.BLYG_PUBLISH == 'yes'
+        uses: actions/checkout@v7
+        with:
+          repository: ${{ vars.WEBSITE_REPOSITORY }}
+          ssh-key: ${{ secrets.WEBSITE_KEY }}
+          path: website
+      - uses: kvistgaard/blygoth/write@main
+        with:
+          folder: ${{ vars.BLYG_PUBLISH == 'yes' && vars.WEBSITE_FOLDER || '' }}
+        env:
+          BLUESKY_HANDLE: ${{ vars.BLUESKY_HANDLE }}
+          BLUESKY_APP_PASSWORD: ${{ secrets.BLUESKY_APP_PASSWORD }}
+          MASTODON_SERVER: ${{ vars.MASTODON_SERVER }}
+          MASTODON_TOKEN: ${{ secrets.MASTODON_TOKEN }}
+          BUFFER_API_KEY: ${{ secrets.BUFFER_API_KEY }}
