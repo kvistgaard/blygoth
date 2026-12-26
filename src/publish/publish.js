@@ -107,6 +107,8 @@ export async function publish({ folder, output, store, trial = false, now = Date
 
   if (!trial) for (const { id } of events) if (posts.get(id).isNew) await keepId(folder, posts.get(id));
   let written = 0;
+  // A blyg goes online with its first post, not empty.
+  if (!documents.size) files.clear();
   for (const [name, content] of files) if (await put(output, name, content)) written += 1;
   for (const number of await namesIn(path.join(output, "page"))) {
     if (!files.has(`page/${number}/index.html`)) await rm(path.join(output, "page", number), { recursive: true });

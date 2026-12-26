@@ -300,6 +300,13 @@ test("files written by hand, with any name", async () => {
   await assertConformant(site);
 });
 
+test("without a post there is no blyg yet", async () => {
+  const site = await blyg();
+  await writeFile(path.join(site.folder, "posts", "idea.md"), "A draft");
+  assert.equal((await site.run()).written, 0);
+  assert.equal(existsSync(site.output), false);
+});
+
 test("mistakes in files are explained with the file's name", async () => {
   const site = await blyg();
   const put = (name, text) => writeFile(path.join(site.folder, "posts", name), text);
