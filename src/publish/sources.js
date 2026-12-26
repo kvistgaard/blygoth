@@ -87,16 +87,6 @@ export function parsePost(id, source) {
   return { ...post, body };
 }
 
-/** The file for a post, as `parsePost` reads it. */
-export function formatPost({ kind, state, note, networks = [], thread, top, pin = [], language, topics = [], answers, body }) {
-  const settings = {
-    kind: kind === "thread" ? "thread" : "note", state, note, networks: networks.join(" "), thread,
-    "keep at top": top ? "yes" : null, pin: pin.join(" "), language, topics: topics.join(" "), answers,
-  };
-  const lines = Object.entries(settings).filter(([, value]) => value).map(([name, value]) => `${name}: ${value}\n`);
-  return `---\n${lines.join("")}---\n\n${body}\n`;
-}
-
 /** Every post in `posts/`, and what is wrong with the ones that cannot be read. */
 export async function readPosts(folder) {
   const posts = new Map();

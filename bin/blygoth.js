@@ -14,8 +14,6 @@ import { readPosts, readSettings, startPost } from "../src/publish/sources.js";
 import { checkAll, follow, subscriptions, unfollow, writeTimeline } from "../src/reader/sync.js";
 import { clientsFrom, liveCheck, share } from "../src/share.js";
 import { createStore } from "../src/store.js";
-import { answer, collect } from "../src/write/collect.js";
-import { github } from "../src/write/github.js";
 
 /** The other posts were published; the job still ends as failed, so that it is noticed. */
 const SOME_POSTS_FAILED = 3;
@@ -29,8 +27,6 @@ const USAGE = `Usage:
   blygoth new [thread]       start a note, or a note that belongs to a thread
   blygoth new --thread       start a thread
   blygoth publish            write what changed in the posts to BLYG_FOLDER
-  blygoth collect            turn what you wrote in issues on GitHub into posts
-  blygoth answer             say under each issue what became of it
   blygoth share              send copies and mentions of posts that are online
 
 Environment:
@@ -41,8 +37,6 @@ Environment:
   PUSH_PUBLIC_KEY         optional, all three together: phone alerts for new mentions
   PUSH_PRIVATE_KEY        keep this one secret
   PUSH_CONTACT            your address for push services, https: or mailto:
-  GITHUB_TOKEN, GITHUB_REPOSITORY, GITHUB_REPOSITORY_OWNER
-                          for collect and answer; GitHub sets the last two
   SHARE_WAIT              seconds to wait for new posts to come online (default: 0)
   BLUESKY_HANDLE, BLUESKY_APP_PASSWORD, MASTODON_SERVER, MASTODON_TOKEN,
   BUFFER_API_KEY          accounts to send copies to; leave out what you do not use`;
@@ -83,22 +77,6 @@ async function shareNow({ store, fetchUrl, env }) {
     else console.error(`${network}: could not ${action} ${id}: ${message}${final ? "" : " (will try again)"}`);
   }
   for (const { id, to, state, problem } of mentions) console.log(`Mention from ${id} to ${to}: ${state}${problem ? ` (${problem})` : ""}`);
-}
-
-function issuesOf(env) {
-  if (!env.GITHUB_TOKEN || !env.GITHUB_REPOSITORY || !env.GITHUB_REPOSITORY_OWNER) throw new Error("GITHUB_TOKEN, GITHUB_REPOSITORY and GITHUB_REPOSITORY_OWNER are needed");
-  return github({ token: env.GITHUB_TOKEN, repository: env.GITHUB_REPOSITORY, api: env.GITHUB_API_URL });
-}
-
-async function collectNow({ store, fetchUrl, env }) {
-  const count = await collect({ api: issuesOf(env), owner: env.GITHUB_REPOSITORY_OWNER, folder: sourceOf(env), store, fetchUrl });
-  console.log(`${count} posts written or changed`);
-}
-
-async function answerNow({ store, env }) {
-  const documents = env.BLYG_FOLDER ? (await readPublished(env.BLYG_FOLDER)).documents : null;
-  const { labels } = await readSettings(sourceOf(env));
-  await answer({ api: issuesOf(env), folder: sourceOf(env), store, documents, problems: await store.read("problems", {}), labels });
 }
 
 async function check({ store, fetchUrl, env }) {
@@ -143,10 +121,6 @@ async function main([command, argument], env) {
     console.log(await startPost(sourceOf(env), argument === "--thread" ? { kind: "thread" } : { thread: argument ?? null }));
   } else if (command === "publish") {
     await publishNow(context);
-  } else if (command === "collect") {
-    await collectNow(context);
-  } else if (command === "answer") {
-    await answerNow(context);
   } else if (command === "share") {
     await shareNow(context);
   } else if (command === "check") {

@@ -24,7 +24,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Webmentions to the blygs you mention
 - JSON-LD in every page, and `posts.jsonld` for the whole blyg
 - A setting to name blygoth in the footer without a link
-- Writing on GitHub: forms for notes and threads, comments that add to a thread, and pictures
 - Workflows for GitHub that publish, check about every 15 minutes, and follow a blyg
 
 [Unreleased]: https://github.com/kvistgaard/blygoth/commits/main

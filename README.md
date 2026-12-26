@@ -33,10 +33,6 @@ node bin/blygoth.js check                              # fetches new posts and l
 
 `node bin/blygoth.js` alone lists every command, and the environment variables for folders and accounts. On GitHub, the workflows run `publish`, `share` and `check` for you.
 
-### Writing on GitHub
-
-Until there is an app, you can write from a phone's browser. The private repository has two forms, one for notes and one for threads. An issue you open with a form becomes a post, a comment on a thread becomes its next note, and editing either makes a new version. blygoth answers under the issue with the address of the post, or with what is wrong.
-
 ### Posts
 
 A post is one Markdown file with a few settings on top:

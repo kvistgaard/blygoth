@@ -9,34 +9,11 @@ Private data of [blygoth](https://github.com/kvistgaard/blygoth):
 - `data/`: what is followed, the posts fetched from there, notifications, and
   which copies were sent. Only the workflows write here.
 
-`check.yml` runs about every 15 minutes. `write.yml` runs when you write an issue or a
-comment, and `publish.yml` when a file of a post is saved.
+`check.yml` runs about every 15 minutes. `publish.yml` runs when a post is saved.
 
 To follow a blyg or feed, open **Actions → Follow → Run workflow** and enter its
 address. The page of the finished run lists everything followed, each with a key;
 enter a key in the second field to stop following.
-
-## Writing on GitHub
-
-This works in the browser of a phone, without an app:
-
-1. Open **Issues → New issue** and choose **Note** or **Thread**. Keep that page as a
-   bookmark or on the home screen.
-2. Write, choose the networks, and submit. About a minute later an answer appears
-   under your text, with the address of the post or with what is wrong.
-
-- **Add to a thread** with a comment under it. Each comment becomes a note in the thread.
-  For a draft, make the first line of the comment just `draft`.
-- **Change a post** by editing your text or comment. Under **What changed** you can
-  tell readers why.
-- **Take a post down** by changing **What to do** to `Withdraw`. In a comment, make the
-  first line just `withdraw`. Deleting an issue or a comment changes nothing online.
-- **Pictures** can be added as on GitHub. Write what a picture shows after `alt=` or
-  between the square brackets.
-
-Only what the owner of this repository writes is published. The rest of this page is
-about the files behind it, which offer a few more settings. A later edit on GitHub
-replaces the text in the file and keeps those settings.
 
 ## A post
 
