@@ -119,6 +119,13 @@ export function shorten(runs, limit, measure = (run) => graphemes(run.text).leng
   return { runs: [...kept, { text: "…" }], cut: true };
 }
 
+/** For networks without labelled links: a label followed by its address. */
+export function spellLinks(runs) {
+  return runs.flatMap((run) => (run.href && run.href !== run.text
+    ? [{ text: `${run.text} (` }, { text: run.href, href: run.href }, { text: ")" }]
+    : [run]));
+}
+
 /** The post's first heading or line, for a link card. */
 export function titleOf(paragraphs, limit = 100) {
   return paragraphs.length ? plain(shorten(paragraphs[0].map(({ text }) => ({ text })), limit).runs) : "";

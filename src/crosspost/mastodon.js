@@ -3,18 +3,11 @@
 import { randomUUID } from "node:crypto";
 import { setTimeout as sleep } from "node:timers/promises";
 import { NetworkError, call } from "./http.js";
-import { graphemes, shorten, wordsFor } from "./text.js";
+import { graphemes, shorten, spellLinks, wordsFor } from "./text.js";
 
 const KEY_LIFETIME = 50 * 60 * 1000;
 const THREAD_OPENING = 500;
 const FALLBACK = { characters: 500, perUrl: 23, images: 4 };
-
-/** Mastodon has no labelled links, so a label is followed by its address. */
-function spellLinks(runs) {
-  return runs.flatMap((run) => (run.href && run.href !== run.text
-    ? [{ text: `${run.text} (` }, { text: run.href, href: run.href }, { text: ")" }]
-    : [run]));
-}
 
 export function composeForMastodon(item, page, limits = FALLBACK) {
   const words = wordsFor(item);

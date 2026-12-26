@@ -9,10 +9,11 @@ const MINUTE = 60_000;
 const FIRST_RETRY = 5 * MINUTE;
 const LAST_RETRY = 12 * 60 * MINUTE;
 const TRIES = 8;
+const CONFIRM_FOR = 24 * 60 * MINUTE;
 const PICTURES = new Set(["image/jpeg", "image/png", "image/webp", "image/gif"]);
 
 /**
- * What one copy needs: "create", "edit", "remove" or null.
+ * What one copy needs: "create", "edit", "remove", "confirm" or null.
  * `selected` is the owner's choice for this post and network.
  */
 export function nextAction(item, copy, { selected, canEdit }) {
@@ -21,6 +22,7 @@ export function nextAction(item, copy, { selected, canEdit }) {
   if (item.kind === "withdrawn") return exists || pending ? "remove" : null;
   if (copy?.status === "removed") return null; // bringing a post back is a new decision
   if (!exists) return selected || pending ? "create" : null;
+  if (copy.unconfirmed) return "confirm";
   if (canEdit && selected && item.version > copy.version) return "edit";
   return null;
 }
@@ -53,9 +55,10 @@ export async function crosspost({ posts, clients, store, isLive, fetchUrl, now =
       ledger[item.id] = copies;
       if (!sameTask) delete record.failure;
       try {
-        await perform(action, { item, client, record, save, fetchUrl, now });
+        const news = await perform(action, { item, client, record, save, fetchUrl, now });
         delete record.failure;
-        results.push({ id: item.id, network: client.name, action, ok: true, url: record.url ?? null });
+        // `byHand` is something only the owner can do; `url` is where.
+        if (news !== null) results.push({ id: item.id, network: client.name, action, ok: true, url: record.url ?? null, ...news });
       } catch (error) {
         if (error.status === 401 || error.status === 403) {
           // The account is the problem, not this post: leave every post as it was.
@@ -64,6 +67,8 @@ export async function crosspost({ posts, clients, store, isLive, fetchUrl, now =
           await save();
           continue;
         }
+        // Accepted earlier but never published: there is no copy after all.
+        if (action === "confirm" && !error.retry) for (const key of ["status", "remoteId", "url", "unconfirmed", "postedAt"]) delete record[key];
         const retry = error instanceof NetworkError && error.retry;
         const tries = (record.failure?.tries ?? 0) + 1;
         const wait = Math.max(Math.min(FIRST_RETRY * 2 ** (tries - 1), LAST_RETRY), error.retryAfterMs ?? 0);
@@ -80,6 +85,7 @@ export async function crosspost({ posts, clients, store, isLive, fetchUrl, now =
   return results;
 }
 
+/** Returns what to tell the owner besides success, or null when there is nothing to tell yet. */
 async function perform(action, { item, client, record, save, fetchUrl, now }) {
   const page = pageOf(item);
   const post = async () => ({ item, page, images: await picturesOf(item, fetchUrl) });
@@ -89,15 +95,21 @@ async function perform(action, { item, client, record, save, fetchUrl, now }) {
       const earlier = await client.findEarlier(record.attempt, { page, now, willRepeat: false });
       if (earlier) Object.assign(record, earlier);
     }
-    if (record.remoteId) await client.remove({ remoteId: record.remoteId });
-    delete record.attempt;
-    delete record.url;
+    const left = record.remoteId ? await client.remove({ remoteId: record.remoteId, url: record.url ?? null }) : null;
+    for (const key of ["attempt", "url", "unconfirmed", "postedAt"]) delete record[key];
     Object.assign(record, { status: "removed" });
-    return;
+    return left ?? {};
   }
   if (action === "edit") {
     Object.assign(record, await client.edit({ ...await post(), remoteId: record.remoteId }), { version: item.version });
-    return;
+    return {};
+  }
+  if (action === "confirm") {
+    Object.assign(record, await client.confirm({ remoteId: record.remoteId }));
+    if (!record.unconfirmed) return settled(record);
+    if (now - record.postedAt < CONFIRM_FOR) return null;
+    settled(record);
+    return { byHand: "No address for this copy arrived within a day; check whether it was published" };
   }
   const willRepeat = record.attempt?.version === item.version;
   let posted = record.attempt ? await client.findEarlier(record.attempt, { page, now, willRepeat }) : null;
@@ -114,6 +126,15 @@ async function perform(action, { item, client, record, save, fetchUrl, now }) {
   }
   Object.assign(record, posted, { status: "posted", version });
   delete record.attempt;
+  if (record.unconfirmed) record.postedAt = now;
+  else settled(record);
+  return {};
+}
+
+function settled(record) {
+  delete record.unconfirmed;
+  delete record.postedAt;
+  return {};
 }
 
 async function picturesOf(item, fetchUrl) {
@@ -124,7 +145,7 @@ async function picturesOf(item, fetchUrl) {
     if (!url) continue;
     const response = await fetchUrl(url, { maxBytes: 20_000_000 });
     if (response.status !== 200) throw new NetworkError(`The picture ${url} answered ${response.status}`, { retry: true });
-    pictures.push({ bytes: response.body, mime: media.mime, alt: media.alt ?? "", name: url.split("/").at(-1) });
+    pictures.push({ bytes: response.body, mime: media.mime, alt: media.alt ?? "", name: url.split("/").at(-1), url });
   }
   return pictures;
 }
