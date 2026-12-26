@@ -5,6 +5,7 @@ Private data of [blygoth](https://github.com/kvistgaard/blygoth):
 - `settings.json`: address, title, author and language of the blyg.
 - `posts/`: one file per post, drafts included.
 - `pictures/`: pictures used in posts, written as `![what it shows](pictures/name.jpg)`.
+  Places and other private data in them are removed before publishing.
 - `data/`: what is followed, the posts fetched from there, notifications, and
   which copies were sent. Only the workflows write here.
 

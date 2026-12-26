@@ -17,7 +17,7 @@ const SPEC = process.env.BLYGGER_SPEC;
 const REMOTE = "1vgtgz0gq5b2c9k7d3m8r4n6xy";
 const DAY = 86_400_000;
 const START = Date.parse("2026-12-20T10:00:00Z");
-const PNG = Buffer.from("89504e470d0a1a0a0000000d49484452", "hex");
+const PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==", "base64");
 
 /** A blyg in a temporary folder, with a clock that moves on one day per run. */
 async function blyg(settings = {}) {
@@ -170,7 +170,7 @@ test("posts cannot quote each other in a circle", async () => {
 test("a pinned version stays when the post changes and is withdrawn", async () => {
   const site = await blyg();
   await writeFile(path.join(site.folder, "pictures", "one two.png"), PNG);
-  await writeFile(path.join(site.folder, "pictures", "b.png"), Buffer.concat([PNG, Buffer.from("b")]));
+  await writeFile(path.join(site.folder, "pictures", "b.png"), Buffer.concat([PNG.subarray(0, 33), Buffer.from("0000000970485973000000010000000100", "hex"), Buffer.from("00000000", "hex"), PNG.subarray(33)]));
   await site.write(ID.a, "pin: 1", "With a ![small dot](pictures/one%20two.png)");
   await site.run();
   const { media: [picture] } = await site.item(ID.a);
@@ -244,11 +244,47 @@ test("a photo loses its private data but not its direction", () => {
   const scan = Buffer.concat([segment(0xda, Buffer.from([1])), Buffer.from([5, 0xff, 0, 7, 0xff, 0xd0, 8])]);
   const photo = Buffer.concat([Buffer.from([0xff, 0xd8]), segment(0xe1, exif), segment(0xed, Buffer.from("Sofia")), segment(0xdb, Buffer.from([9])),
     scan, segment(0xc4, Buffer.from([3])), scan, Buffer.from([0xff, 0xd9]), Buffer.from("a film")]);
-  const clean = withoutPrivateData(photo);
+  const clean = withoutPrivateData(photo, "jpg");
   assert.equal(clean.includes("Sofia"), false);
   assert.equal(clean.includes("a film"), false);
   assert.equal(clean.includes(Buffer.from([0x88, 0x25])) || clean.includes(Buffer.from([0x25, 0x88])), false);
   assert.equal(clean.readUInt16BE(30), 6);
   assert.deepEqual(clean.subarray(38), Buffer.concat([segment(0xdb, Buffer.from([9])), scan, segment(0xc4, Buffer.from([3])), scan, Buffer.from([0xff, 0xd9])]));
-  assert.deepEqual(withoutPrivateData(clean), clean);
+  assert.deepEqual(withoutPrivateData(clean, "jpg"), clean);
+});
+
+test("pictures of other kinds lose their private data too", () => {
+  const le = (n) => { const b = Buffer.alloc(4); b.writeUInt32LE(n); return b; };
+  const be = (n) => { const b = Buffer.alloc(4); b.writeUInt32BE(n); return b; };
+  const png = (name, data) => Buffer.concat([be(data.length), Buffer.from(name), data, be(0)]);
+  const withText = Buffer.concat([PNG.subarray(0, 33), png("tEXt", Buffer.from("Comment\0Sofia")), png("eXIf", Buffer.from("Sofia")), PNG.subarray(33), Buffer.from("Sofia")]);
+  assert.deepEqual(withoutPrivateData(withText, "png"), PNG);
+
+  const webp = (...chunks) => {
+    const body = Buffer.concat([Buffer.from("WEBP"), ...chunks.map(([name, data]) => Buffer.concat([Buffer.from(name), le(data.length), data, Buffer.alloc(data.length % 2)]))]);
+    return Buffer.concat([Buffer.from("RIFF"), le(body.length), body]);
+  };
+  const features = (flags) => Buffer.from([flags, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
+  const pixels = ["VP8L", Buffer.from([1, 2, 3])];
+  assert.deepEqual(
+    withoutPrivateData(webp(["VP8X", features(0x1c)], pixels, ["EXIF", Buffer.from("Sofia")], ["XMP ", Buffer.from("Sofia")]), "webp"),
+    webp(["VP8X", features(0x10)], pixels),
+  );
+
+  const head = Buffer.from("GIF89a\x01\0\x01\0\0\0\0", "latin1");
+  const frame = Buffer.from([0x2c, 0, 0, 0, 0, 1, 0, 1, 0, 0, 2, 1, 0x44, 0]);
+  const comment = Buffer.from("!\xfe\x05Sofia\0", "latin1");
+  assert.deepEqual(withoutPrivateData(Buffer.concat([head, comment, frame, Buffer.from(";Sofia")]), "gif"), Buffer.concat([head, frame, Buffer.from(";")]));
+});
+
+test("a picture that cannot be followed to its end is refused", async () => {
+  const site = await blyg();
+  for (const [type, bytes] of [["png", PNG.subarray(0, 50)], ["webp", Buffer.from("RIFF\xff\0\0\0WEBPVP8 ", "latin1")], ["gif", Buffer.from("GIF89a\x01\0\x01\0\0\0\0!", "latin1")], ["jpg", Buffer.from([0xff, 0xd8, 0xff, 0xe1, 0xff, 0xff, 1])]]) {
+    assert.throws(() => withoutPrivateData(bytes, type), RangeError, type);
+  }
+  await writeFile(path.join(site.folder, "pictures", "a.png"), PNG.subarray(0, 50));
+  await site.write(ID.a, "", "![x](pictures/a.png)");
+  const { problems, events } = await site.run();
+  assert.equal(events.length, 0);
+  assert.match(problems[0].message, /cannot be removed/);
 });
