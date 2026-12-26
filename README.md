@@ -4,7 +4,7 @@ Notes and threads on your own site, with copies on social media.
 
 Blygoth is a client for [Blygger](https://blygger.org/), a decentralized publishing protocol. A site that uses it is called a *blyg*.
 
-You write posts in the app or directly on GitHub, and blygoth publishes them as a static site and optionally sends copies to Bluesky, Mastodon and other networks. It also follows other people's blygs and feeds, and finds the posts that respond to yours.
+You write posts in the app or directly on GitHub, and blygoth publishes them as a static site and optionally sends copies to Bluesky, Mastodon and other networks. It also follows other people's blygs, and finds the posts that respond to yours.
 
 There are two ways to write and publish:
 
@@ -49,7 +49,7 @@ Skip this step if you already have a site on GitHub Pages.
    |---|---|
    | `origin` | the address of your blyg, such as `https://you.github.io/blyg/`. It can't be changed after your first post. |
    | `title`, `subtitle` | what stands at the top of the page |
-   | `author` | your name; your homepage as `url`; and as `id` the same address with `#me` at the end |
+   | `author` | your name; your homepage as `url`; and as `id` the IRI that identifies you, such as `https://example.com/#me` or your ORCID address. If you don't have one, use your homepage address with `#me` at the end |
    | `language`, `timezone` | such as `en` and `Europe/Paris` |
 
 4. Save it on GitHub:
