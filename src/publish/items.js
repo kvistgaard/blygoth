@@ -66,10 +66,15 @@ export async function publishPosts({ posts, documents, pins, held, settings, fol
     return { ...target, cited };
   }
 
+  /** Published notes of a thread whose files are gone or cannot be read: they stay online, so they stay in it. */
+  const lostNotes = (post) => (documents.get(post.id)?.transclusions ?? [])
+    .filter(({ id, origin: from }) => !from && !posts.has(id) && isShown(id));
+
   /** The thread's own text, then every published note that was written for it. */
   function withNotes(post, body) {
     const notes = [...posts.values()]
       .filter((note) => note.thread === post.id && isShown(note.id))
+      .concat(lostNotes(post))
       .sort((a, b) => documents.get(a.id).created.localeCompare(documents.get(b.id).created) || a.id.localeCompare(b.id))
       .filter(({ id }) => !new RegExp(`^\\s*!\\[\\[${id}\\b`, "m").test(body));
     return [body, ...notes.map(({ id }) => `![[${id}]]`)].filter(Boolean).join("\n\n");

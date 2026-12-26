@@ -5,8 +5,15 @@
 set -euo pipefail
 
 here="$(cd "$(dirname "$0")/.." && pwd)"
-export BLYG_FOLDER="$1/$2"
 result=0
+
+# Publishing is switched off: say what would happen, and keep nothing.
+if [ "${BLYG_TRIAL:-no}" = yes ]; then
+  BLYG_FOLDER="$(mktemp -d)"
+  export BLYG_FOLDER
+  exec node "$here/bin/blygoth.js" publish
+fi
+export BLYG_FOLDER="$1/$2"
 
 publish() {
   local code=0
@@ -14,6 +21,8 @@ publish() {
   # 3: some posts have a mistake in them; the others are published all the same.
   if [ "$code" -ne 0 ] && [ "$code" -ne 3 ]; then exit "$code"; fi
   result=$code
+  # First the ids of new posts: without them a post could be published twice.
+  bash "$here/scripts/save.sh" . posts "Record the ids of new posts"
   bash "$here/scripts/save.sh" "$1" "$2" "Update the blyg"
 }
 
@@ -22,7 +31,7 @@ publish "$@"
 shared=0
 node "$here/bin/blygoth.js" share || shared=$?
 bash "$here/scripts/save.sh" . data "Record what was sent"
-publish "$@"
+BLYG_REPORT=no publish "$@"
 if [ "$shared" -ne 0 ]; then exit "$shared"; fi
 # The regular check would report the same mistake every 15 minutes.
 if [ "${REPORT_MISTAKES:-yes}" = yes ]; then exit "$result"; fi

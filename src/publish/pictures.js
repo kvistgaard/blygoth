@@ -206,13 +206,19 @@ const CLEANERS = { jpg: cleanJpeg, png: cleanPng, webp: cleanWebp, gif: cleanGif
  */
 export const withoutPrivateData = (bytes, type) => CLEANERS[type](bytes);
 
-const PICTURE = /(!\[(?:[^\]\\]|\\.)*\]\(\s*<?)(pictures\/[^\s)>]+)/g;
+// `../pictures/` is how a file in posts/ reaches the folder, so previews show the picture.
+const PICTURE = /(!\[(?:[^\]\\]|\\.)*\]\(\s*<?)(?:\.{0,2}\/)?(pictures\/[^\s)>]+)/g;
+const WITH_SPACES = /(!\[(?:[^\]\\]|\\.)*\]\(\s*)((?:\.{0,2}\/)?pictures\/[^)<>"\n]*?\.(?:jpe?g|png|gif|webp))(?=\s*[)"])/gi;
 
 /**
  * Give each picture from the author's `pictures/` folder its public address in
  * the text. Returns the text and the files to publish.
  */
-export async function placePictures(markdown, folder) {
+export async function placePictures(source, folder) {
+  if (source.includes("](https://github.com/user-attachments/") || source.includes('src="https://github.com/user-attachments/')) {
+    throw new PostError("A picture was added through GitHub's editor, where only you can see it. Upload it to the folder pictures, and write ![what it shows](../pictures/its-name.jpg)");
+  }
+  const markdown = source.replace(WITH_SPACES, (_, start, name) => start + name.replaceAll(" ", "%20"));
   const files = new Map();
   const names = new Map();
   for (const [, , name] of markdown.matchAll(PICTURE)) {
@@ -223,7 +229,7 @@ export async function placePictures(markdown, folder) {
     try {
       bytes = await readFile(file);
     } catch {
-      throw new PostError(`The picture ${name} is missing`);
+      throw new PostError(`${decodeURI(name)} is missing. Upload the picture to the folder pictures; capital letters in its name count`);
     }
     const type = typeOf(bytes);
     if (!type) throw new PostError(`${name} is not a JPEG, PNG, GIF or WebP picture`);

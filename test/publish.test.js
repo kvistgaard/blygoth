@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
-import { mkdir, mkdtemp, readFile, readdir, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, readdir, rename, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
@@ -9,6 +9,7 @@ import { keyOf } from "../src/reader/sync.js";
 import { sanitize, textContent } from "../src/publish/html.js";
 import { withoutPrivateData } from "../src/publish/pictures.js";
 import { publish } from "../src/publish/publish.js";
+import { annotations, summary } from "../src/publish/report.js";
 import { newId, parsePost, readSettings } from "../src/publish/sources.js";
 import { createStore } from "../src/store.js";
 import { ID, ME, OTHER, makeItem } from "./helpers.js";
@@ -251,6 +252,77 @@ test("the link to blygoth can be left out", async () => {
     }
     await assertConformant(site);
   }
+});
+
+test("files written by hand, with any name", async () => {
+  const site = await blyg();
+  const file = (name) => path.join(site.folder, "posts", name);
+  const put = (name, text) => writeFile(file(name), text);
+  await put("My thread.md", "---\r\nstate: publish\r\n---\r\n# Building\r\n\r\nWhat this is about.\r\n");
+  await put("first.md", "---\nstate: publish\nthread: my thread.md\nnetworks: [Bluesky, x]\n---\nFirst note, see [[Hello | that]].\n");
+  await put("hello.md", "---\nstate: \"published\"\n---\nHello");
+  await put("idea.md", "Only an idea.");
+  await put("README.md", "About this folder");
+  await writeFile(path.join(site.folder, "pictures", "one two.png"), PNG);
+  await put("dot.md", "---\nstate: publish\n---\n![dot](../pictures/one two.png)");
+
+  const trial = await publish({ folder: site.folder, output: path.join(site.folder, "trial"), store: site.store, trial: true });
+  assert.deepEqual([trial.events.length, trial.problems], [4, []]);
+  assert.doesNotMatch(await readFile(file("hello.md"), "utf8"), /id:/);
+  assert.match(summary(trial, { trial: true }), /nothing went online[\s\S]*Ready to publish[\s\S]*\*\*My thread\*\*, a thread[\s\S]*Drafts\n\n- \*\*idea\*\*/);
+
+  const { documents, posts } = await site.run();
+  assert.equal(documents.size, 4);
+  const idOf = (name) => [...posts.values()].find((post) => post.name === name).id;
+  const [thread, first, hello] = ["My thread", "first", "hello"].map(idOf);
+  assert.match(await readFile(file("My thread.md"), "utf8"), new RegExp(`^---\r\nid: ${thread}\r\nstate: publish\r\n---\r\n# Building`));
+  assert.equal(await readFile(file("idea.md"), "utf8"), "Only an idea.");
+  assert.deepEqual((await site.item(thread)).transclusions, [{ id: first, version: 1 }]);
+  assert.deepEqual((await site.item(first)).links, [{ id: hello }]);
+  assert.deepEqual(posts.get(first).networks, ["bluesky", "x"]);
+  assert.equal((await site.run()).written, 0);
+
+  // Another name, and no title any more: still the same thread.
+  await rename(file("My thread.md"), file("renamed.md"));
+  await put("renamed.md", `---\nid: ${thread}\nstate: publish\n---\nNo title now.`);
+  await put("first.md", (await readFile(file("first.md"), "utf8")).replace("my thread.md", "renamed"));
+  await put("hello.md", (await readFile(file("hello.md"), "utf8")).replace("Hello", "Hello again"));
+  const second = await site.run();
+  assert.deepEqual([second.problems, second.events.map((e) => [e.id, e.version])], [[], [[hello, 2], [thread, 2]]]);
+  assert.equal(second.documents.get(thread).kind, "thread");
+
+  // A note that cannot be read, or whose file is gone, stays where it was.
+  await put("first.md", "---\nstat: publish\n---\nx");
+  assert.equal((await site.run()).events.length, 0);
+  await rm(file("first.md"));
+  const { events, written } = await site.run();
+  assert.deepEqual([events.length, written], [0, 0]);
+  await assertConformant(site);
+});
+
+test("mistakes in files are explained with the file's name", async () => {
+  const site = await blyg();
+  const put = (name, text) => writeFile(path.join(site.folder, "posts", name), text);
+  const good = "---\nstate: publish\n---\n";
+  await put("a.md", "state: publish\n\nNo hyphens");
+  await put("b.md", "\u2014\nstate: publish\n\u2014\nWrong hyphens");
+  await put("c.md", "---\nstate: publsh\n---\nx");
+  await put("d.md", "---\nstate: publish\nthread: nowhere\n---\nx");
+  await put("e.txt", "x");
+  await put("f.md", `${good}[[g]]`);
+  await put("g.md", "Draft");
+  await put("h.md", `${good}![x](../pictures/No.jpg)`);
+  await put("i.md", `${good}![x](https://github.com/user-attachments/assets/1)`);
+  await put("j.md", `---\nid: ${ID.a}\nstate: publish\n---\nx`);
+  await put("k.md", `---\nid: ${ID.a}\nstate: publish\n---\nx`);
+  const result = await site.run();
+  const said = Object.fromEntries(result.problems.map(({ id, message }) => [id, message]));
+  for (const [name, expected] of Object.entries({
+    a: /three hyphens/, b: /three hyphens/, c: /Write draft, publish or withdrawn/, d: /no file nowhere\.md/, "e.txt": /end in \.md/,
+    f: /^g is not published/, h: /^pictures\/No\.jpg is missing/, i: /Upload it to the folder pictures/, j: /k\.md has the same id/, k: /j\.md has the same id/,
+  })) assert.match(said[name] ?? "", expected, name);
+  assert.deepEqual([result.events.length, result.problems.length], [0, 10]);
+  assert.ok(annotations(result).includes("::error file=posts/f.md::f: g is not published."));
 });
 
 test("older posts move to further pages", async () => {

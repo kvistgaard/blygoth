@@ -6,7 +6,7 @@ blygoth is a client for [Blygger](https://blygger.org/), an open format for pers
 
 It runs on GitHub Actions and GitHub Pages, or on any computer with Node.js. It needs no server.
 
-blygoth is in development. It is tested on samples, not yet with real accounts on the networks, and there is no app yet.
+blygoth is in development. It is tested on samples, not yet with real accounts on the networks, and there is no app yet. Posts are written as Markdown files.
 
 ## Installation
 
@@ -35,18 +35,28 @@ node bin/blygoth.js check                              # fetches new posts and l
 
 ### Posts
 
-A post is one Markdown file with a few settings on top:
+A post is one Markdown file in your private repository. Write it in any editor, or in GitHub's, also in a phone's browser:
 
 ```markdown
 ---
-kind: note
 state: publish
 networks: bluesky mastodon
 ---
 Autonomy is not independence.
 ```
 
-A post is a draft until its state is `publish`. A thread can quote other posts, and it grows with every note written for it. The [setup README](setup/blygoth-data/README.md#a-post) describes all settings.
+The file can have any name. A post is a draft until its state is `publish`. When you save a published post, blygoth puts it online, and when you save it again, it makes a new version.
+
+| To | Write |
+|---|---|
+| start a thread | a title (`# …`) as the first line of the text |
+| add a note to a thread | `thread:` and the name of the thread's file |
+| say what changed | `note:` and a few words for readers |
+| show a picture | `![what it shows](../pictures/name.jpg)`, with the picture in the folder `pictures` |
+| link to another post | `[[name of its file]]` |
+| take a post down | `state: withdrawn` |
+
+If something is wrong with a post, the others are published all the same, and the page of the run on GitHub says what to correct. The [setup README](setup/blygoth-data/README.md) has links that open a new post, and a list of all settings.
 
 ### What `publish` writes
 

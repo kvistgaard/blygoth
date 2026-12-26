@@ -11,7 +11,7 @@ import { heldItems, publishPosts } from "./items.js";
 import { FILE as METADATA_FILE, buildMetadata, combined } from "./metadata.js";
 import { metadataProblems } from "./metadata-check.js";
 import { buildPages, subtitleText } from "./pages.js";
-import { readPosts, readSettings } from "./sources.js";
+import { keepId, readPosts, readSettings } from "./sources.js";
 
 const SITE = path.join(path.dirname(fileURLToPath(import.meta.url)), "../site");
 const json = (value) => `${JSON.stringify(value, null, 2)}\n`;
@@ -54,13 +54,18 @@ async function put(output, name, content) {
 /**
  * `folder` holds settings.json, posts/ and pictures/; `output` is the
  * published blyg; `store` holds the reader's posts and the list of copies.
+ * A `trial` changes nothing in `folder`.
  */
-export async function publish({ folder, output, store, now = Date.now() }) {
+export async function publish({ folder, output, store, trial = false, now = Date.now() }) {
   const settings = await readSettings(folder);
   const { posts, problems: unreadable } = await readPosts(folder);
   const { documents, pins } = await readPublished(output);
   for (const { id, origin } of documents.values()) {
     if (origin !== settings.origin) throw new Error(`${id} was published at ${origin}, not at ${settings.origin}`);
+  }
+  // What was not decided by the author stays as it was published.
+  for (const post of posts.values()) {
+    if (post.isGuess && documents.get(post.id)?.page.startsWith("t/")) post.kind = "thread";
   }
   const held = await heldItems(store);
   const { events, problems, warnings, pictures } = await publishPosts({ posts, documents, pins, held, settings, folder, now });
@@ -73,7 +78,9 @@ export async function publish({ folder, output, store, now = Date.now() }) {
     else delete doc.syndication;
   }
 
-  const about = (id) => posts.get(id) ?? {};
+  const threadOf = (id) => [...documents.values()].find((doc) =>
+    doc.kind === "thread" && doc.content_md.split("\n").includes(`![[${id}]]`))?.id ?? null;
+  const about = (id) => posts.get(id) ?? { thread: threadOf(id) };
   const before = await readFile(path.join(output, "blyg.json"), "utf8").then(JSON.parse, absent);
   const saidBefore = await readFile(path.join(output, METADATA_FILE), "utf8").then(JSON.parse, absent);
   const topicsOf = (id) => {
@@ -98,13 +105,19 @@ export async function publish({ folder, output, store, now = Date.now() }) {
   const faults = metadataProblems({ metadata, before: saidBefore, files, documents });
   if (faults.length) throw new Error(`Nothing was written, because the metadata is not right:\n${faults.join("\n")}`);
 
+  if (!trial) for (const { id } of events) if (posts.get(id).isNew) await keepId(folder, posts.get(id));
   let written = 0;
   for (const [name, content] of files) if (await put(output, name, content)) written += 1;
   for (const number of await namesIn(path.join(output, "page"))) {
     if (!files.has(`page/${number}/index.html`)) await rm(path.join(output, "page", number), { recursive: true });
   }
   if (events.some(({ kind }) => kind === "withdrawn")) await removeUnusedPictures(output, documents, pins);
-  return { events, problems: [...unreadable, ...problems], warnings: [...warnings, ...metadata.warnings], written, documents, posts, settings };
+  // Authors know their posts by the names of the files.
+  const named = ({ id, message }) => ({
+    id: posts.get(id)?.name ?? id,
+    message: [...posts.values()].reduce((text, post) => text.replaceAll(post.id, post.name), message),
+  });
+  return { events, problems: [...unreadable, ...problems.map(named)], warnings: [...warnings, ...metadata.warnings].map(named), written, documents, posts, settings };
 }
 
 /** Pictures go with a withdrawn post, unless another post or a pinned version shows them. */

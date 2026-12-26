@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Everything blygoth does, from a terminal or a timed job.
-import { readFile } from "node:fs/promises";
+import { appendFile, readFile } from "node:fs/promises";
 import path from "node:path";
 import { sendAlerts } from "../src/alerts/alerts.js";
 import { createKeys } from "../src/alerts/push.js";
@@ -10,6 +10,7 @@ import { webmentionIo } from "../src/mentions/inbox.js";
 import { describeOwnBlyg } from "../src/mentions/verify.js";
 import { createFetcher } from "../src/net/fetch.js";
 import { publish, readPublished } from "../src/publish/publish.js";
+import { annotations, consoleLines, summary } from "../src/publish/report.js";
 import { readPosts, readSettings, startPost } from "../src/publish/sources.js";
 import { checkAll, follow, subscriptions, unfollow, writeTimeline } from "../src/reader/sync.js";
 import { clientsFrom, liveCheck, share } from "../src/share.js";
@@ -33,6 +34,7 @@ Environment:
   BLYG_DATA               folder for everything stored (default: ./data)
   BLYG_SOURCE             folder with settings.json, posts/ and pictures/ (default: .)
   BLYG_FOLDER             your published blyg on this computer; needed for publishing and mentions
+  BLYG_TRIAL              yes: publishing changes no post file
   WEBMENTION_IO_TOKEN     optional; also collects mentions from webmention.io
   PUSH_PUBLIC_KEY         optional, all three together: phone alerts for new mentions
   PUSH_PRIVATE_KEY        keep this one secret
@@ -57,11 +59,14 @@ async function ownBlyg(env) {
 }
 
 async function publishNow({ store, env }) {
-  const { events, problems, warnings } = await publish({ folder: sourceOf(env), output: outputOf(env), store });
-  for (const { id, version, kind } of events) console.log(`${kind === "withdrawn" ? "Withdrew" : "Published"} ${id}, version ${version}`);
-  for (const { id, message } of warnings) console.error(`Note on ${id}: ${message}`);
-  for (const { id, message } of problems) console.error(`Not published: ${id}: ${message}`);
-  if (problems.length) process.exitCode = SOME_POSTS_FAILED;
+  const trial = env.BLYG_TRIAL === "yes";
+  const result = await publish({ folder: sourceOf(env), output: outputOf(env), store, trial });
+  for (const line of consoleLines(result)) console.log(line);
+  if (env.GITHUB_ACTIONS && env.BLYG_REPORT !== "no") {
+    for (const line of annotations(result)) console.log(line);
+    if (env.GITHUB_STEP_SUMMARY) await appendFile(env.GITHUB_STEP_SUMMARY, summary(result, { trial }));
+  }
+  if (result.problems.length) process.exitCode = SOME_POSTS_FAILED;
 }
 
 async function shareNow({ store, fetchUrl, env }) {

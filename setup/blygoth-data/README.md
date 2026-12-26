@@ -1,6 +1,73 @@
 # blygoth-data
 
-Private data of [blygoth](https://github.com/kvistgaard/blygoth):
+Your posts and private data for [blygoth](https://github.com/kvistgaard/blygoth).
+
+## Write a post
+
+A post is a Markdown file in the folder `posts`. You can write it in GitHub's editor,
+on a computer or in a phone's browser. These links open a new file with the settings
+already in it:
+
+- **[New note](../../new/main/posts?value=---%0Astate%3A%20draft%0Anetworks%3A%20%0A---%0AWrite%20here.%0A)**: a short text without a title.
+- **[New thread](../../new/main/posts?value=---%0Astate%3A%20draft%0Anetworks%3A%20%0Akeep%20at%20top%3A%20no%0A---%0A%23%20Title%0A%0AWrite%20here.%0A)**: a text with a title. You can add notes to it later.
+- **[Add a note to a thread](../../new/main/posts?value=---%0Astate%3A%20draft%0Athread%3A%20name-of-the-thread-file%0Anetworks%3A%20%0A---%0AWrite%20here.%0A)**: write the name of the thread's file after `thread:`.
+
+Give the file any name that ends in `.md`, write, and press **Commit changes**. The
+file looks like this:
+
+```
+---
+state: draft
+networks: bluesky mastodon
+---
+Autonomy is not independence.
+```
+
+- **Nothing goes out while it says `draft`.** Change it to `publish` when the post is
+  ready. About a minute later it is online.
+- **Networks** can be bluesky, mastodon, substack, x and linkedin. Leave the line empty to
+  publish only on your blyg.
+- **Change a published post** by editing its file. Add `note: what changed` to tell readers
+  why. To work on a longer change, set the state back to `draft`: what is online stays
+  as it was.
+- **Take a post down** with `state: withdrawn`. Deleting the file changes nothing online.
+- **Pictures**: [upload the picture](../../upload/main/pictures) to the folder `pictures`, then
+  write `![what it shows](../pictures/name.jpg)`. Places and other private data in it are
+  removed before publishing.
+- **Link to another post of yours** with `[[name-of-its-file]]` or
+  `[[name-of-its-file | words to show]]`. In a thread, `![[name-of-its-file]]` on a line of
+  its own quotes it.
+
+Dates are filled in for you. So is a line with an `id` when a post is first published.
+Leave that line as it is: it lets you rename the file. If you copy a file to start a
+new post, delete the line in the copy.
+
+If something is wrong, GitHub sends you an e-mail that the run failed. The
+[page of the run](../../actions/workflows/publish.yml) says what to correct. It also lists what was
+published and which drafts are waiting.
+
+### All settings
+
+```
+state: draft                draft, publish or withdrawn
+networks: bluesky mastodon  optional: any of bluesky, mastodon, substack, x, linkedin
+thread: building-my-client  optional: the file of the thread this note belongs to
+note: Corrected a date      optional: what changed in this version; readers see it
+keep at top: yes            optional
+pin: 1                      optional: versions to keep online for good
+answers: https://…          optional, threads only: a page, one of your files, or the id of
+                            a post in the reader
+language: bg                optional
+topics: https://…           optional: addresses of concepts, for the metadata
+kind: thread                optional: note or thread. Without it, a text that begins with
+                            a title (# …) is a thread
+```
+
+- What was published as a note stays a note, and the same goes for a thread.
+- A pin cannot be taken back, and only the newest version can be pinned.
+- Under a line that quotes a post, `> words` quotes only those words.
+
+## What is in here
 
 - `settings.json`: address, title, author and language of the blyg.
 - `posts/`: one file per post, drafts included.
@@ -10,37 +77,13 @@ Private data of [blygoth](https://github.com/kvistgaard/blygoth):
   which copies were sent. Only the workflows write here.
 
 `check.yml` runs about every 15 minutes. `publish.yml` runs when a post is saved.
+Until publishing is switched on, it only says what would be published.
 
 To follow a blyg or feed, open **Actions → Follow → Run workflow** and enter its
 address. The page of the finished run lists everything followed, each with a key;
 enter a key in the second field to stop following.
 
-## A post
-
-The file name is the post's id. `node bin/blygoth.js new` in the code
-repository makes a file with a new one.
-
-```
----
-kind: note                  note or thread
-state: draft                draft, publish or withdrawn
-note: Corrected a date      optional: what changed in this version; readers see it
-networks: bluesky mastodon  any of bluesky, mastodon, substack, x, linkedin
-thread: 0ab…                optional: the thread this note belongs to
-keep at top: yes            optional
-pin: 1                      optional: versions to keep online for good
-answers: https://…          optional, threads only: a page, or the id of a post in the reader
-language: bg                optional
-topics: https://…           optional: addresses of concepts, for the metadata
----
-The text, in Markdown.
-```
-
-- A published post with `state: draft` stays online as it is while you edit it.
-- A pin cannot be taken back, and only the newest version can be pinned.
-- To take a post down, use `withdrawn`. Deleting its file changes nothing online.
-- In a thread, a line `![[id]]` quotes a post, and `> words` right under it
-  quotes only those words. `[[id]]` or `[[id | text]]` links to a post.
+## Settings of the blyg
 
 Set `link_to_blygoth` to `false` in `settings.json` to name blygoth in the footer without
 a link, for instance while its repository is private.
@@ -77,4 +120,4 @@ them, for a knowledge graph to load. Three values in `settings.json` are for thi
    `BUFFER_API_KEY` as secrets, `BLUESKY_HANDLE` and `MASTODON_SERVER`
    (`https://…`) as variables.
 5. To go online, set the variable `BLYG_PUBLISH` to `yes`. Until then nothing is
-   published and nothing is sent.
+   published and nothing is sent, but the page of each run already says what would be.

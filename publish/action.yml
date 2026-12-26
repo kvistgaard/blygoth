@@ -10,6 +10,9 @@ inputs:
   report-mistakes:
     description: "yes ends the run as failed when a post has a mistake in it"
     default: "yes"
+  trial:
+    description: "yes only reports what would be published"
+    default: "no"
 runs:
   using: composite
   steps:
@@ -19,5 +22,6 @@ runs:
         SHARE_WAIT: "300"
         WEBSITE: ${{ github.workspace }}/${{ inputs.website }}
         FOLDER: ${{ inputs.folder }}
+        BLYG_TRIAL: ${{ inputs.trial }}
         REPORT_MISTAKES: ${{ inputs.report-mistakes }}
       run: bash "$GITHUB_ACTION_PATH/../scripts/publish.sh" "$WEBSITE" "$FOLDER"
