@@ -2,7 +2,7 @@
 
 Notes and threads on your own site, with copies on social media.
 
-blygoth is a client for [Blygger](https://blygger.org/), a decentralized publishing protocol. A site that uses it is called a *blyg*.
+Blygoth is a client for [Blygger](https://blygger.org/), a decentralized publishing protocol. A site that uses it is called a *blyg*.
 
 You write posts in the app or directly on GitHub, and blygoth publishes them as a static site and sends copies to Bluesky, Mastodon and other networks. It also follows other people's blygs and feeds, and finds the posts that respond to yours.
 
@@ -14,7 +14,7 @@ There are two ways to write and publish:
 blygoth runs on GitHub, without a server, or on any computer with Node.js.
 
 > [!NOTE]
-> blygoth is in development. [Ivo's Blyg](https://velitchkov.eu/blyg/) is published with it, written on GitHub. Copies to other networks have been tested only on samples, not with real accounts.
+> Blygoth is in development. [My blyg](https://velitchkov.eu/blyg/) is published with it, written on GitHub. Copies to other networks have been tested only on samples, not with real accounts.
 
 ## Setup
 
@@ -172,7 +172,7 @@ Without a command, `blygoth.js` lists all commands and the environment variables
 
 - App for Android and desktop
 - Alerts on your phone
-- Tests with real accounts
+- Publishing on Nostr
 
 ## Licence
 
