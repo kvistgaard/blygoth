@@ -1,20 +1,24 @@
 # blygoth
 
-A [Blygger](https://blygger.org/) client for blygs on static sites. These are the
-parts that run in the background. They need no server and no Cloudflare: a timed
-job, such as GitHub Actions, or any computer with Node 22 can run them. There are
-no packages to install.
+A [Blygger](https://blygger.org/) client that publishes your notes and threads with
+GitHub Pages and cross-posts them to Bluesky, Mastodon and other social media. It
+needs no server and no Cloudflare: posts are files in a private repository, and
+GitHub Actions, or any computer with Node 22, turns them into a static site. There
+are no packages to install.
+
+In development: tested on samples, not yet with real accounts.
 
 | Part | Folder | What it does |
 | --- | --- | --- |
+| Publisher | `src/publish` | Turns posts written in Markdown into web pages, a feed and Blygger files, with versions, quotes, pinned versions, withdrawal and growing threads |
 | Reader | `src/reader` | Follows blygs, their public lists, and RSS or Atom feeds, and keeps local copies |
-| Notifications | `src/mentions` | Finds posts that respond to, quote, fork or link to yours, and checks each at its source |
+| Notifications | `src/mentions` | Finds posts that respond to, quote, fork or link to yours, and checks each at its source; tells other blygs when you mention them |
 | Phone alerts | `src/alerts` | Sends new notifications to your own devices by web push, encrypted, without a service to sign up for |
 | Look | `src/site` | The stylesheet and theme switch; open `sample.html` to see them |
 | Cross-posting | `src/crosspost` | Copies posts to Bluesky, Mastodon, Substack Notes, X and LinkedIn, edits or removes copies where the network allows it, and never posts twice |
 
-Not here yet: the publisher, the app (which will also register devices for
-alerts) and metadata for the knowledge graph.
+Not here yet: the app (which will also register devices for alerts) and metadata
+for a knowledge graph.
 
 ## Use
 
@@ -27,13 +31,16 @@ Run `node bin/blygoth.js` for all commands and settings. Everything is stored as
 JSON files in `data/`; `data/timeline.json` lists the newest posts, and
 `data/mentions.json` holds the notifications.
 
-Cross-posting has no command yet, because it needs the publisher's output. The
-entry point is `crosspost()` in `src/crosspost/engine.js`.
+`new` starts a post, `publish` writes the site and `share` sends the copies and
+mentions of posts that are online.
 
-## Run it every 15 minutes
+## Run it on GitHub
 
-`action.yml` makes the check a GitHub Actions step, and `setup/blygoth-data` holds a
-ready workflow and the setup steps for the private data repository.
+[`setup/blygoth-data`](setup/blygoth-data) is a template for the private repository
+with your posts. Its README explains the setup and how to write a post. Your
+address, name and accounts are settings there, never in this repository. The two
+actions, `action.yml` (regular check) and `publish/action.yml`, are run by the
+workflows in it.
 
 ## Good to know
 
@@ -67,3 +74,6 @@ npm test
 Set `BLYGGER_SPEC` to a copy of the
 [specification repository](https://github.com/blygger/blygger-spec) to also run
 against the sample blygs published there.
+
+`src/vendor` holds [markdown-it](https://github.com/markdown-it/markdown-it) with
+its licences.

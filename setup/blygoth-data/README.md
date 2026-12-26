@@ -48,7 +48,7 @@ The text, in Markdown.
    `blyg-key.pub` to the website repository under **Settings → Deploy keys**, with
    write access. Save the content of `blyg-key` here as the secret `WEBSITE_KEY`,
    then delete both files. Add the variables `WEBSITE_REPOSITORY`
-   (`kvistgaard/website`) and `WEBSITE_FOLDER` (`docs/blyg`).
+   (such as `you/website`) and `WEBSITE_FOLDER` (such as `docs/blyg`).
 4. For copies, save what you use: `BLUESKY_APP_PASSWORD`, `MASTODON_TOKEN` and
    `BUFFER_API_KEY` as secrets, `BLUESKY_HANDLE` and `MASTODON_SERVER`
    (`https://…`) as variables.
