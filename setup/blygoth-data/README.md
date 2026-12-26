@@ -35,7 +35,7 @@ networks: bluesky mastodon
 
 If a post has a mistake in it, GitHub sends you an e-mail that the run failed. The [page of the run](../../actions/workflows/publish.yml) says what to correct. It also lists what was published and which drafts are waiting.
 
-blygoth adds a line with an `id` to each published post. Leave it as it is. If you copy a file to start a new post, delete that line in the copy.
+Blygoth adds a line with an `id` to each published post. Leave it as it is. If you copy a file to start a new post, delete that line in the copy.
 
 ## Change or take down
 

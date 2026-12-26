@@ -11,7 +11,7 @@ There are two ways to write and publish:
 - **On GitHub**, available now: a post is a Markdown file in your repository. You can write it in GitHub's editor, also in a phone's browser.
 - **In the app**, in development: this will be the main way, on Android and desktop. Writing on GitHub will stay possible beside it.
 
-blygoth runs on GitHub, without a server, or on any computer with Node.js.
+Blygoth runs on GitHub, without a server, or on any computer with Node.js.
 
 > [!NOTE]
 > Blygoth is in development. [My blyg](https://velitchkov.eu/blyg/) is published with it, written on GitHub. Copies to other networks have been tested only on samples, not with real accounts.
@@ -20,7 +20,7 @@ blygoth runs on GitHub, without a server, or on any computer with Node.js.
 
 You need a GitHub account and Git on your computer. The commands below work in a terminal on Mac and Linux, and in Git Bash on Windows. Write your GitHub name wherever you see `you`.
 
-blygoth works with two repositories:
+Blygoth works with two repositories:
 
 - **your posts**: a private repository with your posts, drafts and settings
 - **your website**: a repository that [GitHub Pages](https://docs.github.com/en/pages/quickstart) shows as a site; blygoth writes the pages there
@@ -94,7 +94,7 @@ Everything below is optional.
 
 ## Social networks
 
-blygoth can send a copy of a post to the networks you choose. Save the keys of those you use in the repository with your posts, under **Settings → Secrets and variables → Actions**:
+Blygoth can send a copy of a post to the networks you choose. Save the keys of those you use in the repository with your posts, under **Settings → Secrets and variables → Actions**:
 
 | Network | Secret | Variable | Where to get the key |
 |---|---|---|---|
@@ -116,11 +116,11 @@ On X, a copy has up to 280 characters, the limit of a free account.
 
 You can follow blygs, their public lists, and RSS and Atom feeds. In the repository with your posts, open **Actions → Follow → Run workflow** and enter the address. The page of the finished run lists everything you follow, each with a key. To stop following something, enter its key in the second field.
 
-blygoth looks for new posts about every 15 minutes and saves them in the folder `data`. The newest are listed in `data/timeline.json`. The app will show them; until then there is only the file.
+Blygoth looks for new posts about every 15 minutes and saves them in the folder `data`. The newest are listed in `data/timeline.json`. The app will show them; until then there is only the file.
 
 ## Mentions
 
-blygoth looks for posts that respond to, quote, fork or link to yours. It looks in the blygs you follow and in those listed on [blygger.com](https://blygger.com/). It saves what it finds in `data/mentions.json`.
+Blygoth looks for posts that respond to, quote, fork or link to yours. It looks in the blygs you follow and in those listed on [blygger.com](https://blygger.com/). It saves what it finds in `data/mentions.json`.
 
 ## Metadata
 
@@ -146,7 +146,7 @@ These can be added to `settings.json`:
 
 ## On a computer
 
-blygoth also runs without GitHub. You need Node.js 22 or later. There are no packages to install.
+Blygoth also runs without GitHub. You need Node.js 22 or later. There are no packages to install.
 
 ```bash
 git clone https://github.com/kvistgaard/blygoth
