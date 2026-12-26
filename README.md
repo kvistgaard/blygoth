@@ -2,11 +2,9 @@
 
 Notes and threads on your own site, with copies on social media.
 
-{4R}
-
 blygoth is a client for [Blygger](https://blygger.org/), a decentralized publishing protocol. A site that uses it is called a *blyg*.
 
-You write posts in Markdown. blygoth publishes them as a static site and sends copies to Bluesky, Mastodon and other networks. It also follows other people's blygs and feeds, and finds the posts that respond to yours.
+You write posts in the app or directly on GitHub, and blygoth publishes them as a static site and sends copies to Bluesky, Mastodon and other networks. It also follows other people's blygs and feeds, and finds the posts that respond to yours.
 
 There are two ways to write and publish:
 
@@ -104,8 +102,6 @@ blygoth looks for posts that respond to, quote, fork or link to yours. It looks 
 
 Each page describes its post in JSON-LD. The file `posts.jsonld` holds the descriptions of all posts, for a knowledge graph to load.
 
-{/4R}
-
 | About | The metadata gives |
 |---|---|
 | each post | `schema:name`, `schema:genre`, `schema:datePublished`, `schema:dateModified`, `schema:version`, `schema:author`, `schema:isPartOf` |
@@ -113,8 +109,6 @@ Each page describes its post in JSON-LD. The file `posts.jsonld` holds the descr
 | other posts and works | `schema:sharedContent` for a quote, `schema:parentItem` for the post answered, `dcterms:references` for a link |
 | its copies | `schema:workExample`, with the version each was made from |
 | a withdrawn post | `schema:creativeWorkStatus`, and nothing of its text |
-
-{4R}
 
 ## Commands
 
@@ -139,7 +133,6 @@ Without a command, `blygoth.js` lists all commands and the environment variables
 - Alerts on your phone
 - Tests with real accounts
 
-{/4R}
 
 ## Licence
 
