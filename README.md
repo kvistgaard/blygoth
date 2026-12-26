@@ -9,10 +9,12 @@ no packages to install.
 | --- | --- | --- |
 | Reader | `src/reader` | Follows blygs, their public lists, and RSS or Atom feeds, and keeps local copies |
 | Notifications | `src/mentions` | Finds posts that respond to, quote, fork or link to yours, and checks each at its source |
+| Phone alerts | `src/alerts` | Sends new notifications to your own devices by web push, encrypted, without a service to sign up for |
+| Look | `src/site` | The stylesheet and theme switch; open `sample.html` to see them |
 | Cross-posting | `src/crosspost` | Copies posts to Bluesky, Mastodon, Substack Notes, X and LinkedIn, edits or removes copies where the network allows it, and never posts twice |
 
-Not here yet: the publisher, the app, phone alerts and metadata for the
-knowledge graph.
+Not here yet: the publisher, the app (which will also register devices for
+alerts) and metadata for the knowledge graph.
 
 ## Use
 
@@ -28,6 +30,11 @@ JSON files in `data/`; `data/timeline.json` lists the newest posts, and
 Cross-posting has no command yet, because it needs the publisher's output. The
 entry point is `crosspost()` in `src/crosspost/engine.js`.
 
+## Run it every 15 minutes
+
+`action.yml` makes the check a GitHub Actions step, and `setup/blygoth-data` holds a
+ready workflow and the setup steps for the private data repository.
+
 ## Good to know
 
 - **Stored HTML is as its author sent it.** Clean it before showing it.
@@ -36,7 +43,6 @@ entry point is `crosspost()` in `src/crosspost/engine.js`.
   are found only in blygs you follow.
 - **Bluesky copies are not edited** when you publish a new version. Mastodon
   copies are.
-
 - **Substack Notes, X and LinkedIn go through Buffer,** which needs a Buffer API
   key and a connected channel for each. The client treats published copies there
   as fixed, so `crosspost()` reports what is left to do by hand as `byHand`.
@@ -45,6 +51,8 @@ entry point is `crosspost()` in `src/crosspost/engine.js`.
   published it. Later runs fill it in.
 - **The Buffer connection follows its published reference** and has not been
   tried with a real account.
+- **Phone alerts** are tested against the example in the standard, not yet with a
+  real phone.
 
 ## Tests
 

@@ -2,6 +2,8 @@
 // Following blygs and feeds, and checking them, from a terminal or a timed job.
 import { readFile, readdir } from "node:fs/promises";
 import path from "node:path";
+import { sendAlerts } from "../src/alerts/alerts.js";
+import { createKeys } from "../src/alerts/push.js";
 import { parseItem } from "../src/blyg/item.js";
 import { canonicalOrigin, parseManifest } from "../src/blyg/origin.js";
 import { checkMentions } from "../src/mentions/check.js";
@@ -16,12 +18,16 @@ const USAGE = `Usage:
   blygoth unfollow <key>     stop following, and delete the stored posts
   blygoth list               show what is followed
   blygoth check              fetch new posts and look for mentions of your own
+  blygoth keys               make a key pair for phone alerts
 
 Environment:
   BLYG_DATA               folder for everything stored (default: ./data)
   BLYG_FOLDER             your published blyg on this computer; needed for mentions
   BLYG_ORIGIN             its public address, e.g. https://example.com/blyg/
-  WEBMENTION_IO_TOKEN     optional; also collects mentions from webmention.io`;
+  WEBMENTION_IO_TOKEN     optional; also collects mentions from webmention.io
+  PUSH_PUBLIC_KEY         optional, all three together: phone alerts for new mentions
+  PUSH_PRIVATE_KEY        keep this one secret
+  PUSH_CONTACT            your address for push services, https: or mailto:`;
 
 async function ownBlyg(folder, address) {
   const origin = canonicalOrigin(address);
@@ -54,6 +60,13 @@ async function check({ store, fetchUrl, env }) {
   for (const { class: kind, relation, source } of mentions) {
     console.log(`New ${kind} (${relation}) from ${source.page ?? source.origin}`);
   }
+
+  if (!env.PUSH_PUBLIC_KEY || !env.PUSH_PRIVATE_KEY || !env.PUSH_CONTACT) return;
+  const { sent, problems } = await sendAlerts({
+    store, keys: { publicKey: env.PUSH_PUBLIC_KEY, privateKey: env.PUSH_PRIVATE_KEY, contact: env.PUSH_CONTACT },
+  });
+  if (sent) console.log(`Sent ${sent} alert${sent === 1 ? "" : "s"}`);
+  for (const problem of problems) console.error(`Alert not sent: ${problem}`);
 }
 
 async function main([command, argument], env) {
@@ -66,6 +79,9 @@ async function main([command, argument], env) {
     await unfollow(argument, context);
   } else if (command === "list") {
     for (const { key, type, title } of await subscriptions(context.store)) console.log(`${key}  ${type}  ${title}`);
+  } else if (command === "keys") {
+    const { publicKey, privateKey } = createKeys();
+    console.log(`PUSH_PUBLIC_KEY=${publicKey}\nPUSH_PRIVATE_KEY=${privateKey}`);
   } else if (command === "check") {
     await check(context);
   } else {

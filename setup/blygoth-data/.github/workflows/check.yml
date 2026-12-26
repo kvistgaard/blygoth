@@ -1,0 +1,25 @@
+name: Regular check
+on:
+  schedule:
+    - cron: "7,22,37,52 * * * *" # away from the busy full hour
+  workflow_dispatch:
+
+permissions:
+  contents: write # to save what was found
+
+concurrency: check # never two at once
+
+jobs:
+  check:
+    runs-on: ubuntu-slim # the cheapest machine; has git and Node
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: kvistgaard/blygoth@main
+        env:
+          PUSH_PUBLIC_KEY: ${{ vars.PUSH_PUBLIC_KEY }}
+          PUSH_PRIVATE_KEY: ${{ secrets.PUSH_PRIVATE_KEY }}
+          PUSH_CONTACT: ${{ vars.PUSH_CONTACT }}
+          WEBMENTION_IO_TOKEN: ${{ secrets.WEBMENTION_IO_TOKEN }}
+          # BLYG_FOLDER and BLYG_ORIGIN follow with the publisher. Until then
+          # the check only fetches new posts from followed blygs.

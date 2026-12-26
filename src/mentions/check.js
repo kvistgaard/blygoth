@@ -25,6 +25,7 @@ export async function checkMentions({ store, own, fetchUrl, inbox = null, change
     if (!known) fresh.push(key);
     state.mentions[key] = {
       ...mention, status: "verified", read: known?.read ?? false,
+      ...(known?.alertedAt && { alertedAt: known.alertedAt }),
       foundBy: known?.foundBy ?? route, at: known?.at ?? new Date(now).toISOString(),
     };
   };

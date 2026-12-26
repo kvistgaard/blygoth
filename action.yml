@@ -1,0 +1,13 @@
+name: blygoth check
+description: Fetch new posts from followed blygs, look for mentions, send alerts and save the result
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      env:
+        BLYG_DATA: ${{ github.workspace }}/data
+      run: node "$GITHUB_ACTION_PATH/bin/blygoth.js" check
+    # A check that stops halfway has still stored what it found.
+    - if: ${{ !cancelled() }}
+      shell: bash
+      run: bash "$GITHUB_ACTION_PATH/scripts/save.sh"
