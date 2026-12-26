@@ -235,6 +235,7 @@ test("text content and safe HTML", () => {
   assert.equal(textContent("<ul><li>a &amp;\n b<ul><li><b>c</b>d</li></ul></li></ul><!-- no --><style>x</style>e<br>f"), "a & b\ncd\ne\nf");
   assert.equal(sanitize('<p>a<b>c</p></div><svg><a href=x></svg><a href="/x" class="y blyg-partial">d', OTHER),
     '<p>a<b>c</b></p><a href="https://other.example/x" class="blyg-partial">d</a>');
+  assert.equal(sanitize('<video src="a.mp4" controls autoplay onplay="x()"></video>', OTHER), '<video src="https://other.example/blyg/a.mp4" controls=""></video>');
   assert.equal(sanitize("<math><mi>x</mi></math> <img src='data:x'> a < b <x"), "<math><mi>x</mi></math> <img> a &lt; b &lt;x");
 });
 

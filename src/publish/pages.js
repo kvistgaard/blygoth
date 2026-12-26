@@ -8,7 +8,7 @@ import { GENERATOR, HOME, citation, newestItems } from "./feed.js";
 
 const PER_PAGE = 20;
 // Pages run only their own script and send nothing anywhere.
-const POLICY = "default-src 'none'; img-src 'self' https:; style-src 'self'; font-src 'self'; script-src 'self'; base-uri 'none'; form-action 'none'";
+const POLICY = "default-src 'none'; img-src 'self' https:; media-src 'self' https:; style-src 'self'; font-src 'self'; script-src 'self'; base-uri 'none'; form-action 'none'";
 
 const inline = new MarkdownIt({ html: false });
 

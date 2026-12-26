@@ -32,11 +32,12 @@ function attributesOf(rest) {
   return attributes;
 }
 
-const VOID = new Set(["br", "hr", "img", "wbr"]);
+const VOID = new Set(["br", "hr", "img", "wbr", "source"]);
+const MEDIA = new Set(["img", "video", "audio", "source"]);
 const REMOVED_WHOLE = new Set(["script", "style", "iframe", "object", "embed", "template", "noscript", "svg", "title", "textarea", "select", "xmp", "noembed", "noframes", "plaintext", "annotation-xml"]);
-const ALLOWED = new Set(`a abbr b blockquote br caption cite code col colgroup dd del details dfn div dl dt em figcaption figure
-  h1 h2 h3 h4 h5 h6 hr i img ins kbd li mark ol p pre q rp rt ruby s samp small span strong sub summary sup table tbody td tfoot
-  th thead time tr u ul var wbr
+const ALLOWED = new Set(`a abbr audio b blockquote br caption cite code col colgroup data dd del details dfn div dl dt em figcaption figure
+  h1 h2 h3 h4 h5 h6 hr i img ins kbd li mark ol p pre q rp rt ruby s samp small source span strong sub summary sup table tbody td tfoot
+  th thead time tr u ul var video wbr
   math semantics annotation mrow mi mo mn ms mtext mspace msup msub msubsup mfrac msqrt mroot munder mover munderover mtable mtr mtd mstyle mpadded mphantom`
   .split(/\s+/));
 const PLAIN = new Set(["title", "alt", "lang", "dir", "datetime", "display", "encoding", "scope"]);
@@ -47,7 +48,12 @@ function safeAttribute(tag, name, value, base) {
   if (PLAIN.has(name)) return value;
   if (NUMBER.has(name)) return /^-?\d{1,6}$/.test(value) ? value : null;
   if (name === "href" && tag === "a") return /^mailto:/i.test(value) ? value : resolveUrl(value, base);
-  if (name === "src" && tag === "img") return resolveUrl(value, base);
+  if (name === "src" && MEDIA.has(tag)) return resolveUrl(value, base);
+  if (name === "poster" && tag === "video") return resolveUrl(value, base);
+  // Never playing by itself: "controls" stays, "autoplay" does not.
+  if (["controls", "loop", "muted"].includes(name) && (tag === "video" || tag === "audio")) return "";
+  if (name === "type" && tag === "source") return value;
+  if (name === "value" && tag === "data") return value;
   if (name === "class") return value.split(/\s+/).filter((c) => CLASSES.has(c)).join(" ") || null;
   if (/^data-blyg-(?:id|version|origin|label)$/.test(name)) return value;
   return null;
