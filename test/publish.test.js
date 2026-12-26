@@ -1,0 +1,254 @@
+import assert from "node:assert/strict";
+import { existsSync } from "node:fs";
+import { mkdir, mkdtemp, readFile, readdir, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import test from "node:test";
+import { contentHash } from "../src/blyg/item.js";
+import { keyOf } from "../src/reader/sync.js";
+import { sanitize, textContent } from "../src/publish/html.js";
+import { withoutPrivateData } from "../src/publish/pictures.js";
+import { publish } from "../src/publish/publish.js";
+import { newId, parsePost, readSettings } from "../src/publish/sources.js";
+import { createStore } from "../src/store.js";
+import { ID, ME, OTHER, makeItem } from "./helpers.js";
+
+const SPEC = process.env.BLYGGER_SPEC;
+const REMOTE = "1vgtgz0gq5b2c9k7d3m8r4n6xy";
+const DAY = 86_400_000;
+const START = Date.parse("2026-12-20T10:00:00Z");
+const PNG = Buffer.from("89504e470d0a1a0a0000000d49484452", "hex");
+
+/** A blyg in a temporary folder, with a clock that moves on one day per run. */
+async function blyg(settings = {}) {
+  const folder = await mkdtemp(path.join(tmpdir(), "blygoth-"));
+  const output = path.join(folder, "site");
+  const store = createStore(path.join(folder, "data"));
+  await mkdir(path.join(folder, "posts"));
+  await mkdir(path.join(folder, "pictures"));
+  await writeFile(path.join(folder, "settings.json"), JSON.stringify({
+    origin: ME, title: "My blyg", subtitle: "Notes and threads by [me](https://me.example/)",
+    author: { name: "Me", url: ME }, ...settings,
+  }));
+  let now = START - DAY;
+  const read = async (name) => readFile(path.join(output, name), "utf8");
+  return {
+    folder, output, store, read,
+    write: (id, head, body) => writeFile(path.join(folder, "posts", `${id}.md`), `---\nstate: publish\n${head}\n---\n${body}\n`),
+    run: () => publish({ folder, output, store, now: now += DAY }),
+    item: async (id) => JSON.parse(await read(`items/${id}.json`)),
+    async follow(item) {
+      const key = keyOf({ type: "blyg", origin: OTHER });
+      await store.write(`following/${key}`, { key, type: "blyg", origin: OTHER, title: "Other blyg" });
+      await store.write(`items/${key}/${item.id}`, item);
+    },
+  };
+}
+
+/** The checks published with the protocol; the test is skipped where they are not installed. */
+async function assertConformant(site) {
+  const checks = SPEC && path.join(SPEC, "conformance/schemas/lib/check-site.mjs");
+  if (!checks || !existsSync(path.join(SPEC, "conformance/schemas/node_modules"))) return;
+  const { checkSite } = await import(checks);
+  await writeFile(path.join(site.output, "scenario.json"), JSON.stringify({ origin: ME }));
+  const found = checkSite(site.output).docs.flatMap(({ path: file, schema, rules }) => [
+    ...schema.fail, ...schema.warn, ...rules.filter((r) => r.level !== "info").flatMap((r) => r.messages.map((m) => `${r.rule}: ${m}`)),
+  ].map((message) => `${file}: ${typeof message === "string" ? message : JSON.stringify(message)}`));
+  assert.deepEqual(found, []);
+}
+
+test("a note is published once, and again only when it changes", async () => {
+  const site = await blyg();
+  await site.write(ID.a, "note: first", "Hello, *world*. See [home](about/).");
+  const first = await site.run();
+  assert.deepEqual(first.problems, []);
+  assert.deepEqual(first.events, [{ id: ID.a, version: 1, kind: "fragment" }]);
+  const item = await site.item(ID.a);
+  assert.equal(item.content_html, `<p>Hello, <em>world</em>. See <a href="${ME}about/">home</a>.</p>\n`);
+  assert.equal(item.content_hash, contentHash(item.content_md));
+  assert.equal(item.page, `f/${ID.a}/`);
+
+  const second = await site.run();
+  assert.deepEqual([second.events.length, second.written], [0, 0]);
+
+  await site.write(ID.a, "note: first\nstate: draft", "Half an edit");
+  assert.equal((await site.run()).events.length, 0);
+  await site.write(ID.a, "note: first", "Hello again.");
+  await site.run();
+  const changed = await site.item(ID.a);
+  assert.deepEqual(changed.changelog, [
+    { version: 1, at: "2026-12-20T10:00:00Z", note: "first" },
+    { version: 2, at: "2026-12-23T10:00:00Z", note: null }, // the old note does not describe the change
+  ]);
+  assert.equal(changed.created, "2026-12-20T10:00:00Z");
+  await assertConformant(site);
+});
+
+test("a draft is not published, and a broken post does not hold up the others", async () => {
+  const site = await blyg();
+  await writeFile(path.join(site.folder, "posts", `${ID.a}.md`), "No settings, so a draft.");
+  await site.write(ID.b, "colour: red", "x");
+  await site.write(ID.c, "", `![[${ID.a}]]`);
+  await site.write(ID.d, "", "Fine");
+  const { events, problems } = await site.run();
+  assert.deepEqual(events.map((e) => e.id), [ID.d]);
+  assert.deepEqual(problems.map((p) => p.id).sort(), [ID.b, ID.c]);
+  assert.equal(existsSync(path.join(site.output, "items", `${ID.a}.json`)), false);
+});
+
+test("a thread grows with its notes and follows their changes", async () => {
+  const site = await blyg();
+  await site.write(ID.a, "kind: thread\nkeep at top: yes", "# Building\n\nWhat this is about.");
+  await site.write(ID.b, `thread: ${ID.a}`, "Zeroth note");
+  await site.run();
+  await site.write(ID.c, `thread: ${ID.a}`, "Second note");
+  await site.write(ID.d, "", "Unrelated");
+  const { events } = await site.run();
+  assert.deepEqual(events.map((e) => [e.id, e.version]), [[ID.c, 1], [ID.d, 1], [ID.a, 2]]);
+  assert.deepEqual((await site.item(ID.a)).transclusions, [{ id: ID.b, version: 1 }, { id: ID.c, version: 1 }]);
+
+  await site.write(ID.b, `thread: ${ID.a}`, "First note");
+  await site.run();
+  const thread = await site.item(ID.a);
+  assert.deepEqual(thread.transclusions[0], { id: ID.b, version: 2 });
+  assert.match(thread.content_html, /First note/);
+
+  const home = await site.read("index.html");
+  assert.ok(home.indexOf("Building") < home.indexOf("Unrelated"), "kept at top");
+  assert.match(home, /Kept at top/);
+  assert.match(home, /2 notes<\/a>, latest/);
+  assert.doesNotMatch(home, /First note/);
+  const page = await site.read(`t/${ID.a}/index.html`);
+  assert.ok(page.indexOf("First note") < page.indexOf("Second note"));
+  assert.match(page, new RegExp(`<p class="provenance"><a href="${ME}f/${ID.b}/"><time`));
+
+  await site.write(ID.b, `thread: ${ID.a}\nstate: withdrawn`, "First note");
+  await site.run();
+  assert.deepEqual((await site.item(ID.a)).transclusions, [{ id: ID.c, version: 1 }]);
+  await assertConformant(site);
+});
+
+test("quotes, links and answers of posts from another blyg", async () => {
+  const site = await blyg();
+  await site.follow(makeItem(REMOTE, {
+    author: { name: "Other <b>" }, version: 3,
+    content_html: '<h2>Title</h2><p onclick="x()">Some <em>emphasised</em> words <img src="media/a.png" onerror=1></p></blockquote><script>alert(1)</script><a href="javascript:x">y',
+  }));
+  await site.write(ID.a, `kind: thread\nanswers: ${REMOTE}`,
+    `Whole:\n\n![[${REMOTE} | their "note"]]\n\nPart:\n\n![[${REMOTE}]]\n> Some emphasised\nwords\n\nMine, and [[${REMOTE}|a *link*]].`);
+  const { problems } = await site.run();
+  assert.deepEqual(problems, []);
+  const item = await site.item(ID.a);
+  assert.deepEqual(item.links, [{ id: REMOTE, origin: OTHER }]);
+  assert.equal(item.stub_of.version, 3);
+  assert.equal(item.stub_of.cited.excerpt, "Title");
+  assert.deepEqual(item.transclusions[1].selector, { exact: "Some emphasised words", prefix: "Title\n", suffix: "\ny" });
+  assert.match(item.content_html, /data-blyg-label="their &quot;note&quot;"/);
+  assert.match(item.content_html, /<img src="https:\/\/other\.example\/blyg\/media\/a\.png">/);
+  assert.match(item.content_html, /<a href="https:\/\/other\.example\/blyg\/f\/[^"]+">a \*link\*<\/a>/);
+  assert.doesNotMatch(item.content_html, /script|onclick|onerror|javascript/);
+  assert.equal(item.media.length, 0);
+  await assertConformant(site);
+
+  await site.write(ID.b, "kind: thread", `![[${REMOTE}]]\n> never said this`);
+  assert.match((await site.run()).problems[0].message, /are not in it/);
+});
+
+test("posts cannot quote each other in a circle", async () => {
+  const site = await blyg();
+  await site.write(ID.a, "kind: thread", "One");
+  await site.write(ID.b, "kind: thread", `![[${ID.a}]]`);
+  await site.run();
+  await site.write(ID.a, "kind: thread", `![[${ID.b}]]\n> One`);
+  const { problems, events } = await site.run();
+  assert.equal(events.length, 0);
+  assert.match(problems[0].message, /which quotes this post/);
+  await site.write(ID.a, "kind: thread", `![[${ID.a}]]`);
+  assert.match((await site.run()).problems[0].message, /quotes/);
+});
+
+test("a pinned version stays when the post changes and is withdrawn", async () => {
+  const site = await blyg();
+  await writeFile(path.join(site.folder, "pictures", "one two.png"), PNG);
+  await writeFile(path.join(site.folder, "pictures", "b.png"), Buffer.concat([PNG, Buffer.from("b")]));
+  await site.write(ID.a, "pin: 1", "With a ![small dot](pictures/one%20two.png)");
+  await site.run();
+  const { media: [picture] } = await site.item(ID.a);
+  assert.deepEqual([picture.mime, picture.alt], ["image/png", "small dot"]);
+  assert.deepEqual(await readFile(path.join(site.output, picture.url)), PNG);
+  const pinned = await site.read(`items/${ID.a}/v1.json`);
+
+  await site.write(ID.a, "pin: 1", "With another ![dot](pictures/b.png)");
+  await site.run();
+  assert.equal(await site.read(`items/${ID.a}/v1.json`), pinned);
+  assert.match(await site.read(`f/${ID.a}/index.html`), new RegExp(`f/${ID.a}/v1/">version 1`));
+  assert.match(await site.read(`f/${ID.a}/v1/index.html`), new RegExp(`rel="canonical" href="${ME}f/${ID.a}/"`));
+  await assertConformant(site);
+
+  await site.write(ID.a, "state: withdrawn", "");
+  await site.run();
+  const gone = await site.item(ID.a);
+  assert.deepEqual([gone.kind, gone.content_md, gone.version, gone.page], ["withdrawn", "", 3, `f/${ID.a}/`]);
+  assert.equal(await site.read(`items/${ID.a}/v1.json`), pinned);
+  assert.deepEqual(await readdir(path.join(site.output, "media")), [picture.url.slice(6)]);
+  assert.equal((await site.read("feed.xml")).match(/<item>/g).length, 1);
+  await assertConformant(site);
+
+  await site.write(ID.a, "pin: 1, 2", "Back");
+  const { problems, events } = await site.run();
+  assert.equal(events[0].version, 4);
+  assert.match(problems[0].message, /Version 2 can no longer be pinned/);
+  await assertConformant(site);
+});
+
+test("copies on other networks are named without a new version", async () => {
+  const site = await blyg();
+  await site.write(ID.a, "networks: bluesky, x", "Hello");
+  await site.run();
+  await site.store.write("copies", { [ID.a]: { bluesky: { status: "posted", version: 1, url: "https://bsky.app/1" }, x: { attempt: {} } } });
+  const { events } = await site.run();
+  assert.equal(events.length, 0);
+  assert.deepEqual((await site.item(ID.a)).syndication, [{ url: "https://bsky.app/1", version: 1 }]);
+  assert.match(await site.read("index.html"), /Also on <a href="https:\/\/bsky\.app\/1">Bluesky<\/a><\/p>/);
+  await assertConformant(site);
+});
+
+test("older posts move to further pages", async () => {
+  const site = await blyg();
+  for (let i = 0; i < 21; i++) await site.write(newId(), "", `Note ${i}`);
+  await site.run();
+  assert.match(await site.read("index.html"), /page\/2\/">Older posts/);
+  assert.equal((await site.read("page/2/index.html")).match(/<article/g).length, 1);
+});
+
+test("post files", async () => {
+  assert.throws(() => parsePost(ID.a, "---\npin: yes\n---\nx"), /not a possible value/);
+  assert.throws(() => parsePost(ID.a, "---\nnetworks: myspace\n---\nx"), /not a possible value/);
+  const post = parsePost(ID.a, "---\r\nkind: thread\r\nnote: a: b\r\n---\r\nText\r\n\r\n---\r\n");
+  assert.deepEqual([post.kind, post.note, post.body], ["thread", "a: b", "Text\n\n---"]);
+  assert.match(newId(), /^[0-7][0-9a-hjkmnp-tv-z]{25}$/);
+  const site = await blyg({ origin: "ftp://x" });
+  await assert.rejects(readSettings(site.folder), /origin/);
+});
+
+test("text content and safe HTML", () => {
+  assert.equal(textContent("<ul><li>a &amp;\n b<ul><li><b>c</b>d</li></ul></li></ul><!-- no --><style>x</style>e<br>f"), "a & b\ncd\ne\nf");
+  assert.equal(sanitize('<p>a<b>c</p></div><svg><a href=x></svg><a href="/x" class="y blyg-partial">d', OTHER),
+    '<p>a<b>c</b></p><a href="https://other.example/x" class="blyg-partial">d</a>');
+  assert.equal(sanitize("<math><mi>x</mi></math> <img src='data:x'> a < b <x"), "<math><mi>x</mi></math> <img> a &lt; b &lt;x");
+});
+
+test("a photo loses its private data but not its direction", () => {
+  const segment = (marker, body) => Buffer.concat([Buffer.from([0xff, marker, 0, body.length + 2]), body]);
+  const exif = Buffer.from("457869660000" + "49492a0008000000" + "0200" + "12010300010000000600" + "0000" + "258804000100000026000000" + "00000000", "hex");
+  const scan = Buffer.concat([segment(0xda, Buffer.from([1])), Buffer.from([5, 0xff, 0, 7, 0xff, 0xd0, 8])]);
+  const photo = Buffer.concat([Buffer.from([0xff, 0xd8]), segment(0xe1, exif), segment(0xed, Buffer.from("Sofia")), segment(0xdb, Buffer.from([9])),
+    scan, segment(0xc4, Buffer.from([3])), scan, Buffer.from([0xff, 0xd9]), Buffer.from("a film")]);
+  const clean = withoutPrivateData(photo);
+  assert.equal(clean.includes("Sofia"), false);
+  assert.equal(clean.includes("a film"), false);
+  assert.equal(clean.includes(Buffer.from([0x88, 0x25])) || clean.includes(Buffer.from([0x25, 0x88])), false);
+  assert.equal(clean.readUInt16BE(30), 6);
+  assert.deepEqual(clean.subarray(38), Buffer.concat([segment(0xdb, Buffer.from([9])), scan, segment(0xc4, Buffer.from([3])), scan, Buffer.from([0xff, 0xd9])]));
+  assert.deepEqual(withoutPrivateData(clean), clean);
+});

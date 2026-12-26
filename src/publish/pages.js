@@ -1,0 +1,196 @@
+// The pages people read. They are drawn again from the published files on
+// every run, so a change of look reaches old posts too.
+import MarkdownIt from "../vendor/markdown-it.js";
+import { pageOf } from "../blyg/item.js";
+import { NETWORK_NAMES } from "../crosspost/names.js";
+import { bakesOf, captionOf, escapeHtml, headingOf, textContent } from "./html.js";
+import { GENERATOR, HOME, citation, newestItems } from "./feed.js";
+
+const PER_PAGE = 20;
+// Pages run only their own script and send nothing anywhere.
+const POLICY = "default-src 'none'; img-src 'self' https:; style-src 'self'; font-src 'self'; script-src 'self'; base-uri 'none'; form-action 'none'";
+
+const inline = new MarkdownIt({ html: false });
+
+/** The line under the title may hold links: `Notes by [me](https://…)`. */
+export const subtitleHtml = (settings) => inline.renderInline(settings.subtitle ?? "");
+export const subtitleText = (settings) => textContent(subtitleHtml(settings));
+
+const listed = (parts) => (parts.length < 2 ? parts.join("") : `${parts.slice(0, -1).join(", ")} and ${parts.at(-1)}`);
+
+/**
+ * `about(id)` gives what is not in the published files: `{ language, top,
+ * thread }` of a post, and `copies(id)` its copies on other networks.
+ */
+export function buildPages({ settings, documents, pins, about, copies }) {
+  const { origin } = settings;
+  const dates = new Intl.DateTimeFormat("en-GB", { dateStyle: "long", timeZone: settings.timezone });
+  const date = (at) => `<time datetime="${at}">${dates.format(new Date(at))}</time>`;
+  const subtitle = subtitleHtml(settings);
+  const pages = new Map();
+  const link = (href, html) => `<a href="${escapeHtml(href)}">${html}</a>`;
+
+  function page(path, { title, description, head = "", body, language, canonical = path }) {
+    const up = "../".repeat(path.split("/").length - 1) || "./";
+    const address = escapeHtml(new URL(canonical, origin).href);
+    const name = path === "" ? "h1" : "p";
+    pages.set(`${path}index.html`, `<!DOCTYPE html>
+<html lang="${escapeHtml(language ?? settings.language)}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="${POLICY}">
+<title>${escapeHtml(title)}</title>
+<meta name="description" content="${escapeHtml(description)}">
+<meta property="og:title" content="${escapeHtml(title)}">
+<meta property="og:description" content="${escapeHtml(description)}">
+<meta property="og:url" content="${address}">
+<meta name="generator" content="${GENERATOR}">
+<link rel="canonical" href="${address}">
+${head}<link rel="blyg" href="${escapeHtml(origin)}blyg.json">
+<link rel="alternate" type="application/rss+xml" title="${escapeHtml(settings.title)}" href="${escapeHtml(origin)}feed.xml">
+${settings.webmention ? `<link rel="webmention" href="${escapeHtml(new URL(settings.webmention, origin).href)}">\n` : ""}<link rel="stylesheet" href="${up}style.css">
+<script src="${up}theme.js"></script>
+</head>
+<body>
+<div class="blyg">
+<header class="blyg-header bare"></header>
+<div class="masthead"><div class="masthead-text">
+<${name} class="site-name"><a href="${up}">${escapeHtml(settings.title)}</a></${name}>
+${subtitle ? `<p class="author-bio">${subtitle}</p>\n` : ""}</div></div>
+<main>
+${body}
+</main>
+<p class="colophon"><a href="${up}feed.xml">RSS</a> · Published with <a href="${HOME}">blygoth</a>, using the <a href="https://blygger.org/">Blygger protocol</a></p>
+</div>
+</body>
+</html>
+`);
+  }
+
+  function alsoOn(id, words) {
+    const named = Object.entries(copies(id))
+      .filter(([, copy]) => copy.status === "posted" && copy.url?.startsWith("https://"))
+      .map(([network, copy]) => link(copy.url, NETWORK_NAMES[network] ?? network));
+    return named.length ? `${words} ${listed(named)}` : "";
+  }
+
+  /** Does this quote show one of the notes written for this thread? */
+  const isOwnNote = (bake, thread) => !bake.origin && !bake.partial && about(bake.id).thread === thread;
+
+  /** The post with a line under each quote that says where it comes from. */
+  function withSources(doc) {
+    let html = doc.content_html;
+    const bakes = bakesOf(html);
+    for (let i = bakes.length - 1; i >= 0; i--) {
+      const { id, label, innerEnd } = bakes[i];
+      const cited = doc.transclusions?.[i]?.cited;
+      const from = doc.transclusions?.[i]?.origin;
+      let line;
+      if (from) {
+        const address = cited?.url ?? new URL(`items/${id}.json`, from).href;
+        line = link(address, escapeHtml(label ?? (listed([cited?.author, cited?.source].filter(Boolean)) || address)));
+      } else {
+        const source = documents.get(id);
+        if (!source) continue;
+        const words = label ? escapeHtml(label) : date(source.created);
+        line = [source.kind === "withdrawn" ? words : link(pageOf(source), words), alsoOn(id, "Also on")].filter(Boolean).join(" · ");
+      }
+      html = `${html.slice(0, innerEnd)}<p class="provenance">${line}</p>\n${html.slice(innerEnd)}`;
+    }
+    return html;
+  }
+
+  /** What the stream shows of a thread that grows: all that comes before its first note. */
+  function opening(doc) {
+    const bakes = bakesOf(doc.content_html);
+    const first = bakes.findIndex((bake) => isOwnNote(bake, doc.id));
+    if (first < 0) return { html: withSources(doc), notes: 0 };
+    const cut = { ...doc, content_html: doc.content_html.slice(0, bakes[first].start) };
+    return { html: withSources(cut), notes: bakes.filter((bake) => isOwnNote(bake, doc.id)).length };
+  }
+
+  function article(doc, { inStream, version = null }) {
+    const { language, top } = about(doc.id);
+    const address = pageOf(doc);
+    if (doc.kind === "withdrawn") {
+      return `<article class="fragment withdrawn">
+<div class="item-content"><p>This post was withdrawn.</p></div>
+<p class="timestamps">${date(doc.updated)}</p>
+${versionLine(doc, version)}</article>`;
+    }
+    const { html: opened, notes } = opening(doc);
+    let html = inStream ? opened : withSources(doc);
+    if (inStream) {
+      html = html.replace(/^(\s*<h([1-6])>)([\s\S]*?)(<\/h\2>)/, (whole, start, _level, words, end) =>
+        (words.includes("<a ") ? whole : `${start}<a class="item-title" href="${escapeHtml(address)}">${words}</a>${end}`));
+    }
+    const latest = doc.updated !== doc.created;
+    const chip = inStream && top ? "Kept at top" : inStream && doc.kind === "thread" ? "Thread" : null;
+    const when = version ? date(version.at)
+      : notes && inStream ? `${link(address, `${notes} ${notes === 1 ? "note" : "notes"}`)}, latest ${date(doc.updated)}`
+        : notes ? `Started ${date(doc.created)}, latest note ${date(doc.updated)}`
+          : latest ? `${date(doc.created)}, changed ${date(doc.updated)}` : date(doc.created);
+    const elsewhere = version ? "" : alsoOn(doc.id, notes ? "Also a thread on" : "Also on");
+    return `<article class="${doc.kind}"${language && language !== settings.language ? ` lang="${escapeHtml(language)}"` : ""}>
+${citation(doc)}<div class="item-content">
+${html}</div>
+${chip ? `<span class="kind-chip">${chip}</span>\n` : ""}<p class="timestamps">${when}</p>
+${notes ? "" : versionLine(doc, version)}${elsewhere ? `<p class="also-on">${elsewhere}</p>\n` : ""}<p><a class="permalink" href="${escapeHtml(address)}">Permalink</a></p>
+</article>`;
+  }
+
+  /** Only versions that are promised for good are ever named besides the current one. */
+  function versionLine(doc, shown) {
+    const pinned = (doc.changelog ?? []).filter((entry) => entry.pinned && entry.version !== shown?.version);
+    const current = shown?.version ?? doc.version;
+    if (current === 1 && !pinned.length) return "";
+    const links = pinned.map(({ version }) => link(new URL(`v${version}/`, pageOf(doc)).href, `version ${version}`));
+    const note = shown ? shown.note : doc.changelog.at(-1).note;
+    return `<p class="version-line"><span class="vlabel">Version ${current}</span>${links.length ? `<span class="pins">, see also ${listed(links)}</span>` : ""}</p>
+${note ? `<p class="version-note">“${escapeHtml(note)}”</p>\n` : ""}`;
+  }
+
+  const back = `<p class="back"><a href="${escapeHtml(origin)}">All posts</a></p>\n`;
+  const titleOf = (doc) => (doc.kind === "withdrawn" ? "Withdrawn" : headingOf(doc.content_html) ?? captionOf(doc.content_html, 60));
+  const summaryOf = (doc) => (doc.kind === "withdrawn" ? "This post was withdrawn." : captionOf(doc.content_html.replace(/^\s*<h([1-6])>[\s\S]*?<\/h\1>/, "") || doc.content_html, 200));
+  const isRelative = (doc) => !/^https?:/.test(doc.page);
+
+  for (const doc of documents.values()) {
+    if (!isRelative(doc)) continue;
+    page(doc.page, {
+      title: `${titleOf(doc)} – ${settings.title}`, description: summaryOf(doc), language: about(doc.id).language,
+      head: `<link rel="alternate" type="application/json" href="${escapeHtml(origin)}items/${doc.id}.json">\n`,
+      body: back + article(doc, { inStream: false }),
+    });
+    for (const { version } of doc.changelog.filter((entry) => entry.pinned)) {
+      const pinned = pins.get(`${doc.id}/v${version}`);
+      if (!pinned) continue;
+      const frozen = { ...pinned, page: doc.page, created: doc.created, updated: pinned.at, changelog: doc.changelog };
+      page(`${doc.page}v${version}/`, {
+        title: `${titleOf(frozen)} – version ${version} – ${settings.title}`, description: summaryOf(frozen),
+        language: about(doc.id).language, canonical: doc.page,
+        body: `<p class="pinned-banner">This is version ${version}, kept as it was. ${link(pageOf(doc), "See the current version")}</p>\n${article(frozen, { inStream: false, version: pinned })}`,
+      });
+    }
+  }
+
+  const shown = newestItems(documents).filter((doc) => {
+    if (doc.kind === "withdrawn") return false;
+    // A note that has its place in a thread is read there.
+    const thread = documents.get(about(doc.id).thread);
+    return !thread?.transclusions?.some((t) => t.id === doc.id && !t.origin);
+  });
+  const ordered = [...shown.filter((doc) => about(doc.id).top), ...shown.filter((doc) => !about(doc.id).top)];
+  const count = Math.max(1, Math.ceil(ordered.length / PER_PAGE));
+  for (let n = 1; n <= count; n++) {
+    const part = ordered.slice((n - 1) * PER_PAGE, n * PER_PAGE);
+    const older = n < count ? `\n<footer class="older"><a href="${escapeHtml(origin)}page/${n + 1}/">Older posts</a></footer>` : "";
+    page(n === 1 ? "" : `page/${n}/`, {
+      title: n === 1 ? settings.title : `${settings.title} – page ${n}`,
+      description: subtitleText(settings) || settings.title,
+      body: (n === 1 ? "" : back) + (part.map((doc) => article(doc, { inStream: true })).join("\n") || '<p class="withdrawn">Nothing is published yet.</p>') + older,
+    });
+  }
+  return pages;
+}

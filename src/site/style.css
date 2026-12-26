@@ -65,6 +65,7 @@ article > .stub-cite { grid-column: 1; margin-bottom: .8rem; }
   justify-self: start; padding: .02rem .35rem; border: 1px solid; border-radius: 3px;
   font-size: .87rem; line-height: 1.3; letter-spacing: .04em; text-transform: uppercase;
 }
+.back { margin: 0; font: var(--apparatus); }
 .withdrawn, .withdrawn .item-content { color: var(--ink-soft); }
 .pinned-banner { padding: .6rem 1rem; background: var(--paper-sunk); font: var(--apparatus); }
 
@@ -76,13 +77,14 @@ article > .stub-cite { grid-column: 1; margin-bottom: .8rem; }
 .item-content :is(pre, table) { display: block; max-width: 100%; overflow-x: auto; }
 .item-content :is(pre, code) { background: var(--paper-sunk); font-size: 1.1rem; }
 .item-content pre { padding: .8rem 1rem; line-height: 1.6rem; }
-.item-content :is(td, th) { padding: .2rem 1rem .2rem 0; text-align: left; vertical-align: top; }
+.item-content :is(td, th) { padding: .2rem 1rem .2rem 0; vertical-align: top; }
+.item-content :is(td, th):not([align]) { text-align: left; }
 .item-content blockquote { margin: 0 0 1.1rem; padding-left: 1.4rem; border-left: 1px solid var(--rule); }
 /* Words quoted from another item. .blyg-tk-gen is left unstyled, as the contract advises. */
 .item-content blockquote.blyg-transclusion { border-left: 2px solid var(--pencil); font-style: italic; }
 /* The blyg's own notes in a thread: ordinary text, one after another. The line below each one links to the note. */
-.item-content blockquote.blyg-transclusion:not([data-blyg-origin]) { margin: 1.8rem 0 0; padding: 1.8rem 0 0; border: 0; font-style: normal; position: relative; }
-.item-content blockquote.blyg-transclusion:not([data-blyg-origin])::before { content: ""; position: absolute; top: 0; left: 0; width: 5rem; border-top: 1px solid var(--rule); }
+.item-content blockquote.blyg-transclusion:not([data-blyg-origin], .blyg-partial) { margin: 1.8rem 0 0; padding: 1.8rem 0 0; border: 0; font-style: normal; position: relative; }
+.item-content blockquote.blyg-transclusion:not([data-blyg-origin], .blyg-partial)::before { content: ""; position: absolute; top: 0; left: 0; width: 5rem; border-top: 1px solid var(--rule); }
 .provenance { font: var(--apparatus); color: var(--ink-soft); }
 
 footer.older { margin-top: 2.2rem; font-size: 1.25rem; }

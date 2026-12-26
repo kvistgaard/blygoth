@@ -1,0 +1,101 @@
+// One run: read the posts and what is published, publish what changed, and
+// write the files that differ.
+import { mkdir, readFile, readdir, rename, rm, writeFile } from "node:fs/promises";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { parseItem } from "../blyg/item.js";
+import { ITEM_ID } from "../blyg/origin.js";
+import { syndicationOf } from "../crosspost/engine.js";
+import { buildFeed, buildIndex, buildManifest } from "./feed.js";
+import { heldItems, publishPosts } from "./items.js";
+import { buildPages, subtitleText } from "./pages.js";
+import { readPosts, readSettings } from "./sources.js";
+
+const SITE = path.join(path.dirname(fileURLToPath(import.meta.url)), "../site");
+const json = (value) => `${JSON.stringify(value, null, 2)}\n`;
+const absent = (error) => {
+  if (error.code !== "ENOENT") throw error;
+  return null;
+};
+const namesIn = async (folder) => (await readdir(folder).catch(absent)) ?? [];
+
+/** Everything published so far. Damage stops the run: these files are the only record. */
+export async function readPublished(output) {
+  const documents = new Map();
+  const pins = new Map();
+  for (const name of await namesIn(path.join(output, "items"))) {
+    const file = path.join(output, "items", name);
+    if (ITEM_ID.test(name)) {
+      for (const pin of await namesIn(file)) {
+        if (/^v\d+\.json$/.test(pin)) pins.set(`${name}/${pin.slice(0, -5)}`, JSON.parse(await readFile(path.join(file, pin), "utf8")));
+      }
+    } else if (name.endsWith(".json") && name !== "index.json") {
+      const { item, problem } = parseItem(await readFile(file, "utf8"));
+      if (problem || `${item.id}.json` !== name) throw new Error(`${file} is damaged: ${problem ?? "another post's id"}`);
+      documents.set(item.id, item);
+    }
+  }
+  return { documents, pins };
+}
+
+/** Write a file only when it differs, and never leave half of one. */
+async function put(output, name, content) {
+  const file = path.join(output, name);
+  const bytes = Buffer.from(content);
+  if ((await readFile(file).catch(absent))?.equals(bytes)) return false;
+  await mkdir(path.dirname(file), { recursive: true });
+  await writeFile(`${file}.tmp`, bytes);
+  await rename(`${file}.tmp`, file);
+  return true;
+}
+
+/**
+ * `folder` holds settings.json, posts/ and pictures/; `output` is the
+ * published blyg; `store` holds the reader's posts and the list of copies.
+ */
+export async function publish({ folder, output, store, now = Date.now() }) {
+  const settings = await readSettings(folder);
+  const { posts, problems: unreadable } = await readPosts(folder);
+  const { documents, pins } = await readPublished(output);
+  for (const { id, origin } of documents.values()) {
+    if (origin !== settings.origin) throw new Error(`${id} was published at ${origin}, not at ${settings.origin}`);
+  }
+  const { events, problems, warnings, pictures } = await publishPosts({
+    posts, documents, pins, held: await heldItems(store), settings, folder, now,
+  });
+
+  const ledger = await store.read("copies", {});
+  for (const doc of documents.values()) {
+    // Where the copies are is not a change of the post, so it needs no new version (§5.10).
+    const syndication = syndicationOf(doc, ledger[doc.id]);
+    if (syndication) doc.syndication = syndication;
+    else delete doc.syndication;
+  }
+
+  const about = (id) => posts.get(id) ?? {};
+  const before = await readFile(path.join(output, "blyg.json"), "utf8").then(JSON.parse, absent);
+  const files = new Map(pictures);
+  for (const name of ["style.css", "theme.js"]) files.set(name, await readFile(path.join(SITE, name)));
+  for (const [name, html] of buildPages({ settings, documents, pins, about, copies: (id) => ledger[id] ?? {} })) files.set(name, html);
+  for (const [name, pin] of pins) files.set(`items/${name}.json`, json(pin));
+  for (const [id, doc] of documents) files.set(`items/${id}.json`, json(doc));
+  files.set("items/index.json", json(buildIndex(documents)));
+  files.set("feed.xml", buildFeed(settings, documents, { description: subtitleText(settings) }));
+  files.set("blyg.json", json(buildManifest(settings, documents, before, now)));
+
+  let written = 0;
+  for (const [name, content] of files) if (await put(output, name, content)) written += 1;
+  for (const number of await namesIn(path.join(output, "page"))) {
+    if (!files.has(`page/${number}/index.html`)) await rm(path.join(output, "page", number), { recursive: true });
+  }
+  if (events.some(({ kind }) => kind === "withdrawn")) await removeUnusedPictures(output, documents, pins);
+  return { events, problems: [...unreadable, ...problems], warnings, written, documents, posts, settings };
+}
+
+/** Pictures go with a withdrawn post, unless another post or a pinned version shows them. */
+async function removeUnusedPictures(output, documents, pins) {
+  const everything = [...documents.values(), ...pins.values()].map((doc) => doc.content_html).join("\n");
+  for (const name of await namesIn(path.join(output, "media"))) {
+    if (!everything.includes(`media/${name}`)) await rm(path.join(output, "media", name));
+  }
+}

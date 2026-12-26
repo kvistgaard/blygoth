@@ -1,0 +1,210 @@
+// Turning posts into item documents (§5), pins (§8) and withdrawals (§9).
+// Everything already published is read back from the published files, so they
+// are the only record of versions.
+import { contentHash, pageOf } from "../blyg/item.js";
+import { ITEM_ID, canonicalOrigin } from "../blyg/origin.js";
+import { captionOf, picturesIn } from "./html.js";
+import { PostError, contains, render } from "./markdown.js";
+import { MIME, placePictures } from "./pictures.js";
+
+const NOTE_LIMIT = 2000;
+const FOLDER = { fragment: "f", thread: "t" };
+
+/** Posts of others that the reader holds, by id. */
+export async function heldItems(store) {
+  const held = new Map();
+  for (const name of await store.list("following")) {
+    const subscription = await store.read(name);
+    if (subscription.type !== "blyg") continue;
+    for (const itemName of await store.list(`items/${subscription.key}`)) {
+      if (!ITEM_ID.test(itemName.split("/").at(-1))) continue;
+      const item = await store.read(itemName);
+      const origin = canonicalOrigin(item.origin);
+      if (origin !== subscription.origin) continue;
+      const found = {
+        id: item.id, version: item.version, origin, html: item.content_html,
+        page: pageOf(item) ?? new URL(`items/${item.id}.json`, origin).href,
+        source: subscription.title, author: typeof item.author?.name === "string" ? item.author.name : null,
+      };
+      held.set(item.id, [...held.get(item.id) ?? [], found]);
+    }
+  }
+  return held;
+}
+
+const sameTarget = (a, b) => a === b || Boolean(a && b && (a.url ?? null) === (b.url ?? null) && a.id === b.id && a.origin === b.origin);
+
+/**
+ * `documents` (id → item) and `pins` (`id/vN` → pinned file) are what is
+ * published now; both are updated in place. A post that cannot be published
+ * stays as it was. Returns what was published, the problems and new pictures.
+ */
+export async function publishPosts({ posts, documents, pins, held, settings, folder, now = Date.now() }) {
+  const { origin } = settings;
+  const at = new Date(now).toISOString().replace(/\.\d+Z$/, "Z");
+  const events = [];
+  const problems = [];
+  const warnings = [];
+  const pictures = new Map();
+  const status = new Map();
+  const isShown = (id) => documents.has(id) && documents.get(id).kind !== "withdrawn";
+
+  function find(id) {
+    if (posts.has(id) || documents.has(id)) {
+      if (!isShown(id)) throw new PostError(`${id} is not published`);
+      const doc = documents.get(id);
+      return { id, version: doc.version, origin: null, html: doc.content_html, page: pageOf(doc) };
+    }
+    const matches = held.get(id) ?? [];
+    if (!matches.length) throw new PostError(`${id} is not a post here or in the reader`);
+    if (matches.length > 1) throw new PostError(`Several blygs in the reader have a post ${id}`);
+    const { source, author, ...target } = matches[0];
+    const cited = {
+      ...(source && { source }), ...(author && { author }),
+      excerpt: captionOf(target.html, 160), url: target.page, retrieved: at,
+    };
+    return { ...target, cited };
+  }
+
+  /** The thread's own text, then every published note that was written for it. */
+  function withNotes(post, body) {
+    const notes = [...posts.values()]
+      .filter((note) => note.thread === post.id && isShown(note.id))
+      .sort((a, b) => documents.get(a.id).created.localeCompare(documents.get(b.id).created) || a.id.localeCompare(b.id))
+      .filter(({ id }) => !new RegExp(`^\\s*!\\[\\[${id}\\b`, "m").test(body));
+    return [body, ...notes.map(({ id }) => `![[${id}]]`)].filter(Boolean).join("\n\n");
+  }
+
+  function stubOf(target, before, transclusions) {
+    if (!target) return null;
+    if (!ITEM_ID.test(target)) return { url: new URL(target).href };
+    const known = before?.id === target ? before : null;
+    let reference = known;
+    if (!reference) {
+      const { version, origin: from, cited } = find(target);
+      reference = { origin: from ?? origin, id: target, version, ...(cited && { cited }) };
+    }
+    // Quoting the target moves the reference on to the version that was quoted.
+    const quoted = transclusions.find((t) => t.id === target);
+    return quoted ? { ...reference, version: Math.max(quoted.version, known?.version ?? 0) } : reference;
+  }
+
+  function commit(post, before, members, note) {
+    const version = (before?.version ?? 0) + 1;
+    // Never earlier than the version before it, even if a clock is wrong.
+    const when = before && before.updated > at ? before.updated : at;
+    const { kind, ...rest } = members;
+    const doc = {
+      blyg: "0.4", id: post.id, kind, origin, page: before?.page ?? `${FOLDER[kind]}/${post.id}/`,
+      ...(settings.author && { author: settings.author }),
+      created: before?.created ?? when, updated: when, version, ...rest,
+      changelog: [...before?.changelog ?? [], { version, at: when, note: note || null }],
+    };
+    documents.set(post.id, doc);
+    events.push({ id: post.id, version, kind: doc.kind });
+  }
+
+  async function publishOne(post) {
+    const before = documents.get(post.id) ?? null;
+    const lastNote = before?.changelog.findLast((entry) => entry.note)?.note ?? null;
+    // A note left over from the version before says nothing about this one.
+    const note = post.note === lastNote ? null : post.note;
+
+    if (post.state === "withdrawn") {
+      if (!before || before.kind === "withdrawn") return;
+      const thread = "transclusions" in before;
+      commit(post, before, {
+        kind: "withdrawn", content_md: "", content_html: "", content_hash: contentHash(""), media: [],
+        ...(thread && { transclusions: [] }),
+      }, note);
+      return;
+    }
+
+    const authored = before?.page.startsWith("t/") ? "thread" : before ? "fragment" : post.kind;
+    if (authored !== post.kind) throw new PostError(`This was published as a ${authored === "thread" ? "thread" : "note"} and stays one`);
+    const placed = await placePictures(post.body, folder);
+    const content_md = post.kind === "thread" ? withNotes(post, placed.markdown) : placed.markdown;
+    if (!content_md) throw new PostError("There is no text yet");
+
+    const ownNotesChanged = () => before.transclusions?.some((t) =>
+      !t.origin && posts.get(t.id)?.thread === post.id && isShown(t.id) && documents.get(t.id).version > t.version);
+    const answered = before?.stub_of ? before.stub_of.id ?? before.stub_of.url : null;
+    const answers = post.answers && !ITEM_ID.test(post.answers) ? new URL(post.answers).href : post.answers;
+    const changed = !before || before.kind === "withdrawn" || before.content_md !== content_md
+      || answered !== answers || ownNotesChanged();
+    if (!changed) return;
+
+    if (answers && post.kind !== "thread") throw new PostError("Only a thread can answer another post");
+    const { html, transclusions, links } = render(content_md, { origin, kind: post.kind, find });
+    for (const { id, origin: from } of transclusions) {
+      if (!from && (id === post.id || contains(documents.get(id).content_html, post.id, (other) => documents.get(other)))) {
+        throw new PostError(`It quotes ${id}, which quotes this post`);
+      }
+    }
+    const media = new Map();
+    for (const { src, alt } of picturesIn(html)) {
+      const mime = MIME[/\.(\w+)$/.exec(src)?.[1]];
+      // Pictures inside a quote belong to the quoted post.
+      if (mime && src.startsWith(`${origin}media/`) && content_md.includes(src.slice(origin.length))) {
+        media.set(src, { url: src.slice(origin.length), mime, alt });
+      }
+    }
+    const stub = stubOf(answers, before?.stub_of, transclusions);
+    for (const [address, bytes] of placed.files) pictures.set(address, bytes);
+    if (post.kind === "fragment" && content_md.length > NOTE_LIMIT) {
+      warnings.push({ id: post.id, message: `This note has ${content_md.length} characters; the protocol advises at most ${NOTE_LIMIT}` });
+    }
+    commit(post, before, {
+      kind: post.kind, content_md, content_html: html, content_hash: contentHash(content_md), media: [...media.values()],
+      ...(post.kind === "thread" && { transclusions }),
+      ...(links.length && { links }),
+      ...(stub && { stub_of: stub }),
+    }, note);
+  }
+
+  function pin(post) {
+    const doc = documents.get(post.id);
+    for (const version of post.pin) {
+      const entry = doc?.changelog.find((e) => e.version === version);
+      if (!entry || entry.pinned) continue; // not there yet, or done
+      if (doc.version !== version) throw new PostError(`Version ${version} can no longer be pinned; only the newest one can`);
+      if (doc.kind === "withdrawn") throw new PostError("A withdrawn version cannot be pinned");
+      const { blyg, id, kind, author, content_md, content_html, content_hash, transclusions, links, stub_of } = doc;
+      pins.set(`${id}/v${version}`, {
+        blyg, id, kind, version, at: entry.at, note: entry.note, pinned: true, origin, ...(author && { author }),
+        content_md, content_html, content_hash,
+        ...(transclusions && { transclusions }), ...(links && { links }), ...(stub_of && { stub_of }),
+      });
+      entry.pinned = true;
+    }
+  }
+
+  // What a thread quotes comes before the thread, so that it quotes the newest version.
+  async function visit(post, path) {
+    if (status.get(post.id) === "done") return;
+    if (path.includes(post.id)) return; // a circle; `contains` says so when it would be published
+    const needed = [
+      ...[...post.body.matchAll(/!?\[\[([0-9a-hjkmnp-tv-z]{26})/g)].map((match) => match[1]),
+      ...[...posts.values()].filter((note) => note.thread === post.id).map((note) => note.id),
+      ...(post.answers ? [post.answers] : []),
+    ];
+    for (const id of needed) if (posts.has(id)) await visit(posts.get(id), [...path, post.id]);
+    if (status.get(post.id) === "done") return;
+    status.set(post.id, "done");
+    if (post.state === "draft") return;
+    try {
+      await publishOne(post);
+      pin(post);
+    } catch (error) {
+      if (!(error instanceof PostError)) throw error;
+      problems.push({ id: post.id, message: error.message });
+    }
+  }
+  for (const post of [...posts.values()].sort((a, b) => a.kind.localeCompare(b.kind) || a.id.localeCompare(b.id))) await visit(post, []);
+  for (const { id, thread } of posts.values()) {
+    if (thread && posts.has(thread) && posts.get(thread).kind !== "thread") {
+      problems.push({ id, message: `${thread} is a note, so other notes cannot belong to it` });
+    }
+  }
+  return { events, problems, warnings, pictures };
+}
