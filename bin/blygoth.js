@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 // Everything blygoth does, from a terminal or a timed job.
+import { existsSync } from "node:fs";
 import { appendFile, readFile } from "node:fs/promises";
 import path from "node:path";
 import { sendAlerts } from "../src/alerts/alerts.js";
@@ -91,7 +92,8 @@ async function check({ store, fetchUrl, env }) {
   const followed = await subscriptions(store);
   for (const { title, problem } of followed) if (problem) console.error(`${title}: ${problem}`);
 
-  if (!env.BLYG_FOLDER) return;
+  // Before the first post there is nothing that could be mentioned.
+  if (!env.BLYG_FOLDER || !existsSync(path.join(env.BLYG_FOLDER, "blyg.json"))) return;
   const own = await ownBlyg(env);
   const inbox = env.WEBMENTION_IO_TOKEN
     ? webmentionIo({ token: env.WEBMENTION_IO_TOKEN, domain: new URL(own.origin).hostname, fetchUrl })
