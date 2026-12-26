@@ -8,10 +8,15 @@ blygoth is a client for [Blygger](https://blygger.org/), a decentralized publish
 
 You write posts in Markdown. blygoth publishes them as a static site and sends copies to Bluesky, Mastodon and other networks. It also follows other people's blygs and feeds, and finds the posts that respond to yours.
 
-It runs on GitHub, without a server, or on any computer with Node.js.
+There are two ways to write and publish:
+
+- **On GitHub**, available now: a post is a Markdown file in your repository. You can write it in GitHub's editor, also in a phone's browser.
+- **In the app**, in development: this will be the main way, on Android and desktop. Writing on GitHub will stay possible beside it.
+
+blygoth runs on GitHub, without a server, or on any computer with Node.js.
 
 > [!NOTE]
-> blygoth is in development. It has not been tried with real accounts on the networks, and there is no app yet.
+> blygoth is in development. [Ivo's Blyg](https://velitchkov.eu/blyg/) is published with it, written on GitHub. Copies to other networks have been tested only on samples, not with real accounts.
 
 ## Installation
 
@@ -46,11 +51,11 @@ state: publish
 networks: bluesky mastodon
 ---
 > every present is burdened with the problems of redescribing its past and reprojecting its future.
+
 — Luhmann
 ```
 
-
-The file can have any name that ends in `.md`. A post is a draft until its state is `publish`. Each time you save a published post, it gets a new version.
+The file can have any name that ends in `.md`. A post is a draft until its state is `publish`. Each time you change the text of a published post, it gets a new version.
 
 | To | Write |
 |---|---|
@@ -67,7 +72,6 @@ Places and other private data are removed from pictures before they are publishe
 If a post has a mistake in it, the page of the run on GitHub says what to correct. The other posts are still published.
 
 The [template's README](setup/blygoth-data/README.md#all-settings) lists all settings.
-
 
 ## Networks
 

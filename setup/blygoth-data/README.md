@@ -7,6 +7,7 @@ Your posts and private data for [blygoth](https://github.com/kvistgaard/blygoth)
 A post is a Markdown file in the folder `posts`. You can write it in GitHub's editor,
 on a computer or in a phone's browser. These links open a new file with the settings
 already in it. They work in your own repository.
+{4R}An app is in development. Writing on GitHub will stay possible beside it.{/4R}
 
 - **[New note](../../new/main/posts?value=---%0Astate%3A%20draft%0Anetworks%3A%20%0A---%0AWrite%20here.%0A)**: a short text without a title.
 - **[New thread](../../new/main/posts?value=---%0Astate%3A%20draft%0Anetworks%3A%20%0Akeep%20at%20top%3A%20no%0A---%0A%23%20Title%0A%0AWrite%20here.%0A)**: a text with a title. You can add notes to it later.
@@ -21,6 +22,7 @@ state: publish
 networks: bluesky mastodon
 ---
 > every present is burdened with the problems of redescribing its past and reprojecting its future.
+
 — Luhmann
 ```
 

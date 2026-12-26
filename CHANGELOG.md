@@ -9,7 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- Notes and threads written as Markdown files
+- Notes and threads written as Markdown files, on GitHub or in any editor
 - A static site with an RSS feed and Blygger 0.4 files
 - Versions of a post, with a note on what changed
 - Pinned versions that stay online
@@ -28,6 +28,5 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `link_to_blygoth` in the settings, to name blygoth without a link
 - Reports on GitHub of what was published and what to correct
 - GitHub workflows to publish, to check for new posts, and to follow a blyg
-
 
 [Unreleased]: https://github.com/kvistgaard/blygoth/commits/main
