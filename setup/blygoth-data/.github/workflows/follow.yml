@@ -1,0 +1,26 @@
+name: Follow
+on:
+  workflow_dispatch:
+    inputs:
+      address:
+        description: Address of a blyg or feed to follow
+      unfollow:
+        description: Or the key of what to stop following
+
+permissions:
+  contents: write # to save what is followed
+
+concurrency: blygoth # never together with a check
+
+jobs:
+  follow:
+    runs-on: ubuntu-slim
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: main
+      - uses: kvistgaard/blygoth/follow@main
+        with:
+          address: ${{ inputs.address }}
+          unfollow: ${{ inputs.unfollow }}

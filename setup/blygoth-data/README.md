@@ -11,6 +11,10 @@ Private data of [blygoth](https://github.com/kvistgaard/blygoth):
 
 `check.yml` runs about every 15 minutes. `publish.yml` runs when a post is saved.
 
+To follow a blyg or feed, open **Actions → Follow → Run workflow** and enter its
+address. The page of the finished run lists everything followed, each with a key;
+enter a key in the second field to stop following.
+
 ## A post
 
 The file name is the post's id. `node bin/blygoth.js new` in the code

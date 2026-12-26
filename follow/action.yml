@@ -1,0 +1,26 @@
+name: blygoth follow
+description: Follow or stop following a blyg or feed, then fetch its posts
+inputs:
+  address:
+    description: Address to follow
+    default: ""
+  unfollow:
+    description: Key of what to stop following, as the list shows it
+    default: ""
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      env:
+        BLYG_DATA: ${{ github.workspace }}/data
+        ADDRESS: ${{ inputs.address }}
+        UNFOLLOW: ${{ inputs.unfollow }}
+      run: |
+        blygoth() { node "$GITHUB_ACTION_PATH/../bin/blygoth.js" "$@"; }
+        if [ -n "$UNFOLLOW" ]; then blygoth unfollow "$UNFOLLOW"; fi
+        if [ -n "$ADDRESS" ]; then blygoth follow "$ADDRESS"; fi
+        blygoth check
+        blygoth list | tee "$GITHUB_STEP_SUMMARY"
+    - if: ${{ !cancelled() }}
+      shell: bash
+      run: bash "$GITHUB_ACTION_PATH/../scripts/save.sh" . data "Change what is followed"
