@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.1.0] – 2026-12-26
+
 ### Added
 
 - Notes and threads written as Markdown files, on GitHub or in any editor
@@ -31,4 +33,5 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Reports on GitHub of what was published and what to correct
 - GitHub workflows to publish, to check for new posts, and to follow a blyg
 
-[Unreleased]: https://github.com/kvistgaard/blygoth/commits/main
+[Unreleased]: https://github.com/kvistgaard/blygoth/compare/v0.1.0...HEAD
+[0.1.0]: https://github.com/kvistgaard/blygoth/releases/tag/v0.1.0
