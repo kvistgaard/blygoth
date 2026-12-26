@@ -4,10 +4,12 @@ import { existsSync } from "node:fs";
 import { appendFile, readFile } from "node:fs/promises";
 import path from "node:path";
 import { sendAlerts } from "../src/alerts/alerts.js";
+import { openIssues } from "../src/alerts/issues.js";
 import { createKeys } from "../src/alerts/push.js";
 import { parseManifest } from "../src/blyg/origin.js";
 import { checkMentions } from "../src/mentions/check.js";
 import { webmentionIo } from "../src/mentions/inbox.js";
+import { EXTENSION, NAME, describeMentions } from "../src/mentions/metadata.js";
 import { describeOwnBlyg } from "../src/mentions/verify.js";
 import { createFetcher } from "../src/net/fetch.js";
 import { publish, readPublished } from "../src/publish/publish.js";
@@ -40,6 +42,8 @@ Environment:
   PUSH_PUBLIC_KEY         optional, all three together: phone alerts for new mentions
   PUSH_PRIVATE_KEY        keep this one secret
   PUSH_CONTACT            your address for push services, https: or mailto:
+  GITHUB_TOKEN, GITHUB_REPOSITORY
+                          set by GitHub's workflow; an issue is opened for each mention
   SHARE_WAIT              seconds to wait for new posts to come online (default: 0)
   BLUESKY_HANDLE, BLUESKY_APP_PASSWORD, MASTODON_SERVER, MASTODON_TOKEN,
   BUFFER_API_KEY          accounts to send copies to; leave out what you do not use`;
@@ -101,6 +105,18 @@ async function check({ store, fetchUrl, env }) {
   const mentions = await checkMentions({ store, own, fetchUrl, inbox, changes, followed });
   for (const { class: kind, relation, source } of mentions) {
     console.log(`New ${kind} (${relation}) from ${source.page ?? source.origin}`);
+  }
+
+  const { document, warnings } = describeMentions((await store.read("mentions")).mentions, own);
+  await store.write(NAME, document, EXTENSION);
+  for (const warning of warnings) console.error(warning);
+
+  if (env.GITHUB_TOKEN && env.GITHUB_REPOSITORY) {
+    const { opened, problem } = await openIssues({
+      store, own, token: env.GITHUB_TOKEN, repository: env.GITHUB_REPOSITORY, api: env.GITHUB_API_URL,
+    });
+    if (opened) console.log(`Opened ${opened} issue${opened === 1 ? "" : "s"}`);
+    if (problem) console.error(`Not every mention has an issue yet: ${problem}`);
   }
 
   if (!env.PUSH_PUBLIC_KEY || !env.PUSH_PRIVATE_KEY || !env.PUSH_CONTACT) return;

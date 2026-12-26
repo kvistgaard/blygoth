@@ -120,7 +120,9 @@ Blygoth looks for new posts about every 15 minutes and saves them in the folder 
 
 ## Mentions
 
-Blygoth looks for posts that respond to, quote, fork or link to yours. It looks in the blygs you follow and in those listed on [blygger.com](https://blygger.com/). It saves what it finds in `data/mentions.json`.
+Blygoth looks for posts that respond to, quote, fork or link to yours. It looks in the blygs you follow and in those listed on [blygger.com](https://blygger.com/). For each new one it opens an issue in the repository with your posts, with links to both posts, and GitHub notifies you. Close the issue once you have seen it.
+
+The full list is in `data/mentions.json`. For a knowledge graph there is also `data/mentions.jsonld`, which says which post elsewhere mentions which post of yours, and how. A mention that is taken back disappears from it.
 
 ## Metadata
 

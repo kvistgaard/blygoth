@@ -9,10 +9,16 @@ const WORDS = {
   fork: "continued from your post", source: "drew on your post", link: "linked to your post",
 };
 
-function describe({ source, relation, target }) {
-  const name = [...(source.author?.name || new URL(source.origin).hostname)].slice(0, TITLE_AT_MOST).join("");
-  return { title: `${name} ${WORDS[relation] ?? "mentioned your post"}`, url: source.page ?? source.origin, tag: `${source.id}-${target}` };
+/** What happened, in one line. The name is what the other site says, so it may be anything. */
+export function headline({ source, relation }) {
+  const claimed = typeof source.author?.name === "string" ? source.author.name.replace(/[\s\p{C}]+/gu, " ").trim() : "";
+  const name = [...(claimed || new URL(source.origin).hostname)].slice(0, TITLE_AT_MOST).join("");
+  return `${name} ${WORDS[relation] ?? "mentioned your post"}`;
 }
+
+const describe = (mention) => ({
+  title: headline(mention), url: mention.source.page ?? mention.source.origin, tag: `${mention.source.id}-${mention.target}`,
+});
 
 /**
  * Send what has not been sent. A mention is settled once any device has it;

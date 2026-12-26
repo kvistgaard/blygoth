@@ -11,9 +11,9 @@ export function describeOwnBlyg(origin, items, manifest = {}) {
   const surface = surfaceOf(origin, manifest);
   const addresses = new Map();
   const pins = new Set();
-  const ids = new Set();
+  const pages = new Map();
   for (const item of items) {
-    ids.add(item.id);
+    pages.set(item.id, pageOf(item));
     for (const address of [pageOf(item), surface.item(item.id), defaultItemUrl(origin, item.id)]) {
       if (address) addresses.set(address, item.id);
     }
@@ -21,7 +21,8 @@ export function describeOwnBlyg(origin, items, manifest = {}) {
   }
   return {
     origin,
-    has: (id) => ids.has(id),
+    has: (id) => pages.has(id),
+    pageOf: (id) => pages.get(id) ?? null,
     isPinned: (id, version) => pins.has(`${id}/${version}`),
     /** The item an address belongs to, or null. */
     itemAt(address) {

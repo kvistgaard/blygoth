@@ -6,9 +6,9 @@ import path from "node:path";
 const SAFE_NAME = /^[\w.-]+(?:\/[\w.-]+)*$/;
 
 export function createStore(root) {
-  const locate = (name) => {
+  const locate = (name, extension = "json") => {
     if (!SAFE_NAME.test(name) || name.split("/").includes("..")) throw new Error(`Bad file name: ${name}`);
-    return path.join(root, `${name}.json`);
+    return path.join(root, `${name}.${extension}`);
   };
   return {
     async read(name, fallback = null) {
@@ -19,8 +19,8 @@ export function createStore(root) {
         throw new Error(`Cannot read ${name}: ${error.message}`);
       }
     },
-    async write(name, value) {
-      const file = locate(name);
+    async write(name, value, extension) {
+      const file = locate(name, extension);
       await mkdir(path.dirname(file), { recursive: true });
       const temporary = `${file}.${process.pid}.tmp`;
       await writeFile(temporary, `${JSON.stringify(value, null, 1)}\n`);

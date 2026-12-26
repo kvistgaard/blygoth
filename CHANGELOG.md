@@ -23,7 +23,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Copies on Bluesky and Mastodon, and through Buffer on Substack Notes, X and LinkedIn
 - Links from a post to its copies
 - A reader for blygs, their public lists, and RSS and Atom feeds
-- Mentions of your posts in other blygs
+- Mentions of your posts in other blygs, also as JSON-LD in `data/mentions.jsonld`
+- A GitHub issue for each new quote, answer or link to your posts
 - Webmentions to the blygs you mention
 - JSON-LD in every page, and `posts.jsonld` for the whole blyg
 - `link_to_blygoth` in the settings, to name blygoth without a link

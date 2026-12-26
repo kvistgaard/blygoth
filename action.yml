@@ -6,6 +6,7 @@ runs:
     - shell: bash
       env:
         BLYG_DATA: ${{ github.workspace }}/data
+        GITHUB_TOKEN: ${{ github.token }}
       run: node "$GITHUB_ACTION_PATH/bin/blygoth.js" check
     # A check that stops halfway has still stored what it found.
     - if: ${{ !cancelled() }}
