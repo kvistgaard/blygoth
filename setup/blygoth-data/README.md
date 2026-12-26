@@ -6,7 +6,7 @@ Your posts and private data for [blygoth](https://github.com/kvistgaard/blygoth)
 
 A post is a Markdown file in the folder `posts`. You can write it in GitHub's editor,
 on a computer or in a phone's browser. These links open a new file with the settings
-already in it:
+already in it. They work in your own repository.
 
 - **[New note](../../new/main/posts?value=---%0Astate%3A%20draft%0Anetworks%3A%20%0A---%0AWrite%20here.%0A)**: a short text without a title.
 - **[New thread](../../new/main/posts?value=---%0Astate%3A%20draft%0Anetworks%3A%20%0Akeep%20at%20top%3A%20no%0A---%0A%23%20Title%0A%0AWrite%20here.%0A)**: a text with a title. You can add notes to it later.
@@ -15,12 +15,13 @@ already in it:
 Give the file any name that ends in `.md`, write, and press **Commit changes**. The
 file looks like this:
 
-```
+```markdown
 ---
-state: draft
+state: publish
 networks: bluesky mastodon
 ---
-Autonomy is not independence.
+> every present is burdened with the problems of redescribing its past and reprojecting its future.
+— Luhmann
 ```
 
 - **Nothing goes out while it says `draft`.** Change it to `publish` when the post is
@@ -71,8 +72,7 @@ kind: thread                optional: note or thread. Without it, a text that be
 
 - `settings.json`: address, title, author and language of the blyg.
 - `posts/`: one file per post, drafts included.
-- `pictures/`: pictures used in posts, written as `![what it shows](pictures/name.jpg)`.
-  Places and other private data in them are removed before publishing.
+- `pictures/`: {4R}the pictures used in posts.{/4R}
 - `data/`: what is followed, the posts fetched from there, notifications, and
   which copies were sent. Only the workflows write here.
 
@@ -86,7 +86,7 @@ enter a key in the second field to stop following.
 ## Settings of the blyg
 
 Set `link_to_blygoth` to `false` in `settings.json` to name blygoth in the footer without
-a link, for instance while its repository is private.
+a link.
 
 ## Metadata
 
@@ -101,9 +101,9 @@ them, for a knowledge graph to load. Three values in `settings.json` are for thi
 
 ## Setup, once
 
-1. While the code repository is private, open its **Settings → Actions → General**
-   and, under **Access**, allow repositories owned by the same user.
-2. For phone alerts, run `node bin/blygoth.js keys` in the code repository. Here,
+1. {4R}In `settings.json`, write the address and title of your blyg, and your name and
+   homepage. The `id` under `author` is explained under [Metadata](#metadata).{/4R}
+2. {4R}For phone alerts, once there is an app to receive them,{/4R} run `node bin/blygoth.js keys` in the code repository. Here,
    under **Settings → Secrets and variables → Actions**, save `PUSH_PRIVATE_KEY` as a
    secret, and `PUSH_PUBLIC_KEY` and `PUSH_CONTACT` as variables.
 3. For publishing, this repository needs a key to the website repository:

@@ -2,53 +2,59 @@
 
 Notes and threads on your own site, with copies on social media.
 
-blygoth is a client for [Blygger](https://blygger.org/), an open format for personal microblogs. A blog in this format is a *blyg*. blygoth turns posts written in Markdown into a static site, copies them to Bluesky, Mastodon and other networks, follows other people's blygs and feeds, and tells you when someone responds to yours.
+{4R}
 
-It runs on GitHub Actions and GitHub Pages, or on any computer with Node.js. It needs no server.
+blygoth is a client for [Blygger](https://blygger.org/), a decentralized publishing protocol. A site that uses it is called a *blyg*.
 
-blygoth is in development. It is tested on samples, not yet with real accounts on the networks, and there is no app yet. Posts are written as Markdown files.
+You write posts in Markdown. blygoth publishes them as a static site and sends copies to Bluesky, Mastodon and other networks. It also follows other people's blygs and feeds, and finds the posts that respond to yours.
+
+It runs on GitHub, without a server, or on any computer with Node.js.
+
+> [!NOTE]
+> blygoth is in development. It has not been tried with real accounts on the networks, and there is no app yet.
 
 ## Installation
 
-blygoth needs Node.js 22 or later. There are no packages to install:
+### On GitHub
+
+1. Create a private repository for your posts.
+2. Copy everything in [`setup/blygoth-data`](setup/blygoth-data) into it, including the hidden folder `.github`.
+3. Follow the [setup steps](setup/blygoth-data/README.md#setup-once).
+
+The site goes into a second repository, which GitHub Pages serves.
+
+### On a computer
+
+You need Node.js 22 or later. There are no packages to install.
 
 ```bash
 git clone https://github.com/kvistgaard/blygoth
-cd blygoth
-npm test
+cp -r blygoth/setup/blygoth-data my-blyg   # your posts and settings
+cd my-blyg
+export BLYG_FOLDER=../my-site              # where the site is written
 ```
 
-To run it on GitHub, copy [`setup/blygoth-data`](setup/blygoth-data) into a private repository of your own. [Its README](setup/blygoth-data/README.md) lists the setup steps.
+Write the address and title of your blyg and your name in `settings.json`. Then use the [commands](#commands) from the folder `my-blyg`.
 
-## Usage
+## Posts
 
-```bash
-node bin/blygoth.js new                                # starts a note
-node bin/blygoth.js new --thread                       # starts a thread
-node bin/blygoth.js publish                            # writes the site
-node bin/blygoth.js share                              # sends the copies of posts that are online
-node bin/blygoth.js follow https://blyg.blygger.org/   # follows a blyg or a feed
-node bin/blygoth.js check                              # fetches new posts and looks for mentions
-```
-
-`node bin/blygoth.js` alone lists every command, and the environment variables for folders and accounts. On GitHub, the workflows run `publish`, `share` and `check` for you.
-
-### Posts
-
-A post is one Markdown file in your private repository. Write it in any editor, or in GitHub's, also in a phone's browser:
+A post is one Markdown file in the folder `posts`. Write it in any editor, or on GitHub in a browser:
 
 ```markdown
 ---
 state: publish
 networks: bluesky mastodon
 ---
-Autonomy is not independence.
+> every present is burdened with the problems of redescribing its past and reprojecting its future.
+— Luhmann
 ```
 
-The file can have any name. A post is a draft until its state is `publish`. When you save a published post, blygoth puts it online, and when you save it again, it makes a new version.
+
+The file can have any name that ends in `.md`. A post is a draft until its state is `publish`. Each time you save a published post, it gets a new version.
 
 | To | Write |
 |---|---|
+| send copies | `networks:` and any of `bluesky`, `mastodon`, `substack`, `x`, `linkedin` |
 | start a thread | a title (`# …`) as the first line of the text |
 | add a note to a thread | `thread:` and the name of the thread's file |
 | say what changed | `note:` and a few words for readers |
@@ -56,20 +62,12 @@ The file can have any name. A post is a draft until its state is `publish`. When
 | link to another post | `[[name of its file]]` |
 | take a post down | `state: withdrawn` |
 
-If something is wrong with a post, the others are published all the same, and the page of the run on GitHub says what to correct. The [setup README](setup/blygoth-data/README.md) has links that open a new post, and a list of all settings.
+Places and other private data are removed from pictures before they are published.
 
-### What `publish` writes
+If a post has a mistake in it, the page of the run on GitHub says what to correct. The other posts are still published.
 
-| File | Contents |
-|---|---|
-| `index.html`, `page/<n>/` | the stream of posts |
-| `f/<id>/`, `t/<id>/` | the page of each note and each thread |
-| `feed.xml` | the RSS feed |
-| `posts.jsonld` | a description of every post, for a knowledge graph |
-| `blyg.json`, `items/` | the Blygger files, which other clients read |
-| `media/` | the pictures, without places and other private data |
+The [template's README](setup/blygoth-data/README.md#all-settings) lists all settings.
 
-Pages also work from a folder on a computer, without a network.
 
 ## Networks
 
@@ -79,21 +77,30 @@ Pages also work from a folder on a computer, without a network.
 | Mastodon | direct | the copy is edited | each note replies to the one before |
 | Substack Notes, X, LinkedIn | through [Buffer](https://buffer.com/) | the copy stays as it was | each note is a separate post |
 
-A copy is never sent twice. The page of a post links to its copies.
+The [setup steps](setup/blygoth-data/README.md#setup-once) name the keys for each network.
 
-When you withdraw a post, its copies on Bluesky and Mastodon are deleted. Through Buffer, a published copy can't be edited or removed, so `share` tells you what is left to do by hand. A post on X gets up to 280 characters, the limit of a free account.
+When you withdraw a post, blygoth deletes its copies on Bluesky and Mastodon. It cannot remove a copy that Buffer has published, so `share` tells you which ones to delete by hand.
+
+On X, a copy has up to 280 characters, the limit of a free account.
 
 ## Reader
 
-`check` keeps local copies of the posts from every blyg, public list, and RSS or Atom feed you follow. They are stored in `data/`, which `BLYG_DATA` can change, and `data/timeline.json` lists the newest. The stored HTML is as its author sent it, so clean it before you show it anywhere.
+You can follow blygs, their public lists, and RSS and Atom feeds. On GitHub, open **Actions → Follow → Run workflow** and enter the address.
 
-## Notifications
+The posts are saved in the folder `data`. The newest are listed in `data/timeline.json`.
 
-blygoth looks for posts that respond to, quote, fork or link to yours. It checks each one at its source before it tells you, and never publishes them. With your own keys, it sends alerts to your phone by web push.
+> [!WARNING]
+> The saved HTML is as its author sent it. Clean it before you show it anywhere.
+
+## Mentions
+
+blygoth looks for posts that respond to, quote, fork or link to yours. It looks in the blygs you follow and in those listed on [blygger.com](https://blygger.com/). `check` reports the new ones and saves them in `data/mentions.json`.
 
 ## Metadata
 
-Each page describes its post as JSON-LD, and `posts.jsonld` repeats all the descriptions in one file.
+Each page describes its post in JSON-LD. The file `posts.jsonld` holds the descriptions of all posts, for a knowledge graph to load.
+
+{/4R}
 
 | About | The metadata gives |
 |---|---|
@@ -103,12 +110,32 @@ Each page describes its post as JSON-LD, and `posts.jsonld` repeats all the desc
 | its copies | `schema:workExample`, with the version each was made from |
 | a withdrawn post | `schema:creativeWorkStatus`, and nothing of its text |
 
-If the metadata has a fault, or a published post is missing from it, nothing is published.
+{4R}
+
+## Commands
+
+On GitHub, the workflows run `publish`, `share` and `check` for you. On a computer, run them from the folder with your posts:
+
+```bash
+node ../blygoth/bin/blygoth.js new                                # starts a note
+node ../blygoth/bin/blygoth.js new --thread                       # starts a thread
+node ../blygoth/bin/blygoth.js publish                            # writes the site
+node ../blygoth/bin/blygoth.js share                              # sends copies of posts that are online
+node ../blygoth/bin/blygoth.js follow https://blyg.blygger.org/   # follows a blyg or a feed
+node ../blygoth/bin/blygoth.js check                              # fetches new posts and looks for mentions
+```
+
+Beside the pages, `publish` writes `feed.xml` and the Blygger files that other clients read.
+
+Without a command, `blygoth.js` lists all commands and the environment variables for folders and accounts.
 
 ## Roadmap
 
 - App for Android and desktop
+- Alerts on your phone
 - Tests with real accounts
+
+{/4R}
 
 ## Licence
 
