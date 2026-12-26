@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { beforeEach, test } from "node:test";
 import { crosspost, syndicationOf } from "../src/crosspost/engine.js";
-import { composeForSubstack, substack } from "../src/crosspost/substack.js";
+import { buffer as connect, composeForBuffer } from "../src/crosspost/buffer.js";
 import { ID, ME, makeItem, tempStore } from "./helpers.js";
 
 const NOW = Date.now();
@@ -13,7 +13,7 @@ const page = `${ME}f/${ID.a}/`;
 const buffer = {};
 beforeEach(() => Object.assign(buffer, {
   notes: new Map(), inputs: [], publishes: true, lose: false, refuse: null,
-  channels: [{ id: "x", service: "bluesky" }, { id: "s", service: "substack", isDisconnected: false, isLocked: false }],
+  channels: [{ id: "x", service: "bluesky" }, { id: "s", service: "substack" }, { id: "t", service: "twitter" }, { id: "l", service: "linkedin" }],
 }));
 
 async function fakeBuffer(url, { headers, body }) {
@@ -26,16 +26,15 @@ async function fakeBuffer(url, { headers, body }) {
   if (query.includes("createPost(")) {
     if (buffer.refuse) return reply({ data: { createPost: buffer.refuse } });
     // Buffer rejects a link card together with pictures.
-    assert.ok(!(input.assets.length && input.metadata?.substack?.linkAttachment));
+    assert.ok(!(input.assets.length && Object.values(input.metadata ?? {}).some((m) => m.linkAttachment)));
     buffer.inputs.push(input);
-    const note = { id: `n${buffer.notes.size + 1}`, text: input.text, status: "sending", externalLink: null, error: null };
+    const note = { id: `n${buffer.notes.size + 1}`, channelId: input.channelId, text: input.text, status: "sending", externalLink: null, error: null };
     buffer.notes.set(note.id, note);
     if (buffer.lose) { buffer.lose = false; throw new Error("connection lost"); }
     return reply({ data: { createPost: { __typename: "PostActionSuccess", post: { ...note } } } });
   }
   if (query.includes("posts(")) {
-    assert.deepEqual(input.filter.channelIds, ["s"]);
-    return reply({ data: { posts: { edges: [...buffer.notes.values()].map((node) => ({ node })), pageInfo: { hasNextPage: false } } } });
+    return reply({ data: { posts: { edges: [...buffer.notes.values()].filter((n) => input.filter.channelIds.includes(n.channelId)).map((node) => ({ node })), pageInfo: { hasNextPage: false } } } });
   }
   const note = buffer.notes.get(input.id);
   if (!note) return reply({ data: null, errors: [{ message: "gone", extensions: { code: "NOT_FOUND" } }] });
@@ -46,18 +45,18 @@ async function fakeBuffer(url, { headers, body }) {
 
 async function setup({ apiKey = "key", pictureSize = 10 } = {}) {
   const store = await tempStore();
-  const run = (item, now = NOW) => crosspost({
-    posts: [{ item, networks: ["substack"] }], store, now, isLive: async () => true,
-    clients: [substack({ apiKey, fetchImpl: fakeBuffer, wait: async () => {} })],
+  const run = (item, now = NOW, networks = ["substack"]) => crosspost({
+    posts: [{ item, networks }], store, now, isLive: async () => true,
+    clients: connect({ apiKey, networks: ["substack", "x", "linkedin"], fetchImpl: fakeBuffer, wait: async () => {} }),
     fetchUrl: async () => ({ status: 200, body: Buffer.alloc(pictureSize) }),
   });
-  return { run, copy: async () => (await store.read("copies", {}))[ID.a]?.substack };
+  return { run, copies: async () => (await store.read("copies", {}))[ID.a], copy: async () => (await store.read("copies", {}))[ID.a]?.substack };
 }
 
 test("a note carries the full text, spelled-out links and the page's address", () => {
-  const { text } = composeForSubstack(post({ content_md: "**Read** [this](https://a.example/x)" }), page);
+  const { text } = composeForBuffer("substack", post({ content_md: "**Read** [this](https://a.example/x)" }), page);
   assert.equal(text, `Read this (https://a.example/x)\n\n${page}`);
-  const long = composeForSubstack(post({ content_md: "👩‍👩‍👧 дума ".repeat(3000) }), page).text;
+  const long = composeForBuffer("substack", post({ content_md: "👩‍👩‍👧 дума ".repeat(3000) }), page).text;
   assert.ok(long.length <= 10_000);
   assert.ok(long.endsWith(`…\n\n${page}`));
 });
@@ -121,7 +120,7 @@ test("withdrawing cancels a waiting note, and asks the owner to delete a publish
   const published = await setup();
   await published.run(post());
   const [result] = await published.run(gone);
-  assert.match(result.byHand, /Delete this note/);
+  assert.match(result.byHand, /Delete this copy on Substack/);
   assert.match(JSON.stringify(result), /substack\.com\/@me\/note\/n1/);
   assert.deepEqual(await published.run(gone), []);
 
@@ -162,4 +161,52 @@ test("a limit is waited out, and a refused note is not repeated", async () => {
   assert.equal((await run(post(), NOW + 60 * MINUTE))[0].final, true);
   buffer.refuse = null;
   assert.deepEqual(await run(post(), NOW + 48 * 60 * MINUTE), []);
+});
+
+test("X counts addresses, emoji and site names its own way", () => {
+  const fits = (content_md) => !composeForBuffer("x", post({ content_md }), page).text.includes("…");
+  // 280 less 23 for the page's address and 2 line breaks leaves 255.
+  assert.ok(fits("я".repeat(255)));
+  assert.ok(!fits("я".repeat(256)));
+  assert.ok(fits("👩‍👩‍👧".repeat(127)));
+  assert.ok(!fits("👩‍👩‍👧".repeat(128)));
+  assert.ok(fits(`${"a".repeat(231)} https://a.example/${"x".repeat(200)}`));
+  assert.ok(!fits(`${"a".repeat(240)} a.co`));
+  for (const words of ["漢字 ", "👩‍👩‍👧 дума ", "see a.co now ", "word "]) {
+    const { text } = composeForBuffer("x", post({ content_md: words.repeat(300) }), page);
+    assert.ok(text.endsWith(`…\n\n${page}`), words);
+    assert.ok(text.length > page.length + 30, words);
+  }
+});
+
+test("LinkedIn gets up to 3,000 characters", () => {
+  const { text } = composeForBuffer("linkedin", post({ content_md: "👍 word ".repeat(1000) }), page);
+  assert.ok(text.replace(page, "x".repeat(24)).length <= 3000);
+  assert.ok(text.length > 2500);
+});
+
+test("one connection serves all three, each in its own channel and form", async () => {
+  const { run, copies } = await setup();
+  const all = ["substack", "x", "linkedin"];
+  assert.deepEqual((await run(post(), NOW, all)).map((r) => [r.network, r.ok]), all.map((name) => [name, true]));
+  assert.deepEqual(buffer.inputs.map((input) => input.channelId), ["s", "t", "l"]);
+  assert.deepEqual(buffer.inputs.map((input) => Object.keys(input.metadata ?? {})), [["substack"], [], ["linkedin"]]);
+  assert.deepEqual(await run(post(), NOW, all), []);
+  assert.equal(syndicationOf(post(), await copies()).length, 3);
+});
+
+test("a network missing from Buffer does not hold up the others", async () => {
+  const { run } = await setup();
+  buffer.channels.splice(2, 1);
+  const results = await run(post(), NOW, ["x", "linkedin"]);
+  assert.deepEqual(results.map((r) => [r.network, r.ok]), [["x", false], ["linkedin", true]]);
+  assert.match(results[0].message, /no X channel/);
+});
+
+test("X takes four pictures at most, and says what was left out", async () => {
+  const media = Array.from({ length: 5 }, (_, i) => ({ url: `media/${i}.png`, mime: "image/png", alt: "" }));
+  const { run, copies } = await setup();
+  await run(post({ media: [{ url: "media/a.gif", mime: "image/gif", alt: "" }, ...media] }), NOW, ["x"]);
+  assert.equal(buffer.inputs[0].assets.length, 4);
+  assert.match((await copies()).x.note, /^2 pictures/);
 });

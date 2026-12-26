@@ -1,15 +1,42 @@
-// Posting to Substack Notes through Buffer, because Substack offers outside
-// tools no direct way in. Buffer publishes a moment after it accepts a note, so
-// the address comes later. A published note can only be changed in Substack.
+// Posting through Buffer: Substack Notes, which offers outside tools no direct
+// way in, and X and LinkedIn. Buffer publishes a moment after it accepts a post,
+// so the address comes later. A published copy can only be changed on its network.
 import { setTimeout as sleep } from "node:timers/promises";
 import { NetworkError, call } from "./http.js";
 import { graphemes, shorten, spellLinks, titleOf, wordsFor } from "./text.js";
 
-const CHARACTERS = 10_000;
 const THREAD_OPENING = 500;
-const IMAGE_COUNT = 6;
-const IMAGE_BYTES = 8_000_000;
-const GIF_BYTES = 15_000_000;
+const units = (text) => text.length;
+
+/** X counts most scripts as 1, and emoji and the rest as 2. */
+const NARROW = /^[\u0000-\u10ff\u2000-\u200d\u2010-\u201f\u2032-\u2037]*$/;
+// X turns bare site names into links too, at the price of a full address.
+const SITE_NAME = /[\p{L}\p{N}-]+(?:\.[\p{L}\p{N}-]+)*\.\p{L}{2,}/gu;
+function onX(text) {
+  const wide = graphemes(text).reduce((sum, g) => sum + (NARROW.test(g) ? g.length : 2), 0);
+  return [...text.matchAll(SITE_NAME)].reduce((sum, [name]) => sum + Math.max(0, 23 - name.length), wide);
+}
+
+/**
+ * `service` is Buffer's name for the network. `perUrl` is what an address
+ * costs, when that is not its length. `card` says whether a link card is added.
+ */
+const NETWORKS = {
+  substack: {
+    label: "Substack", service: "substack", characters: 10_000, count: units, card: true,
+    images: 6, bytes: { "image/jpeg": 8e6, "image/png": 8e6, "image/webp": 8e6, "image/gif": 15e6 },
+  },
+  linkedin: {
+    label: "LinkedIn", service: "linkedin", characters: 3000, count: units, perUrl: 24, card: true,
+    images: 20, bytes: { "image/jpeg": 10e6, "image/png": 10e6, "image/webp": 10e6 },
+  },
+  // X makes its own card from the address in the text.
+  x: {
+    label: "X", service: "twitter", characters: 280, count: onX, perUrl: 23, card: false,
+    images: 4, bytes: { "image/jpeg": 5e6, "image/png": 5e6, "image/webp": 5e6 },
+  },
+};
+
 const POST = "id status externalLink error { message }";
 
 const CHANNELS = `query { account { organizations { id } } }`;
@@ -23,20 +50,27 @@ const DELETE = `mutation ($input: DeletePostInput!) { deletePost(input: $input) 
   __typename ... on DeletePostSuccess { id } ... on MutationError { message } } }`;
 
 /** The page's address is always in the text: it is also how an interrupted attempt is found again. */
-export function composeForSubstack(item, page) {
+export function composeForBuffer(name, item, page) {
+  const { characters, count, perUrl } = NETWORKS[name];
   const words = wordsFor(item);
-  const room = CHARACTERS - page.length - 2;
-  // Counted in UTF-16 units, the strictest way a limit is counted.
-  const { runs } = shorten(spellLinks(words.runs), words.whole ? room : THREAD_OPENING, (run) => run.text.length);
-  let text = runs.map((run) => run.text).join("");
-  // Cutting works in whole characters, which can be several units long.
-  while (text.length > room) text = `${graphemes(text).slice(0, -21).join("")}…`;
+  const measure = (run) => (run.href && perUrl ? perUrl : count(run.text));
+  const size = (runs) => runs.reduce((sum, run) => sum + measure(run), 0);
+  const room = characters - measure({ text: page, href: page }) - 2;
+  const spelled = spellLinks(words.runs);
+  let limit = words.whole ? room : Math.min(room, THREAD_OPENING);
+  let { runs } = shorten(spelled, limit, measure);
+  // Cutting works in whole characters, some of which cost more than one.
+  while (size(runs) > room) ({ runs } = shorten(spelled, limit -= Math.max(1, Math.floor(limit / 50)), measure));
+  const text = runs.map((run) => run.text).join("");
   return { text: text ? `${text}\n\n${page}` : page, title: titleOf(words.paragraphs) || new URL(page).host };
 }
 
-/** `channelId` is needed only when Buffer has more than one Substack channel. */
-export function substack({ apiKey, channelId = null, service = "https://api.buffer.com", fetchImpl, wait = sleep }) {
-  let channel = null;
+/**
+ * One client for each name in `networks` ("substack", "x", "linkedin").
+ * `channelIds` is needed only for a network with several channels in Buffer.
+ */
+export function buffer({ apiKey, networks, channelIds = {}, service = "https://api.buffer.com", fetchImpl, wait = sleep }) {
+  let connected = null;
 
   async function ask(query, variables = {}) {
     const { data: answer } = await call(service, {
@@ -48,29 +82,41 @@ export function substack({ apiKey, channelId = null, service = "https://api.buff
     return answer.data;
   }
 
-  async function findChannel() {
-    if (channel) return channel;
-    const { account } = await ask(CHANNELS);
-    const found = [];
-    for (const { id: organizationId } of account.organizations) {
-      const { channels } = await ask(CHANNELS_OF, { input: { organizationId } });
-      found.push(...channels.filter((c) => c.service === "substack" && (!channelId || c.id === channelId))
-        .map((c) => ({ ...c, organizationId })));
-    }
+  /** Every channel in the account, asked for once per run. */
+  function allChannels() {
+    connected ??= (async () => {
+      const { account } = await ask(CHANNELS);
+      const found = [];
+      for (const { id: organizationId } of account.organizations) {
+        const { channels } = await ask(CHANNELS_OF, { input: { organizationId } });
+        found.push(...channels.map((channel) => ({ ...channel, organizationId })));
+      }
+      return found;
+    })();
+    return connected;
+  }
+
+  async function findChannel(name) {
+    const { label, service: known } = NETWORKS[name];
+    const found = (await allChannels()).filter((c) => c.service === known && (!channelIds[name] || c.id === channelIds[name]));
     // These concern the account, not the post, so they are reported like a wrong key.
-    const problem = !found.length ? "Buffer has no Substack channel"
-      : found.length > 1 ? "Buffer has several Substack channels; choose one"
-        : found[0].isDisconnected ? "Buffer has lost its connection to Substack; reconnect it there"
-          : found[0].isLocked ? "The Substack channel is locked in Buffer" : null;
+    const problem = !found.length ? `Buffer has no ${label} channel`
+      : found.length > 1 ? `Buffer has several ${label} channels; choose one`
+        : found[0].isDisconnected ? `Buffer has lost its connection to ${label}; reconnect it there`
+          : found[0].isLocked ? `The ${label} channel is locked in Buffer` : null;
     if (problem) throw new NetworkError(problem, { status: 403 });
-    [channel] = found;
-    return channel;
+    return found[0];
   }
 
   const read = async (id) => (await ask(READ, { input: { id } })).post;
 
+  return networks.map((name) => client(name, { ask, read, wait, findChannel: () => findChannel(name) }));
+}
+
+function client(name, { ask, read, wait, findChannel }) {
+  const { label, service, card, images: most, bytes } = NETWORKS[name];
   return {
-    name: "substack",
+    name,
     canEdit: false,
     prepare: () => ({}),
 
@@ -91,32 +137,30 @@ export function substack({ apiKey, channelId = null, service = "https://api.buff
 
     async create({ item, page, images }) {
       const { id } = await findChannel();
-      const fitting = images
-        .filter((image) => image.bytes.length <= (image.mime === "image/gif" ? GIF_BYTES : IMAGE_BYTES))
-        .slice(0, IMAGE_COUNT);
-      const { text, title } = composeForSubstack(item, page);
+      const fitting = images.filter((image) => image.bytes.length <= (bytes[image.mime] ?? 0)).slice(0, most);
+      const { text, title } = composeForBuffer(name, item, page);
       const { createPost: answer } = await ask(CREATE, {
         input: {
           channelId: id, text, schedulingType: "automatic", mode: "shareNow",
           // Buffer fetches the pictures itself. They cannot go together with a link card.
           assets: fitting.map((image) => ({ image: { url: image.url, metadata: { altText: image.alt } } })),
-          ...(fitting.length ? {} : { metadata: { substack: { linkAttachment: { url: page, title } } } }),
+          ...(card && !fitting.length ? { metadata: { [service]: { linkAttachment: { url: page, title } } } } : {}),
         },
       });
       if (answer.__typename !== "PostActionSuccess") throw refusal(answer.__typename, answer.message);
       let post = located(answer.post);
       for (let tries = 0; post.unconfirmed && tries < 3; tries++) {
         await wait(2000 * (tries + 1));
-        // The note is with Buffer now, so trouble here must not look like a failed post.
+        // The post is with Buffer now, so trouble here must not look like a failed post.
         try { post = located(await read(post.remoteId)); } catch { break; }
       }
       return {
         ...post,
-        ...(fitting.length < images.length ? { note: `${images.length - fitting.length} pictures were too large or too many` } : {}),
+        ...(fitting.length < images.length ? { note: `${images.length - fitting.length} pictures were too large, too many or of an unsuitable type` } : {}),
       };
     },
 
-    /** What became of a note that Buffer had accepted but not yet published. */
+    /** What became of a post that Buffer had accepted but not yet published. */
     confirm: async ({ remoteId }) => located(await read(remoteId)),
 
     async remove({ remoteId, url }) {
@@ -125,10 +169,10 @@ export function substack({ apiKey, channelId = null, service = "https://api.buff
         post = await read(remoteId);
       } catch (error) {
         if (error.status !== 404) throw error;
-        return { byHand: "Check in Substack whether this note is still there, and delete it", url };
+        return { byHand: `Check on ${label} whether this copy is still there, and delete it`, url };
       }
-      if (post.status === "sent") return { byHand: "Delete this note in Substack", url: post.externalLink ?? url };
-      if (post.status === "sending") throw new NetworkError("Buffer is publishing this note right now", { retry: true });
+      if (post.status === "sent") return { byHand: `Delete this copy on ${label}`, url: post.externalLink ?? url };
+      if (post.status === "sending") throw new NetworkError("Buffer is publishing this copy right now", { retry: true });
       const { deletePost: answer } = await ask(DELETE, { input: { id: remoteId } });
       if (answer.__typename !== "DeletePostSuccess") throw refusal(answer.__typename, answer.message);
       return null;
@@ -137,7 +181,7 @@ export function substack({ apiKey, channelId = null, service = "https://api.buff
 }
 
 function located({ id, status, externalLink, error }) {
-  if (status === "error") throw new NetworkError(`Buffer could not publish the note: ${error?.message ?? "no reason given"}`);
+  if (status === "error") throw new NetworkError(`Buffer could not publish the post: ${error?.message ?? "no reason given"}`);
   return { remoteId: id, url: externalLink ?? null, unconfirmed: status !== "sent" || !externalLink };
 }
 

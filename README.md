@@ -8,7 +8,7 @@ Node 22 can run them. There are no packages to install.
 | --- | --- | --- |
 | Reader | `src/reader` | Follows blygs, their public lists, and RSS or Atom feeds, and keeps local copies |
 | Notifications | `src/mentions` | Finds posts that respond to, quote, fork or link to yours, and checks each at its source |
-| Cross-posting | `src/crosspost` | Copies posts to Bluesky, Mastodon and Substack Notes, edits or removes copies where the network allows it, and never posts twice |
+| Cross-posting | `src/crosspost` | Copies posts to Bluesky, Mastodon, Substack Notes, X and LinkedIn, edits or removes copies where the network allows it, and never posts twice |
 
 Not here yet: the publisher, the app, phone alerts and metadata for the
 knowledge graph.
@@ -36,11 +36,12 @@ entry point is `crosspost()` in `src/crosspost/engine.js`.
 - **Bluesky copies are not edited** when you publish a new version. Mastodon
   copies are.
 
-- **Substack Notes go through Buffer,** which needs a Buffer API key and a
-  connected Substack channel. Published notes can only be edited or deleted in
-  Substack, so `crosspost()` reports what is left to do by hand as `byHand`.
-- **A note's address can arrive later,** once Buffer has published it. Later
-  runs fill it in.
+- **Substack Notes, X and LinkedIn go through Buffer,** which needs a Buffer API
+  key and a connected channel for each. The client treats published copies there
+  as fixed, so `crosspost()` reports what is left to do by hand as `byHand`.
+- **X gets up to 280 characters,** the limit of a free X account.
+- **The address of a copy made through Buffer can arrive later,** once Buffer has
+  published it. Later runs fill it in.
 - **The Buffer connection follows its published reference** and has not been
   tried with a real account.
 
