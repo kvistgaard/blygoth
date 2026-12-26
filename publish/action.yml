@@ -1,0 +1,23 @@
+name: blygoth publish
+description: Publish changed posts to the website repository, and send copies to other networks
+inputs:
+  website:
+    description: Folder in which the website repository was checked out
+    default: website
+  folder:
+    description: Folder of the blyg inside the website repository
+    required: true
+  report-mistakes:
+    description: "yes ends the run as failed when a post has a mistake in it"
+    default: "yes"
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      env:
+        BLYG_DATA: ${{ github.workspace }}/data
+        SHARE_WAIT: "300"
+        WEBSITE: ${{ github.workspace }}/${{ inputs.website }}
+        FOLDER: ${{ inputs.folder }}
+        REPORT_MISTAKES: ${{ inputs.report-mistakes }}
+      run: bash "$GITHUB_ACTION_PATH/../scripts/publish.sh" "$WEBSITE" "$FOLDER"

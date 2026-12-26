@@ -10,4 +10,4 @@ runs:
     # A check that stops halfway has still stored what it found.
     - if: ${{ !cancelled() }}
       shell: bash
-      run: bash "$GITHUB_ACTION_PATH/scripts/save.sh"
+      run: bash "$GITHUB_ACTION_PATH/scripts/save.sh" . data "Regular check"

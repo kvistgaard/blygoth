@@ -59,14 +59,15 @@ function decode(stream, encoding) {
   return stream;
 }
 
-function requestOnce(url, { headers, signal, maxBytes, allowPrivate }) {
+function requestOnce(url, { method, content, headers, signal, maxBytes, allowPrivate }) {
   return new Promise((resolve, reject) => {
     const host = url.hostname.replace(/^\[|\]$/g, "");
     if (!allowPrivate && net.isIP(host) && !isPublicAddress(host)) {
       return reject(new FetchError(`${host} is not a public address`, "private_address"));
     }
     const client = url.protocol === "https:" ? https : http;
-    const request = client.get(url, {
+    const request = client.request(url, {
+      method,
       headers,
       signal,
       ...(allowPrivate ? {} : { lookup: guardedLookup }),
@@ -91,6 +92,7 @@ function requestOnce(url, { headers, signal, maxBytes, allowPrivate }) {
       body.on("end", () => resolve({ status, headers: response.headers, body: Buffer.concat(chunks) }));
     });
     request.on("error", reject);
+    request.end(content);
   });
 }
 
@@ -103,7 +105,9 @@ export function createFetcher({
   allowHttp = false, allowPrivate = false,
 } = {}) {
   return async function fetchUrl(address, options = {}) {
-    const limit = options.maxRedirects ?? maxRedirects;
+    const { method = "GET", content } = options;
+    // What is sent goes only to the address it was meant for.
+    const limit = method === "GET" ? options.maxRedirects ?? maxRedirects : 0;
     const signal = AbortSignal.timeout(options.timeoutMs ?? timeoutMs);
     let url = new URL(address);
     for (let hop = 0; ; hop++) {
@@ -114,7 +118,7 @@ export function createFetcher({
       try {
         response = await requestOnce(url, {
           headers: { "user-agent": USER_AGENT, "accept-encoding": "gzip, br", ...options.headers },
-          signal, allowPrivate, maxBytes: options.maxBytes ?? maxBytes,
+          method, content, signal, allowPrivate, maxBytes: options.maxBytes ?? maxBytes,
         });
       } catch (error) {
         if (error instanceof FetchError) throw error;

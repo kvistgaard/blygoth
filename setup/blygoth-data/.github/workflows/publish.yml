@@ -1,0 +1,36 @@
+name: Publish
+# Does nothing until the variable BLYG_PUBLISH is set to "yes".
+on:
+  push:
+    branches: [main]
+    paths: ["posts/**", "pictures/**", "settings.json"]
+  workflow_dispatch:
+
+permissions:
+  contents: write # to record what was sent
+
+concurrency: blygoth # never together with a check
+
+jobs:
+  publish:
+    if: vars.BLYG_PUBLISH == 'yes'
+    runs-on: ubuntu-slim
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: main # the newest state, also when this run had to wait
+      - uses: actions/checkout@v7
+        with:
+          repository: ${{ vars.WEBSITE_REPOSITORY }}
+          ssh-key: ${{ secrets.WEBSITE_KEY }}
+          path: website
+      - uses: kvistgaard/blygoth/publish@main
+        with:
+          folder: ${{ vars.WEBSITE_FOLDER }}
+        env:
+          BLUESKY_HANDLE: ${{ vars.BLUESKY_HANDLE }}
+          BLUESKY_APP_PASSWORD: ${{ secrets.BLUESKY_APP_PASSWORD }}
+          MASTODON_SERVER: ${{ vars.MASTODON_SERVER }}
+          MASTODON_TOKEN: ${{ secrets.MASTODON_TOKEN }}
+          BUFFER_API_KEY: ${{ secrets.BUFFER_API_KEY }}

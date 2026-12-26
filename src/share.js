@@ -1,0 +1,73 @@
+// After publishing: once the public pages are up to date, post copies to the
+// networks chosen for each post and tell the blygs it mentions.
+import { setTimeout as sleep } from "node:timers/promises";
+import { parseItem } from "./blyg/item.js";
+import { bluesky } from "./crosspost/bluesky.js";
+import { buffer } from "./crosspost/buffer.js";
+import { chainOf, crosspost } from "./crosspost/engine.js";
+import { mastodon } from "./crosspost/mastodon.js";
+import { sendMentions } from "./mentions/send.js";
+import { heldItems } from "./publish/items.js";
+
+const LOOK_AGAIN = 10_000;
+const VIA_BUFFER = ["substack", "x", "linkedin"];
+
+/** The networks there are keys for. */
+export function clientsFrom(env) {
+  const clients = [];
+  if (env.BLUESKY_HANDLE && env.BLUESKY_APP_PASSWORD) {
+    clients.push(bluesky({ handle: env.BLUESKY_HANDLE, appPassword: env.BLUESKY_APP_PASSWORD }));
+  }
+  if (env.MASTODON_SERVER && env.MASTODON_TOKEN) {
+    clients.push(mastodon({ server: env.MASTODON_SERVER, token: env.MASTODON_TOKEN }));
+  }
+  if (env.BUFFER_API_KEY) clients.push(...buffer({ apiKey: env.BUFFER_API_KEY, networks: VIA_BUFFER }));
+  return clients;
+}
+
+/** Is this version on the public site? A host may take a few minutes to show it. */
+export function liveCheck({ fetchUrl, waitMs = 0, wait = sleep, now = () => Date.now() }) {
+  const until = now() + waitMs;
+  const known = new Map();
+  return async function isLive({ id, version, origin }) {
+    while (!known.get(id)) {
+      let live = false;
+      try {
+        // The version in the address passes by copies kept along the way.
+        const { status, text } = await fetchUrl(`${origin}items/${id}.json?v=${version}`);
+        live = status === 200 && (parseItem(text).item?.version ?? 0) >= version;
+      } catch { /* not reachable yet */ }
+      known.set(id, live);
+      if (live || now() + LOOK_AGAIN > until) break;
+      await wait(LOOK_AGAIN);
+    }
+    return known.get(id);
+  };
+}
+
+/** `documents` is what is published and `posts` what was written, both by id. */
+export async function share({ documents, posts, settings, clients, store, fetchUrl, isLive, now = Date.now() }) {
+  const list = [...documents.values()]
+    // Earlier notes first, so that a later one finds the copy it answers.
+    .sort((a, b) => a.created.localeCompare(b.created) || b.kind.localeCompare(a.kind) || a.id.localeCompare(b.id))
+    .map((doc) => {
+      const post = posts.get(doc.id);
+      const thread = post?.thread && documents.get(post.thread);
+      return {
+        item: { ...doc, language: post?.language ?? settings.language },
+        // A post whose file is gone is left alone.
+        networks: post?.networks ?? [],
+        follows: thread ? chainOf(thread, doc.id) : [],
+      };
+    });
+  const copies = await crosspost({ posts: list, clients, store, isLive, fetchUrl, now });
+
+  const mentioning = [];
+  const told = await store.read("sent", {});
+  for (const doc of documents.values()) {
+    const remote = doc.stub_of || doc.links?.some((l) => l.origin) || doc.transclusions?.some((t) => t.origin);
+    if ((remote || told[doc.id]) && await isLive(doc)) mentioning.push(doc);
+  }
+  const mentions = await sendMentions({ items: mentioning, held: await heldItems(store), store, fetchUrl, now });
+  return { copies, mentions };
+}

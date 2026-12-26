@@ -142,12 +142,17 @@ ${notes ? "" : versionLine(doc, version)}${elsewhere ? `<p class="also-on">${els
 
   /** Only versions that are promised for good are ever named besides the current one. */
   function versionLine(doc, shown) {
-    const pinned = (doc.changelog ?? []).filter((entry) => entry.pinned && entry.version !== shown?.version);
     const current = shown?.version ?? doc.version;
+    const pinned = (doc.changelog ?? []).filter((entry) => entry.pinned).map((entry) => entry.version);
     if (current === 1 && !pinned.length) return "";
-    const links = pinned.map(({ version }) => link(new URL(`v${version}/`, pageOf(doc)).href, `version ${version}`));
+    const copy = (version, words) => link(new URL(`v${version}/`, pageOf(doc)).href, words);
+    const others = pinned.filter((version) => version !== current).map((version) => copy(version, `version ${version}`));
+    const pins = [
+      !shown && pinned.includes(current) ? ` (${copy(current, "permanent copy")})` : "",
+      others.length ? `, see also ${listed(others)}` : "",
+    ].join("");
     const note = shown ? shown.note : doc.changelog.at(-1).note;
-    return `<p class="version-line"><span class="vlabel">Version ${current}</span>${links.length ? `<span class="pins">, see also ${listed(links)}</span>` : ""}</p>
+    return `<p class="version-line"><span class="vlabel">Version ${current}</span>${pins ? `<span class="pins">${pins}</span>` : ""}</p>
 ${note ? `<p class="version-note">“${escapeHtml(note)}”</p>\n` : ""}`;
   }
 

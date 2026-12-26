@@ -1,0 +1,81 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { sendMentions } from "../src/mentions/send.js";
+import { liveCheck, share } from "../src/share.js";
+import { ID, ME, OTHER, fakeWeb, makeItem, tempStore } from "./helpers.js";
+
+const HOUR = 3_600_000;
+const mine = (id, overrides) => makeItem(id, { origin: ME, ...overrides });
+const thirdParty = "https://site.example/post";
+
+test("notes of a thread are sent in order, each answering the one before", async () => {
+  const sent = [];
+  const client = {
+    name: "bluesky", canEdit: true, prepare: () => ({}), findEarlier: async () => null,
+    place: async ({ remoteId }) => remoteId,
+    async create({ item, replyTo }) { sent.push([item.id, replyTo ?? null, item.language]); return { remoteId: `at-${item.id}`, url: "https://bsky.app/x" }; },
+  };
+  const documents = new Map([
+    [ID.a, mine(ID.a, { kind: "thread", created: "2026-12-02T10:00:00Z", transclusions: [{ id: ID.c, version: 1 }, { id: ID.b, version: 1 }] })],
+    [ID.b, mine(ID.b, { created: "2026-12-04T10:00:00Z" })],
+    [ID.c, mine(ID.c, { created: "2026-12-03T10:00:00Z" })],
+    [ID.d, mine(ID.d)],
+  ]);
+  const post = (thread, language = null) => ({ networks: ["bluesky"], thread, language });
+  const posts = new Map([[ID.a, post(null)], [ID.b, post(ID.a, "bg")], [ID.c, post(ID.a)]]);
+  const { copies } = await share({
+    documents, posts, settings: { language: "en" }, clients: [client], store: await tempStore(), fetchUrl: fakeWeb(), isLive: async () => true,
+  });
+  assert.deepEqual(sent, [[ID.a, null, "en"], [ID.c, `at-${ID.a}`, "en"], [ID.b, `at-${ID.c}`, "bg"]]);
+  assert.equal(copies.every((copy) => copy.ok), true);
+});
+
+test("nothing is sent before the public page shows the version", async () => {
+  const web = fakeWeb({ [`${ME}items/${ID.a}.json?v=2`]: JSON.stringify(mine(ID.a)) });
+  let clock = 0;
+  const waits = [];
+  const wait = async (ms) => {
+    waits.push(ms);
+    clock += ms;
+    if (waits.length === 2) web.pages[`${ME}items/${ID.a}.json?v=2`] = JSON.stringify(mine(ID.a, { version: 2 }));
+  };
+  const options = { fetchUrl: web, wait, now: () => clock };
+  assert.equal(await liveCheck(options)(mine(ID.a, { version: 2 })), false);
+  assert.equal(await liveCheck({ ...options, waitMs: 60_000 })(mine(ID.a, { version: 2 })), true);
+  assert.equal(waits.length, 2);
+});
+
+test("mentions go out once per version, are tried again, and are withdrawn", async () => {
+  const posted = [];
+  let answer = 503;
+  const web = fakeWeb({
+    [`${OTHER}blyg.json`]: JSON.stringify({ blyg: "0.4", title: "Other", webmention: "inbox" }),
+    [`${OTHER}inbox`]: (options) => { posted.push(options.content); return { status: answer }; },
+    [thirdParty]: { text: `<!-- <link rel=webmention href="/no"> --><a href="/hook" rel="nofollow webmention">x</a>` },
+    "https://site.example/hook": (options) => { posted.push(options.content); return { status: 202 }; },
+  });
+  const store = await tempStore();
+  const run = (item, now) => sendMentions({ items: [item], held: new Map(), store, fetchUrl: web, now });
+  const item = mine(ID.a, { kind: "thread", stub_of: { url: thirdParty }, transclusions: [{ id: ID.b, version: 1, origin: OTHER }, { id: ID.c, version: 1 }] });
+
+  assert.deepEqual((await run(item, 0)).map((r) => r.state).sort(), ["sent", "waiting"]);
+  assert.equal(posted.length, 2);
+  assert.ok(posted.includes(new URLSearchParams({ source: `${ME}f/${ID.a}/`, target: `${OTHER}items/${ID.b}.json` }).toString()));
+  assert.equal((await run(item, 1000)).length, 0);
+  answer = 200;
+  assert.deepEqual((await run(item, HOUR)).map((r) => r.state), ["sent"]);
+  assert.equal((await run({ ...item, version: 2 }, 2 * HOUR)).length, 0);
+  assert.equal((await run({ ...item, transclusions: [{ id: ID.b, version: 2, origin: OTHER }] }, 3 * HOUR)).length, 1);
+  assert.equal((await run(mine(ID.a, { kind: "withdrawn", content_md: "" }), 4 * HOUR)).length, 2);
+  assert.equal((await run(mine(ID.a, { kind: "withdrawn", content_md: "" }), 5 * HOUR)).length, 0);
+});
+
+test("a site that takes no mentions is not asked again", async () => {
+  const web = fakeWeb({ [thirdParty]: "<p>No</p>" });
+  const store = await tempStore();
+  const item = mine(ID.a, { stub_of: { url: thirdParty } });
+  const run = (doc) => sendMentions({ items: [doc], held: new Map(), store, fetchUrl: web, now: 0 });
+  assert.equal((await run(item))[0].state, "none");
+  assert.equal((await run(item)).length, 0);
+  assert.equal((await run(mine(ID.a))).length, 0);
+});

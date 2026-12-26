@@ -2,7 +2,7 @@
   "name": "blygoth",
   "version": "0.1.0",
   "private": true,
-  "description": "A Blygger client for static sites: reader, notifications and cross-posting",
+  "description": "A Blygger client for static sites: publisher, reader, notifications and cross-posting",
   "type": "module",
   "engines": { "node": ">=22" },
   "bin": { "blygoth": "bin/blygoth.js" },

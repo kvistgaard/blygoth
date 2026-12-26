@@ -1,17 +1,22 @@
 #!/usr/bin/env node
-// Following blygs and feeds, and checking them, from a terminal or a timed job.
-import { readFile, readdir } from "node:fs/promises";
+// Everything blygoth does, from a terminal or a timed job.
+import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { sendAlerts } from "../src/alerts/alerts.js";
 import { createKeys } from "../src/alerts/push.js";
-import { parseItem } from "../src/blyg/item.js";
-import { canonicalOrigin, parseManifest } from "../src/blyg/origin.js";
+import { parseManifest } from "../src/blyg/origin.js";
 import { checkMentions } from "../src/mentions/check.js";
 import { webmentionIo } from "../src/mentions/inbox.js";
 import { describeOwnBlyg } from "../src/mentions/verify.js";
 import { createFetcher } from "../src/net/fetch.js";
+import { publish, readPublished } from "../src/publish/publish.js";
+import { readPosts, readSettings, startPost } from "../src/publish/sources.js";
 import { checkAll, follow, subscriptions, unfollow, writeTimeline } from "../src/reader/sync.js";
+import { clientsFrom, liveCheck, share } from "../src/share.js";
 import { createStore } from "../src/store.js";
+
+/** The other posts were published; the job still ends as failed, so that it is noticed. */
+const SOME_POSTS_FAILED = 3;
 
 const USAGE = `Usage:
   blygoth follow <address>   follow a blyg, one of its public lists, or an RSS or Atom feed
@@ -19,29 +24,59 @@ const USAGE = `Usage:
   blygoth list               show what is followed
   blygoth check              fetch new posts and look for mentions of your own
   blygoth keys               make a key pair for phone alerts
+  blygoth new [thread]       start a note, or a note that belongs to a thread
+  blygoth new --thread       start a thread
+  blygoth publish            write what changed in the posts to BLYG_FOLDER
+  blygoth share              send copies and mentions of posts that are online
 
 Environment:
   BLYG_DATA               folder for everything stored (default: ./data)
-  BLYG_FOLDER             your published blyg on this computer; needed for mentions
-  BLYG_ORIGIN             its public address, e.g. https://example.com/blyg/
+  BLYG_SOURCE             folder with settings.json, posts/ and pictures/ (default: .)
+  BLYG_FOLDER             your published blyg on this computer; needed for publishing and mentions
   WEBMENTION_IO_TOKEN     optional; also collects mentions from webmention.io
   PUSH_PUBLIC_KEY         optional, all three together: phone alerts for new mentions
   PUSH_PRIVATE_KEY        keep this one secret
-  PUSH_CONTACT            your address for push services, https: or mailto:`;
+  PUSH_CONTACT            your address for push services, https: or mailto:
+  SHARE_WAIT              seconds to wait for new posts to come online (default: 0)
+  BLUESKY_HANDLE, BLUESKY_APP_PASSWORD, MASTODON_SERVER, MASTODON_TOKEN,
+  BUFFER_API_KEY          accounts to send copies to; leave out what you do not use`;
 
-async function ownBlyg(folder, address) {
-  const origin = canonicalOrigin(address);
-  if (!origin) throw new Error("BLYG_ORIGIN must be the public address of your blyg");
-  const manifest = parseManifest(await readFile(path.join(folder, "blyg.json"), "utf8"));
-  if (!manifest) throw new Error(`${folder} holds no readable blyg.json`);
-  const files = (await readdir(path.join(folder, "items"))).filter((f) => f.endsWith(".json") && f !== "index.json");
-  const items = [];
-  for (const file of files) {
-    const { item, problem } = parseItem(await readFile(path.join(folder, "items", file), "utf8"));
-    if (item) items.push(item);
-    else console.error(`Skipped ${file}: ${problem}`);
+const sourceOf = (env) => env.BLYG_SOURCE ?? ".";
+
+function outputOf(env) {
+  if (!env.BLYG_FOLDER) throw new Error("BLYG_FOLDER must name the folder of your published blyg");
+  return env.BLYG_FOLDER;
+}
+
+async function ownBlyg(env) {
+  const { origin } = await readSettings(sourceOf(env));
+  const manifest = parseManifest(await readFile(path.join(env.BLYG_FOLDER, "blyg.json"), "utf8"));
+  if (!manifest) throw new Error(`${env.BLYG_FOLDER} holds no readable blyg.json`);
+  const { documents } = await readPublished(env.BLYG_FOLDER);
+  return describeOwnBlyg(origin, [...documents.values()], manifest);
+}
+
+async function publishNow({ store, env }) {
+  const { events, problems, warnings } = await publish({ folder: sourceOf(env), output: outputOf(env), store });
+  for (const { id, version, kind } of events) console.log(`${kind === "withdrawn" ? "Withdrew" : "Published"} ${id}, version ${version}`);
+  for (const { id, message } of warnings) console.error(`Note on ${id}: ${message}`);
+  for (const { id, message } of problems) console.error(`Not published: ${id}: ${message}`);
+  if (problems.length) process.exitCode = SOME_POSTS_FAILED;
+}
+
+async function shareNow({ store, fetchUrl, env }) {
+  const source = sourceOf(env);
+  const { documents } = await readPublished(outputOf(env));
+  const { copies, mentions } = await share({
+    documents, posts: (await readPosts(source)).posts, settings: await readSettings(source),
+    clients: clientsFrom(env), store, fetchUrl,
+    isLive: liveCheck({ fetchUrl, waitMs: Number(env.SHARE_WAIT ?? 0) * 1000 }),
+  });
+  for (const { id, network, action, ok, url, message, final, byHand, note } of copies) {
+    if (ok) console.log([`${network}: ${action} ${id}`, url, byHand, note].filter(Boolean).join(" – "));
+    else console.error(`${network}: could not ${action} ${id}: ${message}${final ? "" : " (will try again)"}`);
   }
-  return describeOwnBlyg(origin, items, manifest);
+  for (const { id, to, state, problem } of mentions) console.log(`Mention from ${id} to ${to}: ${state}${problem ? ` (${problem})` : ""}`);
 }
 
 async function check({ store, fetchUrl, env }) {
@@ -52,7 +87,7 @@ async function check({ store, fetchUrl, env }) {
   for (const { title, problem } of followed) if (problem) console.error(`${title}: ${problem}`);
 
   if (!env.BLYG_FOLDER) return;
-  const own = await ownBlyg(env.BLYG_FOLDER, env.BLYG_ORIGIN);
+  const own = await ownBlyg(env);
   const inbox = env.WEBMENTION_IO_TOKEN
     ? webmentionIo({ token: env.WEBMENTION_IO_TOKEN, domain: new URL(own.origin).hostname, fetchUrl })
     : null;
@@ -82,6 +117,12 @@ async function main([command, argument], env) {
   } else if (command === "keys") {
     const { publicKey, privateKey } = createKeys();
     console.log(`PUSH_PUBLIC_KEY=${publicKey}\nPUSH_PRIVATE_KEY=${privateKey}`);
+  } else if (command === "new") {
+    console.log(await startPost(sourceOf(env), argument === "--thread" ? { kind: "thread" } : { thread: argument ?? null }));
+  } else if (command === "publish") {
+    await publishNow(context);
+  } else if (command === "share") {
+    await shareNow(context);
   } else if (command === "check") {
     await check(context);
   } else {

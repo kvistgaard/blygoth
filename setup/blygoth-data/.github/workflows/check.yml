@@ -7,19 +7,40 @@ on:
 permissions:
   contents: write # to save what was found
 
-concurrency: check # never two at once
+concurrency: blygoth # never two at once
 
 jobs:
   check:
     runs-on: ubuntu-slim # the cheapest machine; has git and Node
-    timeout-minutes: 10
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
+        with:
+          ref: main
+      # From here on, steps with this condition wait until publishing is switched on.
+      - if: vars.BLYG_PUBLISH == 'yes'
+        uses: actions/checkout@v7
+        with:
+          repository: ${{ vars.WEBSITE_REPOSITORY }}
+          ssh-key: ${{ secrets.WEBSITE_KEY }}
+          path: website
       - uses: kvistgaard/blygoth@main
         env:
+          # Your own posts, to find mentions of them.
+          BLYG_FOLDER: ${{ vars.BLYG_PUBLISH == 'yes' && format('website/{0}', vars.WEBSITE_FOLDER) || '' }}
           PUSH_PUBLIC_KEY: ${{ vars.PUSH_PUBLIC_KEY }}
           PUSH_PRIVATE_KEY: ${{ secrets.PUSH_PRIVATE_KEY }}
           PUSH_CONTACT: ${{ vars.PUSH_CONTACT }}
           WEBMENTION_IO_TOKEN: ${{ secrets.WEBMENTION_IO_TOKEN }}
-          # BLYG_FOLDER and BLYG_ORIGIN follow with the publisher. Until then
-          # the check only fetches new posts from followed blygs.
+      # Copies that could not be sent before are tried again.
+      - if: vars.BLYG_PUBLISH == 'yes' && !cancelled()
+        uses: kvistgaard/blygoth/publish@main
+        with:
+          folder: ${{ vars.WEBSITE_FOLDER }}
+          report-mistakes: "no"
+        env:
+          BLUESKY_HANDLE: ${{ vars.BLUESKY_HANDLE }}
+          BLUESKY_APP_PASSWORD: ${{ secrets.BLUESKY_APP_PASSWORD }}
+          MASTODON_SERVER: ${{ vars.MASTODON_SERVER }}
+          MASTODON_TOKEN: ${{ secrets.MASTODON_TOKEN }}
+          BUFFER_API_KEY: ${{ secrets.BUFFER_API_KEY }}
