@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { createServer } from "node:http";
 import { after, before, beforeEach, test } from "node:test";
 import { bluesky, composeForBluesky, newKey } from "../src/crosspost/bluesky.js";
-import { crosspost, syndicationOf } from "../src/crosspost/engine.js";
+import { chainOf, crosspost, syndicationOf } from "../src/crosspost/engine.js";
 import { composeForMastodon, mastodon } from "../src/crosspost/mastodon.js";
 import { graphemes, wordsFor } from "../src/crosspost/text.js";
 import { ID, ME, makeItem, tempStore } from "./helpers.js";
@@ -108,7 +108,7 @@ function bskyAnswer(url, json, raw, request, answer) {
   }
   if (method === "com.atproto.repo.getRecord") {
     const found = network.records.get(url.searchParams.get("rkey"));
-    return found ? answer(200, { value: found }) : answer(400, { error: "RecordNotFound", message: "Could not locate record" });
+    return found ? answer(200, { uri: `at://did:plc:me/app.bsky.feed.post/${url.searchParams.get("rkey")}`, cid: "c", value: found }) : answer(400, { error: "RecordNotFound", message: "Could not locate record" });
   }
   if (method === "com.atproto.repo.deleteRecord") { network.records.delete(json.rkey); return answer(200, {}); }
   assert.equal(method, "com.atproto.repo.createRecord");
@@ -142,6 +142,7 @@ function mastodonAnswer(url, json, request, answer) {
   }
   if (!network.statuses.has(id)) return answer(404, { error: "Record not found" });
   if (request.method === "PUT") { Object.assign(network.statuses.get(id), json); return answer(200, show(id)); }
+  if (request.method === "GET") return answer(200, show(id));
   network.statuses.delete(id);
   return answer(200, {});
 }
@@ -273,4 +274,90 @@ test("pictures travel with their descriptions, and too large ones fall back to t
   await large.run(picture, { networks: ["bluesky"] });
   assert.equal([...network.records.values()][0].embed.external.uri, page);
   assert.match((await large.copies()).bluesky.note, /too large/);
+});
+
+const thread = (ids, more) => makeItem(ID.a, {
+  origin: ME, kind: "thread", page: `t/${ID.a}/`, version: ids.length + 1,
+  content_md: ["# Building it", "Notes as I go.", ...ids.map((id) => `![[${id}]]`)].join("\n\n"),
+  transclusions: ids.map((id) => ({ id, version: 1 })), ...more,
+});
+const note = (id, more) => makeItem(id, { origin: ME, ...more });
+const recordOf = (text) => [...network.records].find(([, record]) => record.text.includes(text));
+const uri = (text) => `at://did:plc:me/app.bsky.feed.post/${recordOf(text)[0]}`;
+
+/** Publishes the thread as it stands and all its notes, as a run of the publisher would. */
+async function series(options) {
+  const { store } = await setup(options);
+  return {
+    store,
+    run: (ids, { now = NOW, networks = () => ["bluesky", "mastodon"], change = () => ({}) } = {}) => {
+      const start = thread(ids);
+      return crosspost({
+        posts: [{ item: start, networks: networks(ID.a) },
+          ...ids.map((id) => ({ item: note(id, change(id)), networks: networks(id), follows: chainOf(start, id) }))],
+        store, now, isLive: async () => true,
+        clients: [bluesky({ handle: "me.example", appPassword: "app-pass", service: base }), mastodon({ server: base, token: "token", wait: async () => {} })],
+      });
+    },
+  };
+}
+
+test("a thread that grows also grows on Bluesky and Mastodon", async () => {
+  const { run } = await series();
+  await run([]);
+  await run([ID.b]);
+  const third = await run([ID.b, ID.c]);
+  assert.deepEqual(third.map((r) => [r.id, r.network]), [[ID.c, "bluesky"], [ID.c, "mastodon"]], "the opening is left alone");
+  const opening = { uri: uri("Building it"), cid: "c" };
+  assert.equal(recordOf("Building it")[1].reply, undefined);
+  assert.deepEqual(recordOf(ID.b)[1].reply, { root: opening, parent: opening });
+  assert.deepEqual(recordOf(ID.c)[1].reply, { root: opening, parent: { uri: uri(ID.b), cid: "c" } });
+  assert.deepEqual([...network.statuses.values()].map((s) => s.in_reply_to_id), [undefined, "1", "2"]);
+  assert.deepEqual(await run([ID.b, ID.c]), []);
+});
+
+test("changing the opening of a thread still edits its copy on Mastodon", async () => {
+  const { store } = await series();
+  const run = (item) => crosspost({ posts: [{ item, networks: ["mastodon"] }], store, now: NOW, isLive: async () => true, clients: [mastodon({ server: base, token: "token" })] });
+  await run(thread([]));
+  assert.deepEqual(await run(thread([ID.b])), []);
+  const changed = thread([ID.b], { version: 3, content_md: "# A better title" });
+  assert.equal((await run(changed))[0].action, "edit");
+  assert.match(network.statuses.get("1").status, /better title/);
+});
+
+test("a note waits for the one before it, so the order holds", async () => {
+  const { run } = await series();
+  network.fail = { when: "POST /xrpc/com.atproto.repo.createRecord", how: 503 };
+  const only = { networks: () => ["bluesky"] };
+  await run([ID.b, ID.c], only);
+  assert.equal(network.records.size, 0);
+  await run([ID.b, ID.c], { ...only, now: NOW + HOUR });
+  assert.equal(network.records.size, 3);
+  assert.equal(recordOf(ID.c)[1].reply.parent.uri, uri(ID.b));
+});
+
+test("a note answers the nearest copy that exists", async () => {
+  const { run } = await series();
+  const without = (left) => ({ networks: (id) => (id === left ? [] : ["bluesky", "mastodon"]) });
+  await run([ID.b, ID.c], without(ID.b));
+  assert.equal(recordOf(ID.c)[1].reply.parent.uri, uri("Building it"));
+  // Deleted by hand on both networks: the client does not know until it asks.
+  network.records.delete(recordOf(ID.c)[0]);
+  network.statuses.delete("2");
+  await run([ID.b, ID.c, ID.d], without(ID.b));
+  assert.equal(recordOf(ID.d)[1].reply.parent.uri, uri("Building it"));
+  assert.equal([...network.statuses.values()].at(-1).in_reply_to_id, "1");
+});
+
+test("a note of a thread that was never copied stands on its own", async () => {
+  const { run } = await series();
+  await run([ID.b], { networks: (id) => (id === ID.b ? ["bluesky"] : []) });
+  assert.equal(recordOf(ID.b)[1].reply, undefined);
+});
+
+test("only the owner's own notes belong to the chain", () => {
+  const mixed = thread([], { transclusions: [{ id: ID.b, version: 1 }, { id: ID.d, version: 1, origin: "https://other.example/blyg/" }, { id: ID.c, version: 1 }] });
+  assert.deepEqual(chainOf(mixed, ID.c), [ID.a, ID.b]);
+  assert.deepEqual(chainOf(mixed, ID.d), []);
 });

@@ -80,6 +80,16 @@ export function bluesky({ handle, appPassword, service = "https://bsky.social", 
     return call(url.href, { ...rest, headers: { ...headers, authorization: `Bearer ${token}` }, fetchImpl });
   }
 
+  async function readRecord(key) {
+    const { did } = await signIn();
+    try {
+      return (await authorised("com.atproto.repo.getRecord", { query: { repo: did, collection: COLLECTION, rkey: key } })).data;
+    } catch (error) {
+      if (error instanceof NetworkError && (error.status === 404 || /RecordNotFound|could not locate record/i.test(error.message))) return null;
+      throw error;
+    }
+  }
+
   const locate = (did, key) => ({ remoteId: key, url: `https://bsky.app/profile/${did}/post/${key}` });
 
   return {
@@ -89,17 +99,18 @@ export function bluesky({ handle, appPassword, service = "https://bsky.social", 
 
     /** The post left by an earlier attempt with this key, if there is one. */
     async findEarlier({ key }) {
-      const { did } = await signIn();
-      try {
-        await authorised("com.atproto.repo.getRecord", { query: { repo: did, collection: COLLECTION, rkey: key } });
-        return locate(did, key);
-      } catch (error) {
-        if (error instanceof NetworkError && (error.status === 404 || /RecordNotFound|could not locate record/i.test(error.message))) return null;
-        throw error;
-      }
+      return await readRecord(key) ? locate(session.did, key) : null;
     },
 
-    async create({ item, page, images, attempt }) {
+    /** Where an answer to this copy goes: both the post and the start of its thread. */
+    async place({ remoteId }) {
+      const found = await readRecord(remoteId);
+      if (!found) return null;
+      const parent = { uri: found.uri, cid: found.cid };
+      return { root: found.value.reply?.root ?? parent, parent };
+    },
+
+    async create({ item, page, images, attempt, replyTo }) {
       const { did } = await signIn();
       const fitting = images.filter((image) => image.bytes.length <= IMAGE_BYTES).slice(0, IMAGE_COUNT);
       const uploaded = [];
@@ -113,6 +124,7 @@ export function bluesky({ handle, appPassword, service = "https://bsky.social", 
       const record = {
         $type: COLLECTION, ...words, createdAt: new Date().toISOString(),
         ...(item.language ? { langs: [item.language] } : {}),
+        ...(replyTo ? { reply: replyTo } : {}),
         embed: uploaded.length
           ? { $type: "app.bsky.embed.images", images: uploaded }
           : { $type: "app.bsky.embed.external", external: { uri: page, title, description: "" } },

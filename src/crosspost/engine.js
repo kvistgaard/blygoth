@@ -1,9 +1,11 @@
 // Deciding which copies are missing or out of date, and making them so. Every
 // attempt is written down before it is sent, so a run that stops half way
 // never leads to a second copy.
+import { createHash } from "node:crypto";
 import { pageOf } from "../blyg/item.js";
 import { resolveUrl } from "../blyg/origin.js";
 import { NetworkError } from "./http.js";
+import { wordsFor } from "./text.js";
 
 const MINUTE = 60_000;
 const FIRST_RETRY = 5 * MINUTE;
@@ -23,21 +25,24 @@ export function nextAction(item, copy, { selected, canEdit }) {
   if (copy?.status === "removed") return null; // bringing a post back is a new decision
   if (!exists) return selected || pending ? "create" : null;
   if (copy.unconfirmed) return "confirm";
-  if (canEdit && selected && item.version > copy.version) return "edit";
+  if (canEdit && selected && item.version > Math.max(copy.version, copy.sameUntil ?? 0)) return "edit";
   return null;
 }
 
 /**
- * `posts` is a list of `{ item, networks }`; `isLive(item)` says whether the
- * public page already shows this version.
+ * `posts` is a list of `{ item, networks, follows }`; `isLive(item)` says
+ * whether the public page already shows this version. `follows` is for a note
+ * in a growing thread: what comes before it, as `chainOf` gives it. Its copy
+ * then answers the copy before it, on networks where that is possible.
  */
 export async function crosspost({ posts, clients, store, isLive, fetchUrl, now = Date.now() }) {
   const ledger = await store.read("copies", {});
   const save = () => store.write("copies", ledger);
   const results = [];
   const refused = new Set();
+  const chosen = new Map(posts.map(({ item, networks }) => [item.id, item.kind === "withdrawn" ? [] : networks]));
 
-  for (const { item, networks } of posts) {
+  for (const { item, networks, follows = [] } of posts) {
     let live = null;
     for (const client of clients) {
       if (refused.has(client.name)) continue;
@@ -50,12 +55,15 @@ export async function crosspost({ posts, clients, store, isLive, fetchUrl, now =
       if (sameTask && (copy.failure.final || copy.failure.nextAt > now)) continue;
       live ??= await isLive(item);
       if (!live) break;
+      const before = client.place && action === "create"
+        ? earlierCopies(follows, { ledger, network: client.name, chosen }) : [];
+      if (!before) continue; // the copy to answer is still to come
 
       const record = copies[client.name] = { ...copy };
       ledger[item.id] = copies;
       if (!sameTask) delete record.failure;
       try {
-        const news = await perform(action, { item, client, record, save, fetchUrl, now });
+        const news = await perform(action, { item, client, record, before, save, fetchUrl, now });
         delete record.failure;
         // `byHand` is something only the owner can do; `url` is where.
         if (news !== null) results.push({ id: item.id, network: client.name, action, ok: true, url: record.url ?? null, ...news });
@@ -86,7 +94,7 @@ export async function crosspost({ posts, clients, store, isLive, fetchUrl, now =
 }
 
 /** Returns what to tell the owner besides success, or null when there is nothing to tell yet. */
-async function perform(action, { item, client, record, save, fetchUrl, now }) {
+async function perform(action, { item, client, record, before, save, fetchUrl, now }) {
   const page = pageOf(item);
   const post = async () => ({ item, page, images: await picturesOf(item, fetchUrl) });
 
@@ -101,7 +109,14 @@ async function perform(action, { item, client, record, save, fetchUrl, now }) {
     return left ?? {};
   }
   if (action === "edit") {
-    Object.assign(record, await client.edit({ ...await post(), remoteId: record.remoteId }), { version: item.version });
+    // A thread gets a new version with every note, but its copy shows only the opening.
+    const wording = wordingOf(item);
+    if (wording === record.wording) {
+      record.sameUntil = item.version;
+      return null;
+    }
+    Object.assign(record, await client.edit({ ...await post(), remoteId: record.remoteId }), { version: item.version, wording });
+    delete record.sameUntil;
     return {};
   }
   if (action === "confirm") {
@@ -116,19 +131,56 @@ async function perform(action, { item, client, record, save, fetchUrl, now }) {
   let version = posted ? record.attempt.version : item.version;
   if (!posted) {
     const content = await post();
+    const target = await targetAmong(before, client);
     // The same key must always carry the same words, so a new version gets a new one.
     if (!willRepeat) {
       record.attempt = { ...client.prepare(), version: item.version, startedAt: now };
     }
     await save();
-    posted = await client.create({ ...content, attempt: record.attempt });
+    posted = await client.create({ ...content, attempt: record.attempt, ...(target && { replyTo: target.place }) });
     version = item.version;
+    record.wording = wordingOf(item);
+    if (target) record.answers = target.id;
   }
   Object.assign(record, posted, { status: "posted", version });
   delete record.attempt;
   if (record.unconfirmed) record.postedAt = now;
   else settled(record);
   return {};
+}
+
+/** What comes before the note `id` in a thread: the thread itself, then its own earlier notes. */
+export function chainOf(thread, id) {
+  const notes = (thread.transclusions ?? []).filter((t) => !t.origin || t.origin === thread.origin).map((t) => t.id);
+  const at = notes.indexOf(id);
+  return at < 0 ? [] : [...new Set([thread.id, ...notes.slice(0, at)])];
+}
+
+/** Copies a note may answer, nearest first, or null while the nearest one is still on its way. */
+function earlierCopies(follows, { ledger, network, chosen }) {
+  const found = [];
+  for (const id of [...follows].reverse()) {
+    const copy = ledger[id]?.[network];
+    if (copy?.status === "posted") found.push({ id, remoteId: copy.remoteId });
+    else if (copy?.status === "removed" || copy?.failure?.final) continue;
+    else if (!found.length && (copy?.attempt || chosen.get(id)?.includes(network))) return null;
+  }
+  return found;
+}
+
+/** The nearest copy that is still there; it may have been deleted on the network itself. */
+async function targetAmong(copies, client) {
+  for (const { id, remoteId } of copies) {
+    const place = await client.place({ remoteId });
+    if (place) return { id, place };
+  }
+  return null;
+}
+
+/** Everything of a post that a copy is made from. */
+function wordingOf(item) {
+  const { runs } = wordsFor(item);
+  return createHash("sha256").update(JSON.stringify([runs, item.media ?? [], pageOf(item), item.language ?? null])).digest("hex").slice(0, 16);
 }
 
 function settled(record) {

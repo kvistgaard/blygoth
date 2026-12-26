@@ -43,6 +43,10 @@ ready workflow and the setup steps for the private data repository.
   are found only in blygs you follow.
 - **Bluesky copies are not edited** when you publish a new version. Mastodon
   copies are.
+- **A thread can grow.** Each new note in it is posted on Bluesky and Mastodon as
+  a reply to the copy of the note before. Pass `follows: chainOf(thread, id)` with
+  the note. Buffer cannot reply to a published post, so on Substack Notes, X and
+  LinkedIn every note is a separate post.
 - **Substack Notes, X and LinkedIn go through Buffer,** which needs a Buffer API
   key and a connected channel for each. The client treats published copies there
   as fixed, so `crosspost()` reports what is left to do by hand as `byHand`.

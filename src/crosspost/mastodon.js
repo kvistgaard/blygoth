@@ -71,15 +71,21 @@ export function mastodon({ server, token, visibility = "public", fetchImpl, wait
     async findEarlier({ startedAt }, { page, now = Date.now(), willRepeat = false }) {
       if (willRepeat && now - startedAt < KEY_LIFETIME) return null; // sending the same key again is safe
       const { data: account } = await authorised("/api/v1/accounts/verify_credentials");
-      const { data: statuses } = await authorised(`/api/v1/accounts/${account.id}/statuses?limit=40&exclude_replies=true&exclude_reblogs=true`);
+      const { data: statuses } = await authorised(`/api/v1/accounts/${account.id}/statuses?limit=40&exclude_reblogs=true`);
       const earlier = statuses.find((status) =>
         Date.parse(status.created_at) >= startedAt - 60_000 && status.content.includes(`href="${page}"`));
       return earlier ? located(earlier) : null;
     },
 
-    async create({ attempt, ...post }) {
+    /** What an answer to this copy names, or null when the copy is gone. */
+    async place({ remoteId }) {
+      const { status } = await authorised(`/api/v1/statuses/${encodeURIComponent(remoteId)}`, { expect: [200, 404] });
+      return status === 200 ? remoteId : null;
+    },
+
+    async create({ attempt, replyTo, ...post }) {
       const { data } = await authorised("/api/v1/statuses", {
-        method: "POST", headers: { "idempotency-key": attempt.key }, json: { ...await content(post), visibility },
+        method: "POST", headers: { "idempotency-key": attempt.key }, json: { ...await content(post), visibility, ...(replyTo ? { in_reply_to_id: replyTo } : {}) },
       });
       return located(data);
     },
