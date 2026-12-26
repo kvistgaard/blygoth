@@ -130,12 +130,12 @@ test("comments add notes to a thread", async () => {
   const first = site.comment(issue, "First note");
   site.comment(issue, "Not mine", "someone");
   await site.run();
-  site.comment(issue, "draft\nSecond note");
+  site.comment(issue, "draft\nSecond note\n\nMore");
   const { documents } = await site.run();
   const thread = [...documents.values()].find((doc) => doc.kind === "thread");
   assert.match(thread.content_md, /^# Building\n\nWhat this is about\.\n\n!\[\[\w{26}\]\]$/);
   assert.equal(documents.size, 2);
-  assert.match(site.last(issue), /“Second note…”: Saved as a draft/);
+  assert.match(site.last(issue), /“Second note”: Saved as a draft/);
   const { entries } = await site.store.read("written");
   const noteFile = path.join(site.folder, "posts", `${entries[`comment/${first.id}`].id}.md`);
   assert.deepEqual(parsePost("x", await readFile(noteFile, "utf8")).networks, ["bluesky"]);

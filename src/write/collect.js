@@ -4,6 +4,7 @@
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { contentHash, pageOf } from "../blyg/item.js";
+import { shortened } from "../publish/html.js";
 import { PostError } from "../publish/markdown.js";
 import { nameOf } from "../publish/metadata.js";
 import { formatPost, newId, parsePost } from "../publish/sources.js";
@@ -100,7 +101,7 @@ export async function answer({ api, folder, store, documents, problems = {}, lab
       const post = parsePost(id, await readFile(fileOf(folder, id), "utf8"));
       const doc = documents?.get(id);
       const online = doc && doc.kind !== "withdrawn";
-      const name = post.thread ? `“${doc && online ? nameOf(doc, labels) : `${post.body.slice(0, 40)}…`}”: ` : "";
+      const name = post.thread ? `“${doc && online ? nameOf(doc, labels) : shortened(post.body.split("\n")[0], 40)}”: ` : "";
       if (problems[id]) lines.push(`**Not published.** ${name}${problems[id]}.`);
       else if (post.state === "draft") lines.push(`${name}Saved as a draft.${online ? " What is online stays as it was." : ""}`);
       else if (!documents) lines.push(`${name}Saved. Publishing is switched off, so nothing is online yet.`);
