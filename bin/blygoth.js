@@ -12,10 +12,10 @@ import { checkAll, follow, subscriptions, unfollow, writeTimeline } from "../src
 import { createStore } from "../src/store.js";
 
 const USAGE = `Usage:
-  blyg follow <address>   follow a blyg, one of its public lists, or an RSS or Atom feed
-  blyg unfollow <key>     stop following, and delete the stored posts
-  blyg list               show what is followed
-  blyg check              fetch new posts and look for mentions of your own
+  blygoth follow <address>   follow a blyg, one of its public lists, or an RSS or Atom feed
+  blygoth unfollow <key>     stop following, and delete the stored posts
+  blygoth list               show what is followed
+  blygoth check              fetch new posts and look for mentions of your own
 
 Environment:
   BLYG_DATA               folder for everything stored (default: ./data)

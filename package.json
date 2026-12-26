@@ -1,10 +1,10 @@
 {
-  "name": "blyg-client",
+  "name": "blygoth",
   "version": "0.1.0",
   "private": true,
-  "description": "Reader, notifications and cross-posting for a static Blygger blyg",
+  "description": "A Blygger client for static sites: reader, notifications and cross-posting",
   "type": "module",
   "engines": { "node": ">=22" },
-  "bin": { "blyg": "bin/blyg.js" },
+  "bin": { "blygoth": "bin/blygoth.js" },
   "scripts": { "test": "node --test" }
 }

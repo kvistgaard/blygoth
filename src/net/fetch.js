@@ -6,7 +6,7 @@ import dns from "node:dns";
 import net from "node:net";
 import zlib from "node:zlib";
 
-const USER_AGENT = "blyg-client/0.1";
+const USER_AGENT = "blygoth/0.1";
 
 const blocked = new net.BlockList();
 for (const [address, prefix] of [

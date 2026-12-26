@@ -13,7 +13,7 @@ export async function call(url, { method = "GET", headers = {}, json, body, expe
   try {
     response = await fetchImpl(url, {
       method, redirect: "error", signal: AbortSignal.timeout(timeoutMs),
-      headers: { "user-agent": "blyg-client/0.1", ...(json ? { "content-type": "application/json" } : {}), ...headers },
+      headers: { "user-agent": "blygoth/0.1", ...(json ? { "content-type": "application/json" } : {}), ...headers },
       body: json ? JSON.stringify(json) : body,
     });
     text = await response.text();

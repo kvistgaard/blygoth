@@ -1,8 +1,9 @@
-# Blyg client: reader, notifications and cross-posting
+# blygoth
 
-The parts of the Blygger client that run in the background. They need no server
-and no Cloudflare: a timed job, such as GitHub Actions, or any computer with
-Node 22 can run them. There are no packages to install.
+A [Blygger](https://blygger.org/) client for blygs on static sites. These are the
+parts that run in the background. They need no server and no Cloudflare: a timed
+job, such as GitHub Actions, or any computer with Node 22 can run them. There are
+no packages to install.
 
 | Part | Folder | What it does |
 | --- | --- | --- |
@@ -16,11 +17,11 @@ knowledge graph.
 ## Use
 
 ```sh
-node bin/blyg.js follow https://blyg.blygger.org/
-node bin/blyg.js check
+node bin/blygoth.js follow https://blyg.blygger.org/
+node bin/blygoth.js check
 ```
 
-Run `node bin/blyg.js` for all commands and settings. Everything is stored as
+Run `node bin/blygoth.js` for all commands and settings. Everything is stored as
 JSON files in `data/`; `data/timeline.json` lists the newest posts, and
 `data/mentions.json` holds the notifications.
 
