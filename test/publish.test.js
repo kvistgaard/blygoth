@@ -300,6 +300,18 @@ test("files written by hand, with any name", async () => {
   await assertConformant(site);
 });
 
+test("settings as Obsidian writes them", () => {
+  const post = parsePost(null, '---\nstate: publish\nnetworks:\n  - bluesky\n  - "x"\nthread: "[[My thread]]"\nkeep at top: false\n---\nHello\n\n- a\n- b');
+  assert.deepEqual([post.state, post.networks, post.thread, post.top, post.body], ["publish", ["bluesky", "x"], "My thread", false, "Hello\n\n- a\n- b"]);
+});
+
+test("the templates are drafts without mistakes", async () => {
+  const folder = new URL("../setup/blygoth-data/templates/", import.meta.url);
+  for (const name of ["Note.md", "Thread.md", "Note in a thread.md"]) {
+    assert.equal(parsePost(null, await readFile(new URL(name, folder), "utf8")).state, "draft");
+  }
+});
+
 test("without a post there is no blyg yet", async () => {
   const site = await blyg();
   await writeFile(path.join(site.folder, "posts", "idea.md"), "A draft");

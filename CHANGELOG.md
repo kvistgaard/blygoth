@@ -10,6 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - Notes and threads written as Markdown files, on GitHub or in any editor
+- Templates for writing in Obsidian
 - A static site with an RSS feed and Blygger 0.4 files
 - Versions of a post, with a note on what changed
 - Pinned versions that stay online
