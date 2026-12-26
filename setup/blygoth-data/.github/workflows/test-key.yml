@@ -1,0 +1,27 @@
+name: Test the website key
+# Checks that the key can write to the website repository. Changes nothing there.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-slim
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          repository: ${{ vars.WEBSITE_REPOSITORY }}
+          ssh-key: ${{ secrets.WEBSITE_KEY }}
+          path: website
+      - env:
+          REPOSITORY: ${{ vars.WEBSITE_REPOSITORY }}
+          FOLDER: ${{ vars.WEBSITE_FOLDER }}
+          PUBLISH: ${{ vars.BLYG_PUBLISH }}
+        run: |
+          [ -n "$REPOSITORY" ] || { echo "::error::The variable WEBSITE_REPOSITORY is missing"; exit 1; }
+          [ -n "$FOLDER" ] || { echo "::error::The variable WEBSITE_FOLDER is missing"; exit 1; }
+          git -C website push --dry-run origin HEAD:refs/heads/blygoth-key-test
+          echo "The key can write to $REPOSITORY. The blyg goes to $FOLDER. Publishing is ${PUBLISH:-off}."
