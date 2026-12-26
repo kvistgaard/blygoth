@@ -4,7 +4,7 @@ Notes and threads on your own site, with copies on social media.
 
 Blygoth is a client for [Blygger](https://blygger.org/), a decentralized publishing protocol. A site that uses it is called a *blyg*.
 
-You write posts in the app or directly on GitHub, and blygoth publishes them as a static site and sends copies to Bluesky, Mastodon and other networks. It also follows other people's blygs and feeds, and finds the posts that respond to yours.
+You write posts in the app or directly on GitHub, and blygoth publishes them as a static site and optionally sends copies to Bluesky, Mastodon and other networks. It also follows other people's blygs and feeds, and finds the posts that respond to yours.
 
 There are two ways to write and publish:
 
