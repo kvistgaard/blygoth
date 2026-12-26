@@ -31,6 +31,7 @@ keep at top: yes            optional
 pin: 1                      optional: versions to keep online for good
 answers: https://…          optional, threads only: a page, or the id of a post in the reader
 language: bg                optional
+topics: https://…           optional: addresses of concepts, for the metadata
 ---
 The text, in Markdown.
 ```
@@ -40,6 +41,17 @@ The text, in Markdown.
 - To take a post down, use `withdrawn`. Deleting its file changes nothing online.
 - In a thread, a line `![[id]]` quotes a post, and `> words` right under it
   quotes only those words. `[[id]]` or `[[id | text]]` links to a post.
+
+## Metadata
+
+Each post's page describes the post as JSON-LD, and `posts.jsonld` describes all of
+them, for a knowledge graph to load. Three values in `settings.json` are for this:
+
+- `author.id`: the address that stands for you, such as `https://example.com/#me`.
+- `works`: sites with your other works. A link to one of them is recorded. `prefix`
+  is how its addresses begin; `keep` names the parts after `?` that matter, if any.
+- `labels`, optional: `withdrawn` and `untitled`, the names of a withdrawn post and
+  of one without words. The defaults are “Withdrawn post” and “Post”.
 
 ## Setup, once
 

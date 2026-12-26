@@ -5,6 +5,7 @@ import { pageOf } from "../blyg/item.js";
 import { NETWORK_NAMES } from "../crosspost/names.js";
 import { bakesOf, captionOf, escapeHtml, headingOf, textContent } from "./html.js";
 import { GENERATOR, HOME, citation, newestItems } from "./feed.js";
+import { FILE as METADATA_FILE, blockFor } from "./metadata.js";
 
 const PER_PAGE = 20;
 // Pages run only their own script and send nothing anywhere.
@@ -20,9 +21,10 @@ const listed = (parts) => (parts.length < 2 ? parts.join("") : `${parts.slice(0,
 
 /**
  * `about(id)` gives what is not in the published files: `{ language, top,
- * thread }` of a post, and `copies(id)` its copies on other networks.
+ * thread }` of a post, `copies(id)` its copies on other networks, and
+ * `metadata` what the pages say to programs.
  */
-export function buildPages({ settings, documents, pins, about, copies }) {
+export function buildPages({ settings, documents, pins, about, copies, metadata }) {
   const { origin } = settings;
   const dates = new Intl.DateTimeFormat("en-GB", { dateStyle: "long", timeZone: settings.timezone });
   const date = (at) => `<time datetime="${at}">${dates.format(new Date(at))}</time>`;
@@ -30,6 +32,7 @@ export function buildPages({ settings, documents, pins, about, copies }) {
   const pages = new Map();
   const link = (href, html) => `<a href="${escapeHtml(href)}">${html}</a>`;
 
+  // Pictures get relative addresses, so that a page also works from a folder on a computer.
   function page(path, { title, description, head = "", body, language, canonical = path }) {
     const up = "../".repeat(path.split("/").length - 1) || "./";
     const address = escapeHtml(new URL(canonical, origin).href);
@@ -59,7 +62,7 @@ ${settings.webmention ? `<link rel="webmention" href="${escapeHtml(new URL(setti
 <${name} class="site-name"><a href="${up}">${escapeHtml(settings.title)}</a></${name}>
 ${subtitle ? `<p class="author-bio">${subtitle}</p>\n` : ""}</div></div>
 <main>
-${body}
+${body.replaceAll(`src="${escapeHtml(origin)}media/`, `src="${up}media/`)}
 </main>
 <p class="colophon"><a href="${up}feed.xml">RSS</a> · Published with <a href="${HOME}">blygoth</a>, using the <a href="https://blygger.org/">Blygger protocol</a></p>
 </div>
@@ -165,7 +168,7 @@ ${note ? `<p class="version-note">“${escapeHtml(note)}”</p>\n` : ""}`;
     if (!isRelative(doc)) continue;
     page(doc.page, {
       title: `${titleOf(doc)} – ${settings.title}`, description: summaryOf(doc), language: about(doc.id).language,
-      head: `<link rel="alternate" type="application/json" href="${escapeHtml(origin)}items/${doc.id}.json">\n`,
+      head: `<link rel="alternate" type="application/json" href="${escapeHtml(origin)}items/${doc.id}.json">\n${blockFor(metadata.posts.get(doc.id))}`,
       body: back + article(doc, { inStream: false }),
     });
     for (const { version } of doc.changelog.filter((entry) => entry.pinned)) {
@@ -194,6 +197,7 @@ ${note ? `<p class="version-note">“${escapeHtml(note)}”</p>\n` : ""}`;
     page(n === 1 ? "" : `page/${n}/`, {
       title: n === 1 ? settings.title : `${settings.title} – page ${n}`,
       description: subtitleText(settings) || settings.title,
+      head: n === 1 ? `<link rel="alternate" type="application/ld+json" href="${METADATA_FILE}">\n${blockFor(metadata.blyg)}` : "",
       body: (n === 1 ? "" : back) + (part.map((doc) => article(doc, { inStream: true })).join("\n") || '<p class="withdrawn">Nothing is published yet.</p>') + older,
     });
   }

@@ -21,12 +21,22 @@ export function newId() {
   return id;
 }
 
+const isAddress = (value) => typeof value === "string" && /^https?:\/\/[^\s"<>]+$/.test(value) && URL.canParse(value);
+
 export async function readSettings(folder) {
   const settings = JSON.parse(await readFile(path.join(folder, "settings.json"), "utf8"));
   const origin = canonicalOrigin(settings.origin);
   if (!origin) throw new Error("settings.json: `origin` must be the public address of the blyg");
   if (typeof settings.title !== "string" || !settings.title.trim()) throw new Error("settings.json: `title` is missing");
-  return { language: "en", timezone: "UTC", ...settings, origin };
+  // The identifier is for metadata only; Blygger's author has a name and a homepage.
+  const { id: authorId, ...author } = settings.author ?? {};
+  if (!isAddress(authorId)) throw new Error("settings.json: `author` needs an `id`, the address that stands for the author, such as https://example.com/#me");
+  const works = settings.works ?? [];
+  if (!Array.isArray(works) || !works.every(({ prefix, keep = [] }) => isAddress(prefix) && Array.isArray(keep))) {
+    throw new Error("settings.json: each of `works` needs a `prefix`, an address; `keep` is a list of names");
+  }
+  const labels = { withdrawn: "Withdrawn post", untitled: "Post", ...settings.labels };
+  return { language: "en", timezone: "UTC", ...settings, author, authorId, works, labels, origin };
 }
 
 const isYes = (value) => /^(?:yes|true)$/i.test(value);
@@ -48,6 +58,11 @@ const READERS = {
     return versions.every((version) => Number.isSafeInteger(version) && version > 0) ? versions : undefined;
   },
   language: (value) => (/^[a-z]{2,3}(?:-[a-z0-9]{2,8})*$/i.test(value) ? value : undefined),
+  // Identifiers of concepts, for the metadata.
+  topics: (value) => {
+    const topics = value.split(/[\s,]+/).filter(Boolean);
+    return topics.every(isAddress) ? topics : undefined;
+  },
   // The id of a post in the reader, or the address of any page.
   "answers": (value) => (ITEM_ID.test(value) || /^https?:\/\/\S+$/.test(value) ? value : undefined),
 };
@@ -56,7 +71,7 @@ const READERS = {
 export function parsePost(id, source) {
   const text = source.replace(/^\uFEFF/, "").replace(/\r\n?/g, "\n");
   const match = /^---\n([\s\S]*?\n)?---(?:\n|$)/.exec(text);
-  const post = { id, kind: "fragment", state: "draft", note: null, networks: [], thread: null, top: false, pin: [], language: null, answers: null };
+  const post = { id, kind: "fragment", state: "draft", note: null, networks: [], thread: null, top: false, pin: [], language: null, topics: [], answers: null };
   for (const line of (match?.[1] ?? "").split("\n")) {
     if (!line.trim() || line.startsWith("#")) continue;
     const [, name, value] = /^([a-z ]+?)\s*:\s*(.*?)\s*$/i.exec(line) ?? [];

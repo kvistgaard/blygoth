@@ -2,7 +2,8 @@
   "origin": "https://example.com/blyg/",
   "title": "My blyg",
   "subtitle": "Notes and threads by [me](https://example.com/)",
-  "author": { "name": "Your name", "url": "https://example.com/" },
+  "author": { "name": "Your name", "url": "https://example.com/", "id": "https://example.com/#me" },
+  "works": [],
   "language": "en",
   "timezone": "UTC"
 }

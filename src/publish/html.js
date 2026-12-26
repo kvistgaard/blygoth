@@ -94,14 +94,15 @@ export function sanitize(html, base) {
 const BOUNDARY = new Set(`p h1 h2 h3 h4 h5 h6 li ul ol dl dt dd blockquote pre div table thead tbody tfoot tr td th figure
   figcaption section article aside header footer details summary br hr`.split(/\s+/));
 
-/** The lines of text in an item's HTML, joined by line feeds. */
-export function textContent(html) {
+/** The lines of text in an item's HTML, joined by line feeds; on request with pictures' descriptions. */
+export function textContent(html, { describePictures = false } = {}) {
   const runs = [""];
   let removing = null;
-  for (const { text, name, close } of tokens(html)) {
+  for (const { text, name, close, rest } of tokens(html)) {
     if (removing) {
       if (close && name === removing) removing = null;
     } else if (text !== undefined) runs[runs.length - 1] += text;
+    else if (describePictures && name === "img") runs[runs.length - 1] += escapeHtml(attributesOf(rest).alt ?? "");
     else if (!close && (name === "script" || name === "style")) removing = name;
     else if (BOUNDARY.has(name)) runs.push("");
   }
@@ -132,6 +133,27 @@ export function bakesOf(html) {
       }
       depth -= 1;
     }
+  }
+  return found;
+}
+
+/** An item's HTML without the outermost quotes: the author's own words. */
+export function withoutQuotes(html) {
+  let out = "";
+  let from = 0;
+  for (const { start, end } of bakesOf(html)) {
+    out += html.slice(from, start);
+    from = end;
+  }
+  return out + html.slice(from);
+}
+
+/** The addresses that an item's HTML links to, in order. */
+export function linksIn(html) {
+  const found = [];
+  for (const { name, open, rest } of tokens(html)) {
+    const { href } = name === "a" && open ? attributesOf(rest) : {};
+    if (href) found.push(href);
   }
   return found;
 }

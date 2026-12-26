@@ -3,11 +3,13 @@
 import { mkdir, readFile, readdir, rename, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { parseItem } from "../blyg/item.js";
+import { pageOf, parseItem } from "../blyg/item.js";
 import { ITEM_ID } from "../blyg/origin.js";
 import { syndicationOf } from "../crosspost/engine.js";
 import { buildFeed, buildIndex, buildManifest } from "./feed.js";
 import { heldItems, publishPosts } from "./items.js";
+import { FILE as METADATA_FILE, buildMetadata, combined } from "./metadata.js";
+import { metadataProblems } from "./metadata-check.js";
 import { buildPages, subtitleText } from "./pages.js";
 import { readPosts, readSettings } from "./sources.js";
 
@@ -60,9 +62,8 @@ export async function publish({ folder, output, store, now = Date.now() }) {
   for (const { id, origin } of documents.values()) {
     if (origin !== settings.origin) throw new Error(`${id} was published at ${origin}, not at ${settings.origin}`);
   }
-  const { events, problems, warnings, pictures } = await publishPosts({
-    posts, documents, pins, held: await heldItems(store), settings, folder, now,
-  });
+  const held = await heldItems(store);
+  const { events, problems, warnings, pictures } = await publishPosts({ posts, documents, pins, held, settings, folder, now });
 
   const ledger = await store.read("copies", {});
   for (const doc of documents.values()) {
@@ -74,14 +75,28 @@ export async function publish({ folder, output, store, now = Date.now() }) {
 
   const about = (id) => posts.get(id) ?? {};
   const before = await readFile(path.join(output, "blyg.json"), "utf8").then(JSON.parse, absent);
+  const saidBefore = await readFile(path.join(output, METADATA_FILE), "utf8").then(JSON.parse, absent);
+  const topicsOf = (id) => {
+    const post = posts.get(id);
+    if (post && post.state !== "draft") return post.topics;
+    // An unfinished or unreadable edit changes nothing online.
+    const address = pageOf(documents.get(id));
+    const node = saidBefore?.["@graph"].find((entry) => entry["@id"] === address);
+    return node?.["dcterms:subject"]?.map((topic) => topic["@id"]) ?? [];
+  };
+  const metadata = buildMetadata({ settings, documents, held, topicsOf });
   const files = new Map(pictures);
   for (const name of ["style.css", "theme.js"]) files.set(name, await readFile(path.join(SITE, name)));
-  for (const [name, html] of buildPages({ settings, documents, pins, about, copies: (id) => ledger[id] ?? {} })) files.set(name, html);
+  for (const [name, html] of buildPages({ settings, documents, pins, about, copies: (id) => ledger[id] ?? {}, metadata })) files.set(name, html);
   for (const [name, pin] of pins) files.set(`items/${name}.json`, json(pin));
   for (const [id, doc] of documents) files.set(`items/${id}.json`, json(doc));
   files.set("items/index.json", json(buildIndex(documents)));
   files.set("feed.xml", buildFeed(settings, documents, { description: subtitleText(settings) }));
   files.set("blyg.json", json(buildManifest(settings, documents, before, now)));
+
+  files.set(METADATA_FILE, json(combined(metadata)));
+  const faults = metadataProblems({ metadata, before: saidBefore, files, documents });
+  if (faults.length) throw new Error(`Nothing was written, because the metadata is not right:\n${faults.join("\n")}`);
 
   let written = 0;
   for (const [name, content] of files) if (await put(output, name, content)) written += 1;
@@ -89,7 +104,7 @@ export async function publish({ folder, output, store, now = Date.now() }) {
     if (!files.has(`page/${number}/index.html`)) await rm(path.join(output, "page", number), { recursive: true });
   }
   if (events.some(({ kind }) => kind === "withdrawn")) await removeUnusedPictures(output, documents, pins);
-  return { events, problems: [...unreadable, ...problems], warnings, written, documents, posts, settings };
+  return { events, problems: [...unreadable, ...problems], warnings: [...warnings, ...metadata.warnings], written, documents, posts, settings };
 }
 
 /** Pictures go with a withdrawn post, unless another post or a pinned version shows them. */

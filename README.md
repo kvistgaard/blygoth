@@ -10,15 +10,14 @@ In development: tested on samples, not yet with real accounts.
 
 | Part | Folder | What it does |
 | --- | --- | --- |
-| Publisher | `src/publish` | Turns posts written in Markdown into web pages, a feed and Blygger files, with versions, quotes, pinned versions, withdrawal and growing threads |
+| Publisher | `src/publish` | Turns posts written in Markdown into web pages, a feed and Blygger files, with versions, quotes, pinned versions, withdrawal and growing threads; describes every post as JSON-LD for a knowledge graph |
 | Reader | `src/reader` | Follows blygs, their public lists, and RSS or Atom feeds, and keeps local copies |
 | Notifications | `src/mentions` | Finds posts that respond to, quote, fork or link to yours, and checks each at its source; tells other blygs when you mention them |
 | Phone alerts | `src/alerts` | Sends new notifications to your own devices by web push, encrypted, without a service to sign up for |
 | Look | `src/site` | The stylesheet and theme switch; open `sample.html` to see them |
 | Cross-posting | `src/crosspost` | Copies posts to Bluesky, Mastodon, Substack Notes, X and LinkedIn, edits or removes copies where the network allows it, and never posts twice |
 
-Not here yet: the app (which will also register devices for alerts) and metadata
-for a knowledge graph.
+Not here yet: the app, which will also register devices for alerts.
 
 ## Use
 
@@ -64,6 +63,10 @@ workflows in it.
   tried with a real account.
 - **Phone alerts** are tested against the example in the standard, not yet with a
   real phone.
+
+- **Metadata is checked before anything is written.** `posts.jsonld` must hold every
+  post it held before, and say the same as the pages. If not, nothing is published.
+- **Pages also work from a folder on a computer,** without a network.
 
 ## Tests
 

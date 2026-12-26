@@ -28,7 +28,7 @@ async function blyg(settings = {}) {
   await mkdir(path.join(folder, "pictures"));
   await writeFile(path.join(folder, "settings.json"), JSON.stringify({
     origin: ME, title: "My blyg", subtitle: "Notes and threads by [me](https://me.example/)",
-    author: { name: "Me", url: ME }, ...settings,
+    author: { name: "Me", url: ME, id: "https://me.example/#me" }, ...settings,
   }));
   let now = START - DAY;
   const read = async (name) => readFile(path.join(output, name), "utf8");
@@ -213,6 +213,33 @@ test("copies on other networks are named without a new version", async () => {
   await assertConformant(site);
 });
 
+test("pages and the combined file describe the posts", async () => {
+  const site = await blyg();
+  const topic = "https://example.org/concept/autonomy";
+  const graph = async () => JSON.parse(await site.read("posts.jsonld"))["@graph"];
+  await writeFile(path.join(site.folder, "pictures", "a.png"), PNG);
+  await site.write(ID.a, `topics: ${topic}`, "Hello ![dot](pictures/a.png)");
+  await site.run();
+  const [about, post] = await graph();
+  assert.deepEqual([about["@id"], about.name, about.author], [ME, "My blyg", { "@id": "https://me.example/#me" }]);
+  assert.deepEqual([post["@id"], post.name, post["dcterms:subject"]], [`${ME}f/${ID.a}/`, "Hello dot", [{ "@id": topic }]]);
+  assert.deepEqual((await site.item(ID.a)).author, { name: "Me", url: ME });
+  assert.match(await site.read("index.html"), /type="application\/ld\+json" href="posts\.jsonld"/);
+  assert.match(await site.read(`f/${ID.a}/index.html`), /<img src="\.\.\/\.\.\/media\/[^"]+\.png"/);
+
+  await site.write(ID.a, "state: draft", "Half an edit");
+  assert.equal((await site.run()).written, 0);
+  await site.write(ID.a, "state: withdrawn", "Hello");
+  await site.run();
+  const gone = (await graph())[1];
+  assert.deepEqual([gone.name, gone.creativeWorkStatus, "dcterms:subject" in gone], ["Withdrawn post, 2026-12-20", "Withdrawn", false]);
+
+  await writeFile(path.join(site.output, "posts.jsonld"), JSON.stringify({ "@graph": [{ "@id": `${ME}f/${ID.b}/` }] }));
+  await site.write(ID.a, "", "Back");
+  await assert.rejects(site.run(), /was published and is missing now/);
+  assert.equal((await site.item(ID.a)).kind, "withdrawn");
+});
+
 test("older posts move to further pages", async () => {
   const site = await blyg();
   for (let i = 0; i < 21; i++) await site.write(newId(), "", `Note ${i}`);
@@ -229,6 +256,9 @@ test("post files", async () => {
   assert.match(newId(), /^[0-7][0-9a-hjkmnp-tv-z]{25}$/);
   const site = await blyg({ origin: "ftp://x" });
   await assert.rejects(readSettings(site.folder), /origin/);
+  const nameless = await blyg({ author: { name: "Me" } });
+  await assert.rejects(readSettings(nameless.folder), /`id`/);
+  assert.throws(() => parsePost(ID.a, "---\ntopics: cybernetics\n---\nx"), /not a possible value/);
 });
 
 test("text content and safe HTML", () => {

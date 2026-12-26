@@ -1,0 +1,227 @@
+{
+  "items": [
+    {
+      "blyg": "0.4",
+      "id": "7c9wk2mhq0v3xj8tn5rzfd41ba",
+      "kind": "fragment",
+      "origin": "https://me.example/blyg/",
+      "page": "f/7c9wk2mhq0v3xj8tn5rzfd41ba/",
+      "author": {
+        "name": "Me",
+        "url": "https://me.example/"
+      },
+      "created": "2027-01-10T09:30:00Z",
+      "updated": "2027-01-12T18:05:00Z",
+      "version": 2,
+      "content_md": "Autonomy is not independence.",
+      "content_html": "<p>Autonomy is not independence.</p>",
+      "content_hash": "sha256:ab254df1a8b3c4c6cf328b079247a237e978a5a8a2d15fd295bda890f2fbe565",
+      "media": [],
+      "syndication": [
+        {
+          "url": "https://bsky.app/profile/did:plc:example/post/3lzexample22",
+          "version": 1
+        },
+        {
+          "url": "https://social.example/@me/110000000000000000",
+          "version": 2
+        }
+      ],
+      "changelog": [
+        {
+          "version": 1,
+          "at": "2027-01-10T09:30:00Z",
+          "note": null,
+          "pinned": true
+        },
+        {
+          "version": 2,
+          "at": "2027-01-12T18:05:00Z",
+          "note": "Shortened"
+        }
+      ]
+    },
+    {
+      "blyg": "0.4",
+      "id": "7c9wk2mhq0v3xj8tn5rzfd41bb",
+      "kind": "thread",
+      "origin": "https://me.example/blyg/",
+      "page": "t/7c9wk2mhq0v3xj8tn5rzfd41bb/",
+      "author": {
+        "name": "Me",
+        "url": "https://me.example/"
+      },
+      "created": "2027-01-15T08:00:00Z",
+      "updated": "2027-01-15T08:00:00Z",
+      "version": 1,
+      "content_md": "# Autonomy and cohesion\n\n![[1vgtgz0gq5b2c9k7d3m8r4n6xy]]\n\nI see it differently, see [[7c9wk2mhq0v3xj8tn5rzfd41ba]].",
+      "content_html": "<h1>Autonomy and cohesion</h1>\n<blockquote class=\"blyg-transclusion\">…the quoted post…</blockquote>\n<p>I see it differently, see <a href=\"https://me.example/blyg/items/7c9wk2mhq0v3xj8tn5rzfd41ba.json\">an earlier note</a>.</p>",
+      "content_hash": "sha256:c87b217de53c8eab809488af6c67f4bf4e443bc457783709906da025a72c32c8",
+      "media": [],
+      "transclusions": [
+        {
+          "id": "1vgtgz0gq5b2c9k7d3m8r4n6xy",
+          "version": 1,
+          "origin": "https://other.example/blyg/"
+        }
+      ],
+      "stub_of": {
+        "origin": "https://other.example/blyg/",
+        "id": "1vgtgz0gq5b2c9k7d3m8r4n6xy",
+        "version": 1,
+        "cited": {
+          "source": "Another blyg",
+          "author": "Another Writer",
+          "excerpt": "Cohesion costs autonomy…",
+          "url": "https://other.example/blyg/f/1vgtgz0gq5b2c9k7d3m8r4n6xy/",
+          "retrieved": "2027-01-15T07:50:00Z"
+        }
+      },
+      "links": [
+        {
+          "id": "7c9wk2mhq0v3xj8tn5rzfd41ba"
+        }
+      ],
+      "changelog": [
+        {
+          "version": 1,
+          "at": "2027-01-15T08:00:00Z",
+          "note": null
+        }
+      ]
+    },
+    {
+      "blyg": "0.4",
+      "id": "7c9wk2mhq0v3xj8tn5rzfd41bc",
+      "kind": "withdrawn",
+      "origin": "https://me.example/blyg/",
+      "page": "f/7c9wk2mhq0v3xj8tn5rzfd41bc/",
+      "author": {
+        "name": "Me",
+        "url": "https://me.example/"
+      },
+      "created": "2027-01-05T10:00:00Z",
+      "updated": "2027-01-20T10:00:00Z",
+      "version": 2,
+      "content_md": "",
+      "content_html": "",
+      "content_hash": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "media": [],
+      "changelog": [
+        {
+          "version": 1,
+          "at": "2027-01-05T10:00:00Z",
+          "note": null
+        },
+        {
+          "version": 2,
+          "at": "2027-01-20T10:00:00Z",
+          "note": null
+        }
+      ]
+    }
+  ],
+  "combined": {
+    "@context": {
+      "@vocab": "https://schema.org/",
+      "dcterms": "http://purl.org/dc/terms/",
+      "xsd": "http://www.w3.org/2001/XMLSchema#",
+      "url": {
+        "@type": "@id"
+      },
+      "datePublished": {
+        "@type": "xsd:date"
+      },
+      "dateModified": {
+        "@type": "xsd:date"
+      }
+    },
+    "@graph": [
+      {
+        "@id": "https://me.example/blyg/",
+        "@type": "Blog",
+        "name": "My blyg",
+        "url": "https://me.example/blyg/",
+        "author": {
+          "@id": "https://me.example/#me"
+        }
+      },
+      {
+        "@id": "https://me.example/blyg/f/7c9wk2mhq0v3xj8tn5rzfd41bc/",
+        "@type": "SocialMediaPosting",
+        "name": "Withdrawn post, 2027-01-05",
+        "url": "https://me.example/blyg/f/7c9wk2mhq0v3xj8tn5rzfd41bc/",
+        "datePublished": "2027-01-05",
+        "dateModified": "2027-01-20",
+        "version": 2,
+        "author": {
+          "@id": "https://me.example/#me"
+        },
+        "isPartOf": {
+          "@id": "https://me.example/blyg/"
+        },
+        "creativeWorkStatus": "Withdrawn"
+      },
+      {
+        "@id": "https://me.example/blyg/f/7c9wk2mhq0v3xj8tn5rzfd41ba/",
+        "@type": "SocialMediaPosting",
+        "name": "Autonomy is not independence.",
+        "url": "https://me.example/blyg/f/7c9wk2mhq0v3xj8tn5rzfd41ba/",
+        "genre": "fragment",
+        "datePublished": "2027-01-10",
+        "dateModified": "2027-01-12",
+        "version": 2,
+        "author": {
+          "@id": "https://me.example/#me"
+        },
+        "isPartOf": {
+          "@id": "https://me.example/blyg/"
+        },
+        "dcterms:subject": [
+          {
+            "@id": "https://example.org/concept/autonomy"
+          }
+        ],
+        "workExample": [
+          {
+            "@id": "https://bsky.app/profile/did:plc:example/post/3lzexample22",
+            "version": 1
+          },
+          {
+            "@id": "https://social.example/@me/110000000000000000",
+            "version": 2
+          }
+        ]
+      },
+      {
+        "@id": "https://me.example/blyg/t/7c9wk2mhq0v3xj8tn5rzfd41bb/",
+        "@type": "SocialMediaPosting",
+        "name": "Autonomy and cohesion",
+        "url": "https://me.example/blyg/t/7c9wk2mhq0v3xj8tn5rzfd41bb/",
+        "genre": "thread",
+        "datePublished": "2027-01-15",
+        "dateModified": "2027-01-15",
+        "version": 1,
+        "author": {
+          "@id": "https://me.example/#me"
+        },
+        "isPartOf": {
+          "@id": "https://me.example/blyg/"
+        },
+        "parentItem": {
+          "@id": "https://other.example/blyg/f/1vgtgz0gq5b2c9k7d3m8r4n6xy/"
+        },
+        "sharedContent": [
+          {
+            "@id": "https://other.example/blyg/f/1vgtgz0gq5b2c9k7d3m8r4n6xy/"
+          }
+        ],
+        "dcterms:references": [
+          {
+            "@id": "https://me.example/blyg/f/7c9wk2mhq0v3xj8tn5rzfd41ba/"
+          }
+        ]
+      }
+    ]
+  }
+}
