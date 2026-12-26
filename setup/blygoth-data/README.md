@@ -42,6 +42,9 @@ The text, in Markdown.
 - In a thread, a line `![[id]]` quotes a post, and `> words` right under it
   quotes only those words. `[[id]]` or `[[id | text]]` links to a post.
 
+Set `link_to_blygoth` to `false` in `settings.json` to name blygoth in the footer without
+a link, for instance while its repository is private.
+
 ## Metadata
 
 Each post's page describes the post as JSON-LD, and `posts.jsonld` describes all of

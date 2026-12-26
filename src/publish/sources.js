@@ -36,7 +36,7 @@ export async function readSettings(folder) {
     throw new Error("settings.json: each of `works` needs a `prefix`, an address; `keep` is a list of names");
   }
   const labels = { withdrawn: "Withdrawn post", untitled: "Post", ...settings.labels };
-  return { language: "en", timezone: "UTC", ...settings, author, authorId, works, labels, origin };
+  return { language: "en", timezone: "UTC", link_to_blygoth: true, ...settings, author, authorId, works, labels, origin };
 }
 
 const isYes = (value) => /^(?:yes|true)$/i.test(value);

@@ -240,6 +240,19 @@ test("pages and the combined file describe the posts", async () => {
   assert.equal((await site.item(ID.a)).kind, "withdrawn");
 });
 
+test("the link to blygoth can be left out", async () => {
+  for (const [settings, linked] of [[{}, true], [{ link_to_blygoth: false }, false]]) {
+    const site = await blyg(settings);
+    await site.write(ID.a, "", "Hello");
+    await site.run();
+    for (const name of ["index.html", `f/${ID.a}/index.html`]) {
+      const page = await site.read(name);
+      assert.match(page, linked ? /Published with <a href="[^"]+">blygoth<\/a>, using/ : /Published with blygoth, using/);
+    }
+    await assertConformant(site);
+  }
+});
+
 test("older posts move to further pages", async () => {
   const site = await blyg();
   for (let i = 0; i < 21; i++) await site.write(newId(), "", `Note ${i}`);
