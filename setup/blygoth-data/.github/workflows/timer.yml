@@ -1,0 +1,30 @@
+name: Timer
+# Starts the regular check each time Dependabot has run (see .github/dependabot.yml).
+on:
+  workflow_run:
+    workflows: ["Dependabot Updates"]
+    types: [completed]
+
+permissions:
+  actions: write # to start the check
+
+concurrency: timer
+
+jobs:
+  start:
+    runs-on: ubuntu-slim
+    timeout-minutes: 5
+    steps:
+      # Another check would push a waiting Publish out of the queue.
+      - name: Start the check, unless something is running or waiting
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          workflows="repos/$GITHUB_REPOSITORY/actions/workflows"
+          for name in check publish follow; do
+            for status in queued pending in_progress; do
+              count=$(gh api "$workflows/$name.yml/runs?status=$status&per_page=1" --jq .total_count)
+              if [ "$count" != 0 ]; then echo "$name.yml is $status; nothing started"; exit 0; fi
+            done
+          done
+          gh api -X POST "$workflows/check.yml/dispatches" -f ref=main

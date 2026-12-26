@@ -1,0 +1,6 @@
+name: Clock
+description: Does nothing. Dependabot needs a file to look at; see .github/dependabot.yml
+runs:
+  using: composite
+  steps:
+    - uses: actions/checkout@v7

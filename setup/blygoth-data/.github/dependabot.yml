@@ -1,0 +1,37 @@
+# The clock of the regular check. GitHub often fails to start workflows on a
+# schedule, so Dependabot does it: each entry runs once a day, which is the most
+# it allows, and every run starts workflows/timer.yml. The times are UTC.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /.github/clock/01
+    schedule: { interval: cron, cronjob: "23 1 * * *" }
+    ignore: [{ dependency-name: "*" }] # change nothing, open no pull requests
+  - package-ecosystem: github-actions
+    directory: /.github/clock/04
+    schedule: { interval: cron, cronjob: "23 4 * * *" }
+    ignore: [{ dependency-name: "*" }] # change nothing, open no pull requests
+  - package-ecosystem: github-actions
+    directory: /.github/clock/07
+    schedule: { interval: cron, cronjob: "23 7 * * *" }
+    ignore: [{ dependency-name: "*" }] # change nothing, open no pull requests
+  - package-ecosystem: github-actions
+    directory: /.github/clock/10
+    schedule: { interval: cron, cronjob: "23 10 * * *" }
+    ignore: [{ dependency-name: "*" }] # change nothing, open no pull requests
+  - package-ecosystem: github-actions
+    directory: /.github/clock/13
+    schedule: { interval: cron, cronjob: "23 13 * * *" }
+    ignore: [{ dependency-name: "*" }] # change nothing, open no pull requests
+  - package-ecosystem: github-actions
+    directory: /.github/clock/16
+    schedule: { interval: cron, cronjob: "23 16 * * *" }
+    ignore: [{ dependency-name: "*" }] # change nothing, open no pull requests
+  - package-ecosystem: github-actions
+    directory: /.github/clock/19
+    schedule: { interval: cron, cronjob: "23 19 * * *" }
+    ignore: [{ dependency-name: "*" }] # change nothing, open no pull requests
+  - package-ecosystem: github-actions
+    directory: /.github/clock/22
+    schedule: { interval: cron, cronjob: "23 22 * * *" }
+    ignore: [{ dependency-name: "*" }] # change nothing, open no pull requests
