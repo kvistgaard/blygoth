@@ -48,11 +48,16 @@ The text, in Markdown.
 2. For phone alerts, run `node bin/blygoth.js keys` in the code repository. Here,
    under **Settings → Secrets and variables → Actions**, save `PUSH_PRIVATE_KEY` as a
    secret, and `PUSH_PUBLIC_KEY` and `PUSH_CONTACT` as variables.
-3. For publishing, make a key with `ssh-keygen -t ed25519 -f blyg-key -N ""`. Add
-   `blyg-key.pub` to the website repository under **Settings → Deploy keys**, with
-   write access. Save the content of `blyg-key` here as the secret `WEBSITE_KEY`,
-   then delete both files. Add the variables `WEBSITE_REPOSITORY`
-   (such as `you/website`) and `WEBSITE_FOLDER` (such as `docs/blyg`).
+3. For publishing, this repository needs a key to the website repository:
+   - Run `ssh-keygen -t ed25519 -f blyg-key` and press Enter twice for an empty
+     passphrase. This makes `blyg-key.pub` (public) and `blyg-key` (private).
+   - In the website repository, under **Settings → Deploy keys → Add deploy key**,
+     paste the content of `blyg-key.pub` and tick **Allow write access**.
+   - Here, under **Settings → Secrets and variables → Actions**, save the content of
+     `blyg-key` as the secret `WEBSITE_KEY`.
+   - On the **Variables** tab there, add `WEBSITE_REPOSITORY` (such as `you/website`)
+     and `WEBSITE_FOLDER` (such as `docs/blyg`).
+   - Delete both files from your computer.
 4. For copies, save what you use: `BLUESKY_APP_PASSWORD`, `MASTODON_TOKEN` and
    `BUFFER_API_KEY` as secrets, `BLUESKY_HANDLE` and `MASTODON_SERVER`
    (`https://…`) as variables.
