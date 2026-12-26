@@ -54,7 +54,7 @@ const READERS = {
     return names.every((name) => NETWORKS.includes(name)) ? names : undefined;
   },
   // The name of the thread's file, or its id.
-  thread: (value) => value,
+  thread: (value) => value.replace(/^\[\[(.+?)(?:\|.*)?\]\]$/, "$1"),
   "keep at top": isYes,
   // Version numbers, never "yes": a pin is a promise that cannot be taken back.
   pin: (value) => {
@@ -89,7 +89,9 @@ export function parsePost(id, source) {
     throw new PostError("The settings at the top need a line with exactly three hyphens (---) above and below them");
   }
   const post = { id, kind: null, state: "draft", note: null, networks: [], thread: null, top: false, pin: [], language: null, topics: [], answers: null };
-  for (const line of (match?.[1] ?? "").split("\n")) {
+  // Obsidian writes a list with one value on each line.
+  const settings = (match?.[1] ?? "").replace(/\n[ \t]*-[ \t]+(["']?)(.*?)\1[ \t]*(?=\n)/g, " $2");
+  for (const line of settings.split("\n")) {
     if (!line.trim() || line.startsWith("#")) continue;
     const [, name, given] = /^([a-z ]+?)\s*:\s*(.*?)\s*$/i.exec(line) ?? [];
     const key = name?.toLowerCase();

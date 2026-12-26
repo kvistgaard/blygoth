@@ -6,13 +6,23 @@ An app is in development. Writing on GitHub will remain as a second option besid
 
 ## Write
 
-1. Open a new file. These links work in your own repository:
+1. Open a new file. These links work on GitHub, in your own repository:
    - **[New note](../../new/main/posts?value=---%0Astate%3A%20draft%0Anetworks%3A%20%0A---%0AWrite%20here.%0A)**: a short text without a title
    - **[New thread](../../new/main/posts?value=---%0Astate%3A%20draft%0Anetworks%3A%20%0Akeep%20at%20top%3A%20no%0A---%0A%23%20Title%0A%0AWrite%20here.%0A)**: a text with a title, to which you can add notes later
    - **[Add a note to a thread](../../new/main/posts?value=---%0Astate%3A%20draft%0Athread%3A%20name-of-the-thread-file%0Anetworks%3A%20%0A---%0AWrite%20here.%0A)**: after `thread:`, write the name of the thread's file
 2. Give the file any name that ends in `.md`, such as `my-first-post.md`.
 3. Write your text in Markdown, below the second `---`.
 4. Press **Commit changes**. The post is saved as a draft.
+
+## Write in Obsidian
+
+You can also open this repository as a vault in Obsidian. Once, turn on **Settings → Core plugins → Templates**, and choose `templates` as the template folder.
+
+1. Make a new note in the folder `posts` and give it a name.
+2. Run the command **Templates: Insert template** and choose a note, a thread, or a note in a thread.
+3. Write, and change `draft` to `publish` when the post is ready. It goes online once you commit and push it.
+
+Files in `templates` are never published.
 
 ## Publish
 
