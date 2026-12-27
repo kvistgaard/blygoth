@@ -1,5 +1,5 @@
 ---
 state: draft
-thread: name-of-the-thread-file
+thread: part of the title of the thread
 networks:
 ---

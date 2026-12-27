@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Copies on Discord, in the server and channel that a post chooses, or in the default one
+- A thread can be named by its title, or a part of it, when you add a note
+- For Obsidian, a template for each thread, to look threads up by title
+
+### Fixed
+
+- The regular check now also starts where GitHub's own timer does not: Dependabot starts it every three hours
+
 ## [0.1.0] – 2026-12-26
 
 ### Added
