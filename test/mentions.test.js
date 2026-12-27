@@ -188,7 +188,7 @@ test("finds the references in Blygger Studio's own output", { skip: !SAMPLES || 
 test("an answer that also quotes the post is known to quote it", () => {
   const own = describeOwnBlyg(ME, [makeItem(ID.a, { origin: ME })]);
   const answer = { stub_of: { origin: ME, id: ID.a, version: 1 } };
-  const found = (more) => mentionsIn(makeItem(ID.c, { ...answer, ...more }), own).map(({ relation, quotes }) => [relation, quotes]);
-  assert.deepEqual(found({ transclusions: [{ origin: ME, id: ID.a, version: 1 }] }), [["stub", true]]);
-  assert.deepEqual(found({ transclusions: [{ origin: OTHER, id: ID.a, version: 1 }] }), [["stub", false]]);
+  const found = (more) => mentionsIn(makeItem(ID.c, { ...answer, ...more }), own).map(({ relation, quotes, targetVersion }) => [relation, quotes, targetVersion]);
+  assert.deepEqual(found({ transclusions: [{ origin: ME, id: ID.a, version: 2 }] }), [["stub", true, 2]]);
+  assert.deepEqual(found({ transclusions: [{ origin: OTHER, id: ID.a, version: 1 }] }), [["stub", false, 1]]);
 });

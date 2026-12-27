@@ -616,13 +616,37 @@ test("lists who responded to a post, only on its page and only when switched on"
   assert.deepEqual(lines, [
     `<a href="${OTHER}f/1/">Quoted</a> by <a href="${OTHER}"><bdi>&lt;b&gt;N1&lt;/b&gt;</bdi></a>`,
     `<a href="${OTHER}f/2/">Quoted</a> by <a href="${OTHER}"><bdi>&lt;b&gt;N2&lt;/b&gt;</bdi></a>`,
-    `<a href="${OTHER}f/7/">Mentioned</a> by <a href="${OTHER}">other.example</a> · about <a href="#note-${ID.b}">a note</a>`,
     `Quoted in <a href="${ME}t/${ID.d}/">See this: A thread Opening. A note.</a>`,
   ]);
+  // A response to a note stands under it.
+  const underNote = page.slice(page.indexOf(`id="note-${ID.b}"`), page.indexOf("</blockquote>"));
+  assert.ok(underNote.includes(`<a href="${OTHER}f/7/">Mentioned</a> by <a href="${OTHER}">other.example</a>`));
   // The thread is not said to quote its own note.
   assert.ok(note.includes(`${OTHER}f/7/`) && !note.includes("On this blyg"));
   assert.ok(!seen.false.page.includes('class="responses"'));
   assert.ok(!rest.join("").includes("other.example"));
   assert.deepEqual(item.content_html, seen.false.item.content_html);
   await assert.rejects(readSettings((await blyg({ responses: "yes" })).folder), /true or false/);
+});
+
+test("a response to a thread stays under what the thread was then", async () => {
+  const site = await blyg({ responses: true });
+  const quoting = (n, targetVersion) => [n, {
+    target: ID.a, relation: "transclusion", quotes: true, targetVersion, class: "response", status: "verified", at: `2026-12-2${n}T10:00:00.000Z`,
+    source: { origin: OTHER, id: ID.c, version: 1, page: `${OTHER}f/${n}/`, author: { name: `N${n}` } },
+  }];
+  await site.store.write("mentions", { mentions: Object.fromEntries([quoting(1, 1), quoting(2, 2), quoting(3, 3), quoting(4, 99)]) });
+  await site.write(ID.a, "", "# A thread\n\nOpening.");
+  const order = async () => {
+    await site.run();
+    const page = await site.read(`t/${ID.a}/index.html`);
+    return [...page.matchAll(/<p>(Opening|First|Second)|by <a[^>]*><bdi>(N\d)|<h2>(Responses)/g)].map(([, a, b, c]) => a ?? b ?? c);
+  };
+  assert.deepEqual(await order(), ["Opening", "Responses", "N1", "N2", "N3", "N4"]);
+  await site.write(ID.b, `thread: ${ID.a}`, "First");
+  assert.deepEqual(await order(), ["Opening", "N1", "First", "Responses", "N2", "N3", "N4"]);
+  await site.write(ID.d, `thread: ${ID.a}`, "Second");
+  assert.deepEqual(await order(), ["Opening", "N1", "First", "N2", "Second", "Responses", "N3", "N4"]);
+  assert.ok(!(await site.read("index.html")).includes("N1"));
+  await assertConformant(site);
 });

@@ -52,10 +52,14 @@ export function mentionsIn(item, own) {
 
 function toMention(item, own, target, relation) {
   const repost = (relation === "stub" || relation === "transclusion") && isRepost(item);
+  const references = referencesOf(item).filter((r) => r.origin === own.origin && r.id === target);
+  const quote = references.find((r) => r.relation === "transclusion");
   return {
     target, relation,
     // An answer that also shows our post is recorded as an answer, the stronger relation.
-    quotes: referencesOf(item).some((r) => r.relation === "transclusion" && r.origin === own.origin && r.id === target),
+    quotes: Boolean(quote),
+    // What they had read: a thread may have grown since.
+    targetVersion: (quote ?? references.find((r) => r.relation === relation)).version,
     // Responses carry the sender's own words; links and reposts are notices (§15.5).
     class: relation === "link" || repost ? "notice" : "response",
     source: {

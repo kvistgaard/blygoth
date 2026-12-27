@@ -125,10 +125,14 @@ ${body.replaceAll(`src="${escapeHtml(origin)}media/`, `src="${up}media/`)}
     return note.version === version && note.updated !== note.created ? link(pageOf(note), `changed ${date(note.updated)}`) : "";
   }
 
-  /** The post with a line under each quote that says where it comes from. */
-  function withSources(doc) {
+  /**
+   * The post with a line under each quote that says where it comes from, and
+   * with what is to be shown `under` the opening and the notes of a thread.
+   */
+  function withSources(doc, under = new Map()) {
     let html = doc.content_html;
     const bakes = bakesOf(html);
+    const firstNote = bakes.findIndex((bake) => isOwnNote(bake, doc.id));
     for (let i = bakes.length - 1; i >= 0; i--) {
       const { id, label, start, innerEnd } = bakes[i];
       const cited = doc.transclusions?.[i]?.cited;
@@ -143,8 +147,9 @@ ${body.replaceAll(`src="${escapeHtml(origin)}media/`, `src="${up}media/`)}
         const words = label ? escapeHtml(label) : date(source.created);
         line = [source.kind === "withdrawn" ? words : link(pageOf(source), words), isOwnNote(bakes[i], doc.id) && changed(bakes[i]), alsoOn(id, "Also on")].filter(Boolean).join(" · ");
       }
-      html = `${html.slice(0, innerEnd)}<p class="provenance">${line}</p>\n${html.slice(innerEnd)}`;
+      html = `${html.slice(0, innerEnd)}<p class="provenance">${line}</p>\n${(isOwnNote(bakes[i], doc.id) && under.get(id)) || ""}${html.slice(innerEnd)}`;
       if (isOwnNote(bakes[i], doc.id)) html = `${html.slice(0, start)}<blockquote id="${placeOf(id)}"${html.slice(start + "<blockquote".length)}`;
+      if (i === firstNote) html = `${html.slice(0, start)}${under.get("") ?? ""}${html.slice(start)}`;
     }
     return html;
   }
@@ -157,7 +162,7 @@ ${body.replaceAll(`src="${escapeHtml(origin)}media/`, `src="${up}media/`)}
     const own = bakesOf(doc.content_html).filter((bake) => isOwnNote(bake, doc.id));
     const readable = own.filter(({ id }) => documents.has(id) && documents.get(id).kind !== "withdrawn");
     const newest = readable.reduce((a, b) => (a && documents.get(a.id).created > documents.get(b.id).created ? a : b), null);
-    return { first: own[0], added: readable.length, newest };
+    return { first: own[0], readable, added: readable.length, newest };
   }
 
   /** What the stream shows of a post: all of it, or of a thread with notes how it opens and its newest note. */
@@ -174,7 +179,7 @@ ${doc.content_html.slice(newest.start, newest.innerEnd)}<p class="provenance">${
 `;
   }
 
-  function article(published, { inStream, version = null }) {
+  function article(published, { inStream, version = null, under }) {
     const doc = { ...published, content_html: markLinks(published.content_html, preview) };
     const { language, top } = about(doc.id);
     const address = pageOf(doc);
@@ -185,7 +190,7 @@ ${doc.content_html.slice(newest.start, newest.innerEnd)}<p class="provenance">${
 ${versionLine(doc, version)}</article>`;
     }
     const notes = notesIn(doc);
-    let html = inStream ? inShort(doc, notes) : withSources(doc);
+    let html = inStream ? inShort(doc, notes) : withSources(doc, under);
     if (inStream) {
       html = html.replace(/^(\s*<h([1-6])>)([\s\S]*?)(<\/h\2>)/, (whole, start, _level, words, end) =>
         (words.includes("<a ") ? whole : `${start}<a class="item-title" href="${escapeHtml(address)}">${words}</a>${end}`));
@@ -227,39 +232,61 @@ ${note ? `<p class="version-note">“${escapeHtml(note)}”</p>\n` : ""}`;
   const linesOf = (heading, lines) => (lines.length ? `\n<section class="responses">\n<h2>${heading}</h2>\n<ul>\n${lines.join("\n")}\n</ul>\n</section>` : "");
 
   /**
-   * Who responded to a post, under it. These lists are only on the page: the
-   * post's own files, the feed and the metadata say nothing of them (§15.5).
+   * Who responded to a post: `under` its parts, by note ("" is the opening of
+   * a thread), and `below` the whole. This is only on the page: the post's own
+   * files, the feed and the metadata say nothing of it (§15.5).
    */
   function responsesTo(doc) {
-    if (!settings.responses || doc.kind === "withdrawn") return "";
-    // A note is mostly read in its thread, so responses to it are shown there too.
-    const notes = [...documents.values()].filter((note) => note.kind !== "withdrawn" && isNoteIn(note, doc));
-    const targets = [[doc.id, ""], ...notes.map((note) => [note.id, ` · about ${link(`#${placeOf(note.id)}`, "a note")}`])];
-    const theirs = targets.flatMap(([id, about]) => (responses.get(id) ?? []).map((response) => ({ ...response, about })))
-      .sort((a, b) => String(a.at).localeCompare(String(b.at)))
-      .map(({ page: address, blyg, word, at, name, host, about: which }) =>
-        `<li>${link(address, word)} by ${link(blyg, name ? `<bdi>${escapeHtml(name)}</bdi>` : escapeHtml(host))}${which} · ${date(at)}</li>`);
-    const own = [...documents.values()].filter((other) => other.id !== doc.id && other.kind !== "withdrawn" && !isNoteIn(doc, other))
-      .flatMap((other) => {
-        const word = useOf(other, doc);
-        return word ? [{ other, word }] : [];
-      })
-      .sort((a, b) => a.other.created.localeCompare(b.other.created))
-      .map(({ other, word }) => `<li>${word} in ${link(pageOf(other), escapeHtml(titleOf(other) || "A picture"))} · ${date(other.created)}</li>`);
-    return linesOf("Responses", theirs) + linesOf("On this blyg", own);
+    const under = new Map();
+    if (!settings.responses || doc.kind === "withdrawn") return { under, below: "" };
+    const notes = notesIn(doc).readable.map(({ id }) => documents.get(id));
+    const lists = { theirs: [], own: [] };
+    for (const target of [doc, ...notes]) {
+      const theirs = (responses.get(target.id) ?? []).map(({ page: address, blyg, word, at, name, host, version }) => ({
+        list: lists.theirs, at, version,
+        html: `${link(address, word)} by ${link(blyg, name ? `<bdi>${escapeHtml(name)}</bdi>` : escapeHtml(host))} · ${date(at)}`,
+      }));
+      const own = [...documents.values()].flatMap((other) => {
+        const use = other.id !== target.id && other.kind !== "withdrawn" && !isNoteIn(target, other) && useOf(other, target);
+        return use ? [{
+          list: lists.own, at: other.created, version: use.version,
+          html: `${use.word} in ${link(pageOf(other), escapeHtml(titleOf(other) || "A picture"))} · ${date(other.created)}`,
+        }] : [];
+      });
+      for (const response of [...theirs, ...own]) {
+        const place = target === doc ? endOf(doc, response.version, notes) : target.id;
+        if (place === null) response.list.push(response);
+        else under.set(place, [...under.get(place) ?? [], response]);
+      }
+    }
+    const inOrder = (list) => list.sort((a, b) => String(a.at).localeCompare(String(b.at))).map(({ html }) => html);
+    for (const [place, list] of under) under.set(place, inOrder(list).map((html) => `<p class="provenance">${html}</p>\n`).join(""));
+    const items = (list) => inOrder(list).map((html) => `<li>${html}</li>`);
+    return { under, below: linesOf("Responses", items(lists.theirs)) + linesOf("On this blyg", items(lists.own)) };
+  }
+
+  /**
+   * Where a version of a thread ended, if notes were added after it: the id of
+   * its last note, or "" for the opening. Null if it is still the whole thread.
+   */
+  function endOf(thread, version, notes) {
+    const at = thread.changelog.find((entry) => entry.version === version)?.at;
+    if (!at || notes.every((note) => note.created <= at)) return null;
+    return notes.findLast((note) => note.created <= at)?.id ?? "";
   }
 
   /** Is this one of the notes written for this thread, and still in it? */
   const isNoteIn = (note, thread) => about(note.id).thread === thread.id
     && Boolean(thread.transclusions?.some(({ id, origin: from }) => id === note.id && !from));
 
-  /** What a post of this blyg does with another one, in a word; plain links do not count. */
+  /** What a post of this blyg does with another one, in a word, and with which version; plain links do not count. */
   function useOf(from, to) {
     const local = (reference) => reference && { ...reference, origin: reference.origin ?? origin };
     const relations = referencesOf({
       stub_of: local(from.stub_of), transclusions: from.transclusions?.map(local), forked_from: local(from.forked_from),
-    }).filter((reference) => reference.origin === origin && reference.id === to.id).map(({ relation }) => relation);
-    return relations.length ? wordFor({ relation: relations[0], quotes: relations.includes("transclusion") }) : null;
+    }).filter((reference) => reference.origin === origin && reference.id === to.id);
+    const quote = relations.find(({ relation }) => relation === "transclusion");
+    return relations.length ? { word: wordFor({ relation: relations[0].relation, quotes: Boolean(quote) }), version: (quote ?? relations[0]).version } : null;
   }
 
   const back = `<p class="back"><a href="${escapeHtml(origin)}">All posts</a></p>\n`;
@@ -269,10 +296,11 @@ ${note ? `<p class="version-note">“${escapeHtml(note)}”</p>\n` : ""}`;
 
   for (const doc of documents.values()) {
     if (!isRelative(doc)) continue;
+    const { under, below } = responsesTo(doc);
     page(doc.page, {
       title: `${titleOf(doc)} – ${settings.title}`, description: summaryOf(doc), language: about(doc.id).language,
       head: `<link rel="alternate" type="application/json" href="${escapeHtml(origin)}items/${doc.id}.json">\n${blockFor(metadata.posts.get(doc.id))}`,
-      body: back + article(doc, { inStream: false }) + responsesTo(doc),
+      body: back + article(doc, { inStream: false, under }) + below,
     });
     for (const { version } of doc.changelog.filter((entry) => entry.pinned)) {
       const pinned = pins.get(`${doc.id}/v${version}`);
