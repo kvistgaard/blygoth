@@ -21,7 +21,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-- Dates of posts now have the time, in the `timezone` of `settings.json`
+- Dates of posts now have the time. Readers see it in their own time zone, which is named when they point at it. Without scripts it is in the `timezone` of `settings.json`, with its name
 - Links to the blyg's own posts have a dashed underline. Pointing at one, or reaching it with the keyboard, shows the title of the thread, or the first words of the note, and the date
 - The front page shows what is new in a thread: how it opens, a link to the whole thread, the newest note and its date. The number of notes now includes the opening
 - A note that was changed says so in its thread and on the front page, with the date

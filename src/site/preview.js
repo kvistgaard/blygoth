@@ -34,7 +34,7 @@
     box.id = ID;
     box.className = "preview";
     box.setAttribute("role", "tooltip");
-    box.append(line("preview-words", target.dataset.preview), line("preview-about", target.dataset.about));
+    box.append(line("preview-words", target.dataset.preview), line("preview-about", [target.dataset.about, target.dataset.when].filter(Boolean).join(", ")));
     target.closest(".blyg").append(box);
     target.setAttribute("aria-describedby", ID);
 

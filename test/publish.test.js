@@ -451,10 +451,10 @@ test("links to the blyg's own posts say where they lead", async () => {
   await site.write(ID.a, "", `See [[${ID.b}|this]], [[${ID.c}|that]], [once](${ME}f/${ID.d}/v1/), [home](${ME}), [mine](https://me.example/x), [gone](${ME}f/${newId()}/).`);
   assert.deepEqual((await site.run()).problems, []);
   const page = await site.read(`f/${ID.a}/index.html`);
-  assert.deepEqual([...page.matchAll(/<a data-preview="([^"]*)" data-about="([^"]*)" href="[^"]*">(\w+)</g)].map(([, ...found]) => found), [
-    ["First &quot;words&quot; of a note", "Note, 20 December 2026, 10:00\u00a0UTC", "this"],
-    ["A thread", "Thread, 20 December 2026, 10:00\u00a0UTC", "that"],
-    ["Pinned words", "Note, version 1, 20 December 2026, 10:00\u00a0UTC", "once"],
+  assert.deepEqual([...page.matchAll(/<a data-preview="([^"]*)" data-about="([^"]*)" data-at="2026-12-20T10:00:00Z" data-when="([^"]*)" href="[^"]*">(\w+)</g)].map(([, ...found]) => found), [
+    ["First &quot;words&quot; of a note", "Note", "20 December 2026, 10:00\u00a0UTC", "this"],
+    ["A thread", "Thread", "20 December 2026, 10:00\u00a0UTC", "that"],
+    ["Pinned words", "Note, version 1", "20 December 2026, 10:00\u00a0UTC", "once"],
   ]);
   assert.match(page, /preview\.js" defer/);
   assert.doesNotMatch(await site.read(`f/${ID.b}/index.html`), /preview/);
@@ -583,7 +583,8 @@ test("dates have a time, in the time zone of the settings", async () => {
   const site = await blyg({ timezone: "Europe/Paris" });
   await writeFile(path.join(site.folder, "posts", "one.md"), "---\nstate: publish\n---\nOne");
   await site.run();
-  assert.match(await site.read("index.html"), />20 December 2026, 11:00<\/time>/);
+  assert.match(await site.read("index.html"), /<time datetime="[^"]+" data-local>20 December 2026, 11:00\u00a0CET<\/time>/);
+  assert.match(await site.read("index.html"), /<script src="\.\/times\.js" defer>/);
   const wrong = await blyg({ timezone: "Paris" });
   await assert.rejects(wrong.run(), /`timezone` must be a name such as/);
 });

@@ -31,9 +31,14 @@ export function buildPages({ settings, documents, pins, about, copies, metadata 
   const { timezone: timeZone } = settings;
   const days = new Intl.DateTimeFormat("en-GB", { dateStyle: "long", timeZone });
   const hours = new Intl.DateTimeFormat("en-GB", { timeStyle: "short", timeZone });
-  // Readers cannot guess that a time is not local, so UTC is named.
-  const moment = (at) => `${days.format(new Date(at))}, ${hours.format(new Date(at))}${timeZone === "UTC" ? "\u00a0UTC" : ""}`;
-  const date = (at) => `<time datetime="${at}">${moment(at)}</time>`;
+  const zones = new Intl.DateTimeFormat("en-GB", { hour: "numeric", timeZoneName: "short", timeZone });
+  const zoneAt = (at) => zones.formatToParts(at).find(({ type }) => type === "timeZoneName").value;
+  /** In the author's time zone. In a browser, times.js puts the reader's in its place. */
+  const moment = (iso) => {
+    const at = new Date(iso);
+    return `${days.format(at)}, ${hours.format(at)}\u00a0${zoneAt(at)}`;
+  };
+  const date = (at) => `<time datetime="${at}" data-local>${moment(at)}</time>`;
   const subtitle = subtitleHtml(settings);
   const pages = new Map();
   const link = (href, html) => `<a href="${escapeHtml(href)}">${html}</a>`;
@@ -60,7 +65,7 @@ ${head}<link rel="blyg" href="${escapeHtml(origin)}blyg.json">
 <link rel="alternate" type="application/rss+xml" title="${escapeHtml(settings.title)}" href="${escapeHtml(origin)}feed.xml">
 ${settings.webmention ? `<link rel="webmention" href="${escapeHtml(new URL(settings.webmention, origin).href)}">\n` : ""}<link rel="stylesheet" href="${up}style.css">
 <script src="${up}theme.js"></script>
-${body.includes(" data-preview=") ? `<script src="${up}preview.js" defer></script>\n` : ""}</head>
+${/ data-(local|at)\b/.test(body) ? `<script src="${up}times.js" defer></script>\n` : ""}${body.includes(" data-preview=") ? `<script src="${up}preview.js" defer></script>\n` : ""}</head>
 <body>
 <div class="blyg">
 <header class="blyg-header bare"></header>
@@ -97,11 +102,13 @@ ${body.replaceAll(`src="${escapeHtml(origin)}media/`, `src="${up}media/`)}
     if (!post?.page.startsWith(`${folder}/`)) return null;
     const doc = version ? pins.get(`${id}/v${version}`) : documents.get(note) ?? post;
     if (!doc) return null;
-    if (doc.kind === "withdrawn") return { "data-preview": "This post was withdrawn", "data-about": moment(doc.updated) };
+    if (doc.kind === "withdrawn") return { "data-preview": "This post was withdrawn", "data-at": doc.updated, "data-when": moment(doc.updated) };
     const kind = doc.kind === "thread" ? "Thread" : "Note";
+    const at = version ? doc.at : doc.created;
     return {
       "data-preview": captionOf(doc.content_html, 140) || "A picture",
-      "data-about": `${kind}${version ? `, version ${version}` : ""}, ${moment(version ? doc.at : doc.created)}`,
+      "data-about": `${kind}${version ? `, version ${version}` : ""}`,
+      "data-at": at, "data-when": moment(at),
     };
   }
 

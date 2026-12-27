@@ -98,7 +98,7 @@ export async function publish({ folder, output, store, trial = false, now = Date
   };
   const metadata = buildMetadata({ settings, documents, held, topicsOf });
   const files = new Map(pictures);
-  for (const name of ["style.css", "theme.js", "preview.js"]) files.set(name, await readFile(path.join(SITE, name)));
+  for (const name of ["style.css", "theme.js", "times.js", "preview.js"]) files.set(name, await readFile(path.join(SITE, name)));
   for (const [name, html] of buildPages({ settings, documents, pins, about, copies: (id) => ledger[id] ?? {}, metadata })) files.set(name, html);
   for (const [name, pin] of pins) files.set(`items/${name}.json`, json(pin));
   for (const [id, doc] of documents) files.set(`items/${id}.json`, json(doc));
