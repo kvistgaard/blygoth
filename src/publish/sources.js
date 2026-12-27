@@ -40,6 +40,9 @@ export async function readSettings(folder) {
   }
   if (settings.copies !== undefined && !COPIES.includes(settings.copies)) throw new Error("settings.json: `copies` must be “text” or “link”");
   if (settings.responses !== undefined && typeof settings.responses !== "boolean") throw new Error("settings.json: `responses` must be true or false, without quotes");
+  if (settings.reading_page !== undefined && !/^[\w-]+\/[\w.-]+$/.test(settings.reading_page)) {
+    throw new Error("settings.json: `reading_page` must be the repository with your posts, such as “name/my-blyg”");
+  }
   try {
     new Intl.DateTimeFormat("en-GB", { timeZone: settings.timezone });
   } catch {

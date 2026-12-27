@@ -1,0 +1,30 @@
+/* The reading page; the rest of its look is in style.css. */
+.reading-tools, .notes { max-width: 40rem; font: var(--apparatus); }
+.reading-tools :is(p, ul, ol), .notes :is(p, ul) { margin: 0 0 .8rem; }
+.reading-tools ul, .notes ul { padding: 0; list-style: none; }
+.reading-tools li, .notes li { margin: 0 0 .5rem; }
+.reading-tools ol { padding-left: 1.4rem; }
+.reading-tools h2 { margin: 1.6rem 0 .5rem; font-weight: 400; font-size: 1.25rem; }
+.reading-tools form { display: flex; flex-wrap: wrap; gap: .5rem; margin: 0 0 1rem; }
+.reading-tools input {
+  flex: 1 1 14rem; min-width: 0; min-height: 44px; padding: .4rem .6rem; border: 1px solid var(--ink-soft); border-radius: 3px;
+  background: var(--paper); color: var(--ink); font: 16px/1.4 var(--sans);
+}
+.reading-tools input:focus-visible { outline: 2px solid var(--ink-soft); outline-offset: 1px; }
+.reading-tools summary { min-height: 44px; padding: .6rem 0; cursor: pointer; }
+.reading-tools .ask { padding: 1rem; border: 1px solid var(--rule); border-radius: 3px; background: var(--paper-sunk); }
+.asked { font-size: 1.4rem; line-height: 1.8rem; }
+.problem, .small { color: var(--ink-soft); }
+.action {
+  min-height: 34px; padding: .2rem .8rem; border: 1px solid var(--ink-soft); border-radius: 3px;
+  background: var(--paper); color: var(--ink); font: var(--apparatus); cursor: pointer;
+}
+.action:hover { background: var(--paper-sunk); }
+.action:disabled { opacity: .5; cursor: default; }
+.action.main { border-color: var(--ink); background: var(--ink); color: var(--page); }
+.blyg a.bookmark { display: inline-block; padding: .3rem .8rem; border: 1px dashed var(--ink-soft); border-radius: 3px; text-decoration: none; cursor: grab; }
+article > .source { color: var(--ink); }
+.reading-tools :is(.action, input), form .action { min-height: 44px; }
+@media (max-width: 760px) { .action { min-height: 44px; } }
+/* Some blygs wrap a post, so its first heading is one level deeper. */
+#posts .item-content > div:first-child > :first-child { margin-top: 0; }

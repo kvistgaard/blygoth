@@ -4,6 +4,7 @@
 import { createHash } from "node:crypto";
 import { contentHash, isRepost, pageOf, parseItem } from "../blyg/item.js";
 import { ITEM_ID, originOfManifest, parseManifest, surfaceOf } from "../blyg/origin.js";
+import { headingOf, shortened, textContent } from "../publish/html.js";
 import { eachLimited } from "../store.js";
 import { parseFeed } from "./feed.js";
 import { resolve } from "./resolve.js";
@@ -14,6 +15,9 @@ const DOCUMENTS_PER_CHECK = 40;
 const TRIES_PER_DOCUMENT = 5;
 const FEED_HTML_LIMIT = 20_000;
 const DISCREPANCIES_KEPT = 50;
+// In characters: posts up to this length are in the timeline whole, others with their first words.
+const SHORT = 1500;
+const FIRST_WORDS = 400;
 
 const shortHash = (text, length) => createHash("sha256").update(text).digest("hex").slice(0, length);
 export const keyOf = ({ type, origin, feedUrl }) => shortHash([type, origin ?? "", feedUrl ?? ""].join("|"), 16);
@@ -279,7 +283,17 @@ async function checkFeed(context) {
   Object.assign(state, update.validators);
 }
 
-/** The newest posts of everything followed, for the app to show. */
+/** What a list of posts shows of one, so that it need not fetch each of them. */
+function openingOf({ kind, title, content_html: html }) {
+  const isEntry = kind === "entry";
+  if (html.length <= SHORT) return { ...(isEntry && { title }), html };
+  const heading = headingOf(html);
+  const words = textContent(html).replace(/\n/g, " ");
+  const text = !isEntry && heading && words.startsWith(heading) ? words.slice(heading.length).trimStart() : words;
+  return { title: isEntry ? title : heading, text: shortened(text.slice(0, 4 * FIRST_WORDS), FIRST_WORDS) };
+}
+
+/** The newest posts of everything followed, and what that is, for the reading page and the app. */
 export async function writeTimeline({ store, limit = 500 }) {
   const states = await subscriptions(store);
   const newest = states
@@ -295,9 +309,13 @@ export async function writeTimeline({ store, limit = 500 }) {
     entries.push({
       subscription: state.key, source: state.title, id, version: item.version, kind: item.kind,
       at: item.at, quiet: item.quiet, link: item.kind === "entry" ? document.link : pageOf(document),
+      author: (item.kind === "entry" ? document.author : document.author?.name) ?? null, ...openingOf(document),
     });
   }
   // The stored HTML is as its author sent it. Whatever shows it must clean it first.
-  await store.write("timeline", { entries });
+  const following = states
+    .map(({ key, type, title, origin, feedUrl, problem }) => ({ key, type, title, address: type === "blyg" ? origin : feedUrl, problem }))
+    .sort((a, b) => a.title.localeCompare(b.title));
+  await store.write("timeline", { following, entries });
   return entries;
 }

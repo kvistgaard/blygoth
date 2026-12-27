@@ -21,6 +21,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Obsidian templates for pinning and for adding a note to each thread
 - Obsidian settings in the template repository
 - A list of responses from other blygs under a post, if you switch it on
+- A private page for reading what you follow, on your phone and computer
+- Following a site with one click in the browser, or with Share on Android
 
 ### Changed
 

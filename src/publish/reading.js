@@ -1,0 +1,124 @@
+// The files of the page on which the owner reads what they follow. They say
+// nothing about the owner's reading: the page gets that from the repository,
+// with a key that only the owner has.
+import { readFile } from "node:fs/promises";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { escapeHtml } from "./html.js";
+import { GENERATOR } from "./feed.js";
+
+const SITE = path.join(path.dirname(fileURLToPath(import.meta.url)), "../site/read");
+export const FOLDER = "read";
+// The page holds a key: it runs only its own scripts, and talks only to GitHub.
+const POLICY = "default-src 'none'; connect-src https://api.github.com; img-src 'self' https:; media-src https:; style-src 'self'; script-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'none'";
+
+/** GitHub's form for a new key, filled in as far as an address can do that. */
+function newKeyAddress(repository) {
+  const url = new URL("https://github.com/settings/personal-access-tokens/new");
+  url.search = new URLSearchParams({
+    name: "blygoth reading page", description: `Reads ${repository} and starts its workflows`,
+    target_name: repository.split("/")[0], expires_in: "366", contents: "read", actions: "write",
+  });
+  return url.href;
+}
+
+/** Opens the reading page with the address of the site on which it is clicked. */
+const bookmarkFor = (page) => `javascript:void open(${JSON.stringify(`${page}#follow=`)}+encodeURIComponent(location.href),"_blank","noopener")`;
+
+function html(settings) {
+  const repository = escapeHtml(settings.reading_page);
+  const name = escapeHtml(settings.reading_page.split("/")[1]);
+  const title = escapeHtml(settings.title);
+  return `<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="${POLICY}">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex">
+<title>Reading – ${title}</title>
+<meta name="generator" content="${GENERATOR}">
+<link rel="manifest" href="app.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="stylesheet" href="../style.css">
+<link rel="stylesheet" href="read.css">
+<script src="../theme.js"></script>
+<script src="read.js" type="module"></script>
+</head>
+<body>
+<div class="blyg">
+<header class="blyg-header bare"></header>
+<div class="masthead"><div class="masthead-text">
+<h1 class="site-name">Reading</h1>
+<p class="back"><a href="../">${title}</a></p>
+</div></div>
+<main data-repository="${repository}">
+<noscript><p>This page needs scripts.</p></noscript>
+<div id="ready" hidden>
+<div class="notes"><p id="message" role="status"></p><ul id="jobs" aria-live="polite"></ul></div>
+<section id="ask" class="reading-tools" hidden>
+<div class="ask">
+<p class="asked">Follow <strong id="asked-host"></strong>?</p>
+<p id="asked-address" class="small"></p>
+<p><button id="yes" type="button" class="action main">Follow</button> <button id="no" type="button" class="action">Not now</button></p>
+</div>
+</section>
+<section id="key" class="reading-tools" hidden>
+<p>This page is private. It shows the posts that are collected in the repository ${repository}, and opens with a key from GitHub, once in each browser.</p>
+<ol>
+<li><a href="${escapeHtml(newKeyAddress(settings.reading_page))}" target="_blank" rel="noopener">Open GitHub's form for a new key</a>. It is mostly filled in.</li>
+<li>Under “Repository access”, choose “Only select repositories” and then ${name}.</li>
+<li>Click “Generate token”, copy the key and paste it here.</li>
+</ol>
+<form id="key-form"><input id="key-value" type="password" aria-label="Key" placeholder="github_pat_…" autocomplete="off" spellcheck="false" required><button class="action main">Open</button></form>
+<h2>What the key can do</h2>
+<p>With it, one can read everything in ${name}, unpublished posts too, and start or stop its workflows, such as Follow and Publish. It cannot change your posts or open your other repositories. It stays in this browser, and is sent only to GitHub.</p>
+</section>
+<div id="reading" hidden>
+<details class="reading-tools">
+<summary>Follow, and what you follow</summary>
+<form id="follow-form"><input id="address" type="text" inputmode="url" aria-label="Address of a site, blyg or feed" placeholder="Address of a site, blyg or feed" autocomplete="off" autocapitalize="off" spellcheck="false" required><button class="action main">Follow</button></form>
+<h2>With one click</h2>
+<p>On a computer, drag this to your bookmarks bar: <a id="bookmark" class="bookmark" href="${escapeHtml(bookmarkFor(new URL(`${FOLDER}/`, settings.origin).href))}">Follow</a> Click it there when you are on a site you want to follow.</p>
+<p>On Android, open this page in Chrome and choose “Add to home screen” and “Install” in its menu. Then use Share on any site and choose blygoth.</p>
+<h2>What you follow</h2>
+<ul id="followed"></ul>
+<h2>The key</h2>
+<p><button id="forget" type="button" class="action">Remove the key from this browser</button></p>
+<p class="small">You can delete it for good in <a href="https://github.com/settings/personal-access-tokens" target="_blank" rel="noopener">your settings on GitHub</a>.</p>
+</details>
+<div id="posts"></div>
+<p><button id="older" type="button" class="action" hidden>Older posts</button></p>
+</div>
+</div>
+</main>
+</div>
+</body>
+</html>
+`;
+}
+
+/** Lets a phone install the page, and offer it when something is shared. */
+const manifest = ({ title }) => ({
+  id: "./", name: `Reading – ${title}`, short_name: "blygoth", start_url: "./", scope: "./", display: "standalone",
+  background_color: "#fffff8", theme_color: "#fffff8",
+  icons: [
+    { src: "icon-192.png", sizes: "192x192", type: "image/png" },
+    { src: "icon-512.png", sizes: "512x512", type: "image/png" },
+    { src: "icon-512.png", sizes: "512x512", type: "image/png", purpose: "maskable" },
+  ],
+  share_target: { action: "./", method: "GET", params: { title: "title", text: "text", url: "url" } },
+});
+
+/** Name and content of each file, or none if the owner has not asked for the page. */
+export async function readingFiles(settings) {
+  const files = new Map();
+  if (!settings.reading_page) return files;
+  for (const name of ["read.js", "clean.js", "read.css", "icon-192.png", "icon-512.png"]) {
+    files.set(`${FOLDER}/${name}`, await readFile(path.join(SITE, name)));
+  }
+  files.set(`${FOLDER}/index.html`, html(settings));
+  files.set(`${FOLDER}/app.webmanifest`, `${JSON.stringify(manifest(settings), null, 2)}\n`);
+  return files;
+}

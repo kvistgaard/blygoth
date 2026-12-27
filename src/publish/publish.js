@@ -13,6 +13,7 @@ import { heldItems, publishPosts } from "./items.js";
 import { FILE as METADATA_FILE, buildMetadata, combined } from "./metadata.js";
 import { metadataProblems } from "./metadata-check.js";
 import { buildPages, subtitleText } from "./pages.js";
+import { FOLDER as READING, readingFiles } from "./reading.js";
 import { aliasOf, keepRecord, keepTemplates, readPosts, readSettings } from "./sources.js";
 
 const SITE = path.join(path.dirname(fileURLToPath(import.meta.url)), "../site");
@@ -104,6 +105,7 @@ export async function publish({ folder, output, store, trial = false, now = Date
   for (const [name, html] of buildPages({ settings, documents, pins, about, copies: (id) => ledger[id] ?? {}, responses, metadata })) files.set(name, html);
   for (const [name, pin] of pins) files.set(`items/${name}.json`, json(pin));
   for (const [id, doc] of documents) files.set(`items/${id}.json`, json(doc));
+  for (const [name, content] of await readingFiles(settings)) files.set(name, content);
   files.set("items/index.json", json(buildIndex(documents)));
   files.set("feed.xml", buildFeed(settings, documents, { description: subtitleText(settings) }));
   files.set("blyg.json", json(buildManifest(settings, documents, before, now)));
@@ -132,6 +134,7 @@ export async function publish({ folder, output, store, trial = false, now = Date
   for (const number of await namesIn(path.join(output, "page"))) {
     if (!files.has(`page/${number}/index.html`)) await rm(path.join(output, "page", number), { recursive: true });
   }
+  if (!settings.reading_page) await rm(path.join(output, READING), { recursive: true, force: true });
   if (events.some(({ kind }) => kind === "withdrawn")) await removeUnusedPictures(output, documents, pins);
   // Authors know their posts by the names of the files.
   const named = ({ id, message }) => ({
