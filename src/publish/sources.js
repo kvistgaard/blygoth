@@ -8,6 +8,7 @@ import { paragraphsOf } from "../crosspost/text.js";
 import { PostError } from "./markdown.js";
 
 export const NETWORKS = ["bluesky", "mastodon", "discord", "substack", "x", "linkedin"];
+const COPIES = ["text", "link"];
 const KINDS = { note: "fragment", thread: "thread" };
 const STATES = { draft: "draft", publish: "publish", published: "publish", withdrawn: "withdrawn", withdraw: "withdrawn" };
 const ALPHABET = "0123456789abcdefghjkmnpqrstvwxyz";
@@ -36,6 +37,7 @@ export async function readSettings(folder) {
   if (!Array.isArray(works) || !works.every(({ prefix, keep = [] }) => isAddress(prefix) && Array.isArray(keep))) {
     throw new Error("settings.json: each of `works` needs a `prefix`, an address; `keep` is a list of names");
   }
+  if (settings.copies !== undefined && !COPIES.includes(settings.copies)) throw new Error("settings.json: `copies` must be “text” or “link”");
   const labels = { withdrawn: "Withdrawn post", untitled: "Post", ...settings.labels };
   return { language: "en", timezone: "UTC", link_to_blygoth: true, ...settings, author, authorId, works, labels, origin };
 }
@@ -54,6 +56,8 @@ const READERS = {
     const names = words(value.toLowerCase());
     return names.every((name) => NETWORKS.includes(name)) ? names : undefined;
   },
+  // What a copy holds: the words of the post, or only its title and address.
+  copies: (value) => COPIES.find((name) => name === value.toLowerCase()),
   // Which channels, by the names given to them. Without this line it is the first.
   discord: (value) => words(value.toLowerCase()),
   // The thread's title or a part of it, the name of its file, or its id.
@@ -77,7 +81,7 @@ const READERS = {
 };
 const EXPECTED = {
   id: "Leave this line out for a new post", kind: "Write note or thread", state: "Write draft, publish or withdrawn",
-  networks: `Choose from ${NETWORKS.join(", ")}`, pin: "Write version numbers, such as 1",
+  networks: `Choose from ${NETWORKS.join(", ")}`, copies: "Write text or link", pin: "Write version numbers, such as 1",
   language: "Write a language code, such as en or bg", topics: "Write addresses that begin with https://",
 };
 const SETTING = new RegExp(`^(?:${Object.keys(READERS).join("|")})[ \\t]*:`, "i");
@@ -93,7 +97,7 @@ export function parsePost(id, source) {
   if (!match && (SETTING.test(first) || (/^[-–—]+\s*$/.test(first) && SETTING.test(second)))) {
     throw new PostError("The settings at the top need a line with exactly three hyphens (---) above and below them");
   }
-  const post = { id, kind: null, state: "draft", note: null, networks: [], discord: [], thread: null, top: false, pin: [], language: null, topics: [], answers: null };
+  const post = { id, kind: null, state: "draft", note: null, networks: [], discord: [], copies: null, thread: null, top: false, pin: [], language: null, topics: [], answers: null };
   // Obsidian writes a list with one value on each line.
   const settings = (match?.[1] ?? "").replace(/\n[ \t]*-[ \t]+(["']?)(.*?)\1[ \t]*(?=\n)/g, " $2");
   for (const line of settings.split("\n")) {

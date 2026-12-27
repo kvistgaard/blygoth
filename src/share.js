@@ -57,7 +57,7 @@ export async function share({ documents, posts, settings, clients, store, fetchU
       const post = posts.get(doc.id);
       const thread = post?.thread && documents.get(post.thread);
       return {
-        item: { ...doc, language: post?.language ?? settings.language },
+        item: { ...doc, language: post?.language ?? settings.language, asLink: (post?.copies ?? settings.copies) === "link" },
         // A post whose file is gone is left alone.
         networks: post ? [...post.networks.filter((name) => name !== "discord"), ...chosenChannels(post, ledger[doc.id], clients)] : [],
         follows: thread ? chainOf(thread, doc.id) : [],

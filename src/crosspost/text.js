@@ -131,9 +131,10 @@ export function titleOf(paragraphs, limit = 100) {
   return paragraphs.length ? plain(shorten(paragraphs[0].map(({ text }) => ({ text })), limit).runs) : "";
 }
 
-/** What to say: a fragment in full, a thread by its opening. */
+/** What to say: a fragment in full, a thread by its opening, and of a post sent as a link only its title or first words. */
 export function wordsFor(item) {
   const paragraphs = paragraphsOf(item.content_md, item.origin);
+  if (item.asLink) return { runs: [{ text: titleOf(paragraphs) }], paragraphs, whole: true };
   if (item.kind !== "thread") return { runs: joinParagraphs(paragraphs), paragraphs, whole: true };
   const startsWithHeading = /^\s{0,3}#{1,6}\s/.test(item.content_md);
   const opening = paragraphs.slice(0, startsWithHeading ? 2 : 1);

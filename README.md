@@ -122,6 +122,7 @@ If a post has a mistake in it, GitHub sends you an e-mail, and the page of the r
 |---|---|
 | add a note to a thread | `thread:` and any part of the thread's title |
 | send copies | `networks:` and any of `bluesky`, `mastodon`, `discord`, `substack`, `x`, `linkedin` |
+| send only the title and the link | `copies: link`; for all posts, `"copies": "link"` in `settings.json` |
 | change a post | your changes in its file, and `note:` with what changed |
 | take a post down | `state: withdrawn`; deleting the file changes nothing online |
 | show a picture | `![what it shows](../pictures/name.jpg)`, with the file in `pictures` |

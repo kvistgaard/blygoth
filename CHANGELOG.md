@@ -10,6 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - Copies on Discord, in the server and channel that a post chooses, or in the default one
+- `copies: link` sends only the title of a post and its link to the networks, for one post or, in `settings.json`, for all
 - A thread can be named by its title, or a part of it, when you add a note
 - For Obsidian, a template for each thread, to look threads up by title
 - Settings for Obsidian in the template repository: new notes go to `posts`, templates come from `templates`

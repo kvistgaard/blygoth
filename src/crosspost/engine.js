@@ -96,7 +96,7 @@ export async function crosspost({ posts, clients, store, isLive, fetchUrl, now =
 /** Returns what to tell the owner besides success, or null when there is nothing to tell yet. */
 async function perform(action, { item, client, record, before, save, fetchUrl, now }) {
   const page = pageOf(item);
-  const post = async () => ({ item, page, images: await picturesOf(item, fetchUrl) });
+  const post = async () => ({ item, page, images: item.asLink ? [] : await picturesOf(item, fetchUrl) });
 
   if (action === "remove") {
     if (record.attempt) {
@@ -180,7 +180,7 @@ async function targetAmong(copies, client) {
 /** Everything of a post that a copy is made from. */
 function wordingOf(item) {
   const { runs } = wordsFor(item);
-  return createHash("sha256").update(JSON.stringify([runs, item.media ?? [], pageOf(item), item.language ?? null])).digest("hex").slice(0, 16);
+  return createHash("sha256").update(JSON.stringify([runs, (!item.asLink && item.media) || [], pageOf(item), item.language ?? null])).digest("hex").slice(0, 16);
 }
 
 function settled(record) {
