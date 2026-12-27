@@ -122,7 +122,6 @@ If a post has a mistake in it, GitHub sends you an e-mail, and the page of the r
 |---|---|
 | add a note to a thread | `thread:` and any part of the thread's title |
 | send copies | `networks:` and any of `bluesky`, `mastodon`, `discord`, `substack`, `x`, `linkedin` |
-| send only the title and the link | `copies: link`; for all posts, `"copies": "link"` in `settings.json` |
 | change a post | your changes in its file, and `note:` with what changed |
 | take a post down | `state: withdrawn`; deleting the file changes nothing online |
 | show a picture | `![what it shows](../pictures/name.jpg)`, with the file in `pictures` |
@@ -135,7 +134,7 @@ If a post has a mistake in it, GitHub sends you an e-mail, and the page of the r
 |---|---|
 | quote a post in a thread | `![[name-of-its-file]]` on its own line; for a part of it, add the words on the next line after `>` |
 | keep a post at the top | `keep at top: yes` |
-| keep this version online for good | `pin: now`, or the number of an older version; a pin can't be taken back |
+| keep version 1 online for good | `pin: 1`, while it is the newest version; a pin can't be taken back |
 | answer a page or post, in a thread | `answers:` and its address |
 | set the language | `language: bg` |
 | give topics for the metadata | `topics:` and addresses of concepts |
