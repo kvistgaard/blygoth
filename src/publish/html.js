@@ -137,6 +137,28 @@ export function bakesOf(html) {
   return found;
 }
 
+/**
+ * The first whole blocks of an item's HTML: up to the one that reaches `limit`
+ * characters of text, or up to the first heading that follows some text.
+ */
+export function firstBlocks(html, limit) {
+  let depth = 0;
+  let from = 0;
+  let length = 0;
+  for (const { name, open, close, end } of [...tokens(html)]) {
+    if (name === undefined || (VOID.has(name) && (depth || name !== "hr"))) continue;
+    if (open && !VOID.has(name)) depth += 1;
+    if (close) depth -= 1;
+    if (depth) continue;
+    const heading = /^h[1-6]$/.test(name);
+    if (heading && length) return `${html.slice(0, from)}\n`;
+    if (!heading) length += textContent(html.slice(from, end), { describePictures: true }).length;
+    from = end;
+    if (length >= limit) return `${html.slice(0, end)}\n`;
+  }
+  return html;
+}
+
 /** An item's HTML without the outermost quotes: the author's own words. */
 export function withoutQuotes(html) {
   let out = "";

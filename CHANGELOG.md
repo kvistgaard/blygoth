@@ -14,6 +14,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - For Obsidian, a template for each thread, to look threads up by title
 - Settings for Obsidian in the template repository: new notes go to `posts`, templates come from `templates`
 
+### Changed
+
+- The front page shows what is new in a thread: how it opens, a link to the whole thread, the newest note and its date. The number of notes now includes the opening
+
 ### Fixed
 
 - The regular check now also starts where GitHub's own timer does not: Dependabot starts it every three hours

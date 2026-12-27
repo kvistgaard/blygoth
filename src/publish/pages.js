@@ -3,11 +3,13 @@
 import MarkdownIt from "../vendor/markdown-it.js";
 import { pageOf } from "../blyg/item.js";
 import { NETWORK_NAMES } from "../crosspost/names.js";
-import { bakesOf, captionOf, escapeHtml, headingOf, textContent } from "./html.js";
+import { bakesOf, captionOf, escapeHtml, firstBlocks, headingOf, textContent } from "./html.js";
 import { GENERATOR, HOME, citation, newestItems } from "./feed.js";
 import { FILE as METADATA_FILE, blockFor } from "./metadata.js";
 
 const PER_PAGE = 20;
+// How much of its opening the stream shows of a thread with notes, in characters.
+const OPENING = 500;
 // Pages run only their own script and send nothing anywhere.
 const POLICY = "default-src 'none'; img-src 'self' https:; media-src 'self' https:; style-src 'self'; font-src 'self'; script-src 'self'; base-uri 'none'; form-action 'none'";
 
@@ -91,7 +93,7 @@ ${body.replaceAll(`src="${escapeHtml(origin)}media/`, `src="${up}media/`)}
     let html = doc.content_html;
     const bakes = bakesOf(html);
     for (let i = bakes.length - 1; i >= 0; i--) {
-      const { id, label, innerEnd } = bakes[i];
+      const { id, label, start, innerEnd } = bakes[i];
       const cited = doc.transclusions?.[i]?.cited;
       const from = doc.transclusions?.[i]?.origin;
       let line;
@@ -105,17 +107,34 @@ ${body.replaceAll(`src="${escapeHtml(origin)}media/`, `src="${up}media/`)}
         line = [source.kind === "withdrawn" ? words : link(pageOf(source), words), alsoOn(id, "Also on")].filter(Boolean).join(" · ");
       }
       html = `${html.slice(0, innerEnd)}<p class="provenance">${line}</p>\n${html.slice(innerEnd)}`;
+      if (isOwnNote(bakes[i], doc.id)) html = `${html.slice(0, start)}<blockquote id="${placeOf(id)}"${html.slice(start + "<blockquote".length)}`;
     }
     return html;
   }
 
-  /** What the stream shows of a thread that grows: all that comes before its first note. */
-  function opening(doc) {
-    const bakes = bakesOf(doc.content_html);
-    const first = bakes.findIndex((bake) => isOwnNote(bake, doc.id));
-    if (first < 0) return { html: withSources(doc), notes: 0 };
-    const cut = { ...doc, content_html: doc.content_html.slice(0, bakes[first].start) };
-    return { html: withSources(cut), notes: bakes.filter((bake) => isOwnNote(bake, doc.id)).length };
+  /** Where a note stands on the page of its thread. */
+  const placeOf = (id) => `note-${id}`;
+
+  /** The notes added to a thread that can still be read, and the newest of them. */
+  function notesIn(doc) {
+    const own = bakesOf(doc.content_html).filter((bake) => isOwnNote(bake, doc.id));
+    const readable = own.filter(({ id }) => documents.has(id) && documents.get(id).kind !== "withdrawn");
+    const newest = readable.reduce((a, b) => (a && documents.get(a.id).created > documents.get(b.id).created ? a : b), null);
+    return { first: own[0], added: readable.length, newest };
+  }
+
+  /** What the stream shows of a post: all of it, or of a thread with notes how it opens and its newest note. */
+  function inShort(doc, { first, newest }) {
+    if (!first) return withSources(doc);
+    const opening = doc.content_html.slice(0, first.start);
+    const start = withSources({ ...doc, content_html: newest ? firstBlocks(opening, OPENING) : opening });
+    if (!newest) return start;
+    const note = documents.get(newest.id);
+    const line = [link(`${pageOf(doc)}#${placeOf(newest.id)}`, date(note.created)), alsoOn(newest.id, "Also on")].filter(Boolean).join(" · ");
+    return `${start}<p class="whole-thread">${link(pageOf(doc), "Read the whole thread")}</p>
+${doc.content_html.slice(newest.start, newest.innerEnd)}<p class="provenance">${line}</p>
+</blockquote>
+`;
   }
 
   function article(doc, { inStream, version = null }) {
@@ -127,24 +146,27 @@ ${body.replaceAll(`src="${escapeHtml(origin)}media/`, `src="${up}media/`)}
 <p class="timestamps">${date(doc.updated)}</p>
 ${versionLine(doc, version)}</article>`;
     }
-    const { html: opened, notes } = opening(doc);
-    let html = inStream ? opened : withSources(doc);
+    const notes = notesIn(doc);
+    let html = inStream ? inShort(doc, notes) : withSources(doc);
     if (inStream) {
       html = html.replace(/^(\s*<h([1-6])>)([\s\S]*?)(<\/h\2>)/, (whole, start, _level, words, end) =>
         (words.includes("<a ") ? whole : `${start}<a class="item-title" href="${escapeHtml(address)}">${words}</a>${end}`));
     }
     const latest = doc.updated !== doc.created;
+    // The opening is a note too, for those who read it, unless it is only a title.
+    const count = notes.added + (notes.first && /\n/.test(textContent(doc.content_html.slice(0, notes.first.start), { describePictures: true })) ? 1 : 0);
+    const added = notes.newest && date(documents.get(notes.newest.id).created);
     const chip = inStream && top ? "Kept at top" : inStream && doc.kind === "thread" ? "Thread" : null;
     const when = version ? date(version.at)
-      : notes && inStream ? `${link(address, `${notes} ${notes === 1 ? "note" : "notes"}`)}, latest ${date(doc.updated)}`
-        : notes ? `Started ${date(doc.created)}, latest note ${date(doc.updated)}`
+      : notes.newest && inStream ? `${link(address, count === 1 ? "1 note" : `${count} notes`)}<br>Latest added ${added}`
+        : notes.newest ? `Started ${date(doc.created)}, latest note ${added}`
           : latest ? `${date(doc.created)}, changed ${date(doc.updated)}` : date(doc.created);
-    const elsewhere = version ? "" : alsoOn(doc.id, notes ? "Also a thread on" : "Also on");
+    const elsewhere = version ? "" : alsoOn(doc.id, notes.newest ? "Also a thread on" : "Also on");
     return `<article class="${doc.kind}"${language && language !== settings.language ? ` lang="${escapeHtml(language)}"` : ""}>
 ${citation(doc)}<div class="item-content">
 ${html}</div>
 ${chip ? `<span class="kind-chip">${chip}</span>\n` : ""}<p class="timestamps">${when}</p>
-${notes ? "" : versionLine(doc, version)}${elsewhere ? `<p class="also-on">${elsewhere}</p>\n` : ""}<p><a class="permalink" href="${escapeHtml(address)}">Permalink</a></p>
+${notes.newest ? "" : versionLine(doc, version)}${elsewhere ? `<p class="also-on">${elsewhere}</p>\n` : ""}<p><a class="permalink" href="${escapeHtml(address)}">Permalink</a></p>
 </article>`;
   }
 

@@ -92,6 +92,7 @@ article > .stub-cite { grid-column: 1; margin-bottom: .8rem; }
 /* The blyg's own notes in a thread: ordinary text, one after another. The line below each one links to the note. */
 .item-content blockquote.blyg-transclusion:not([data-blyg-origin], .blyg-partial) { margin: 1.8rem 0 0; padding: 1.8rem 0 0; border: 0; position: relative; }
 .item-content blockquote.blyg-transclusion:not([data-blyg-origin], .blyg-partial)::before { content: ""; position: absolute; top: 0; left: 0; width: 5rem; border-top: 1px solid var(--rule); }
+.whole-thread { font: var(--apparatus); }
 .provenance { font: var(--apparatus); color: var(--ink-soft); }
 
 footer.older { margin-top: 2.2rem; font-size: 1.25rem; }

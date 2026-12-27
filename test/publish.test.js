@@ -6,7 +6,7 @@ import path from "node:path";
 import test from "node:test";
 import { contentHash } from "../src/blyg/item.js";
 import { keyOf } from "../src/reader/sync.js";
-import { sanitize, textContent } from "../src/publish/html.js";
+import { firstBlocks, sanitize, textContent } from "../src/publish/html.js";
 import { withoutPrivateData } from "../src/publish/pictures.js";
 import { publish } from "../src/publish/publish.js";
 import { annotations, summary } from "../src/publish/report.js";
@@ -117,9 +117,12 @@ test("a thread grows with its notes and follows their changes", async () => {
   const home = await site.read("index.html");
   assert.ok(home.indexOf("Building") < home.indexOf("Unrelated"), "kept at top");
   assert.match(home, /Kept at top/);
-  assert.match(home, /2 notes<\/a>, latest/);
+  assert.match(home, /3 notes<\/a><br>Latest added <time/, "the opening counts");
   assert.doesNotMatch(home, /First note/);
+  assert.match(home, /Read the whole thread<\/a><\/p>\n<blockquote[^>]*>\s*<p>Second note/);
+  assert.match(home, new RegExp(`<a href="${ME}t/${ID.a}/#note-${ID.c}"><time`));
   const page = await site.read(`t/${ID.a}/index.html`);
+  assert.match(page, new RegExp(`<blockquote id="note-${ID.c}" class="blyg-transclusion`));
   assert.ok(page.indexOf("First note") < page.indexOf("Second note"));
   assert.match(page, new RegExp(`<p class="provenance"><a href="${ME}f/${ID.b}/"><time`));
 
@@ -127,6 +130,13 @@ test("a thread grows with its notes and follows their changes", async () => {
   await site.run();
   assert.deepEqual((await site.item(ID.a)).transclusions, [{ id: ID.c, version: 1 }]);
   await assertConformant(site);
+});
+
+test("the start of a long opening is cut between blocks", () => {
+  const list = "<ul>\n<li>one</li>\n<li>two</li>\n</ul>\n";
+  assert.equal(firstBlocks(`<h1>T</h1>\n<p>Start<br>here</p>\n${list}<h2>Next</h2>\n<p>More</p>\n`, 500), `<h1>T</h1>\n<p>Start<br>here</p>\n${list}`);
+  assert.equal(firstBlocks(`<h1>T</h1>\n${list}<p>More</p>\n`, 4), `<h1>T</h1>\n${list}`);
+  assert.equal(firstBlocks("<h1>T</h1>\n<h2>U</h2>\n<p>All</p>\n", 500), "<h1>T</h1>\n<h2>U</h2>\n<p>All</p>\n");
 });
 
 test("quotes, links and answers of posts from another blyg", async () => {
