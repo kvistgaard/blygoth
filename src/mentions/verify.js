@@ -46,14 +46,16 @@ export function mentionsIn(item, own) {
   const ids = new Set(referencesOf(item).filter((r) => r.origin === own.origin && own.has(r.id)).map((r) => r.id));
   return [...ids].flatMap((id) => {
     const relation = relationTo(item, own, id);
-    return relation ? [toMention(item, id, relation)] : [];
+    return relation ? [toMention(item, own, id, relation)] : [];
   });
 }
 
-function toMention(item, target, relation) {
+function toMention(item, own, target, relation) {
   const repost = (relation === "stub" || relation === "transclusion") && isRepost(item);
   return {
     target, relation,
+    // An answer that also shows our post is recorded as an answer, the stronger relation.
+    quotes: referencesOf(item).some((r) => r.relation === "transclusion" && r.origin === own.origin && r.id === target),
     // Responses carry the sender's own words; links and reposts are notices (§15.5).
     class: relation === "link" || repost ? "notice" : "response",
     source: {
@@ -118,7 +120,7 @@ export async function verifyMention({ source, target }, own, fetchUrl) {
     }
     const relation = relationTo(item, own, id);
     if (!relation) return { ...failed("the post does not name ours"), target: id, source: { origin: item.origin, id: item.id } };
-    return { status: "verified", ...toMention(item, id, relation) };
+    return { status: "verified", ...toMention(item, own, id, relation) };
   } catch (error) {
     return failed(error.message);
   }

@@ -2,6 +2,7 @@
 // every run, so a change of look reaches old posts too.
 import MarkdownIt from "../vendor/markdown-it.js";
 import { pageOf, referencesOf } from "../blyg/item.js";
+import { wordFor } from "../mentions/shown.js";
 import { NETWORK_NAMES } from "../crosspost/names.js";
 import { bakesOf, captionOf, escapeHtml, firstBlocks, headingOf, markLinks, textContent } from "./html.js";
 import { GENERATOR, HOME, citation, newestItems } from "./feed.js";
@@ -12,8 +13,6 @@ const PER_PAGE = 20;
 const OPENING = 500;
 // Pages run only their own script and send nothing anywhere.
 const POLICY = "default-src 'none'; img-src 'self' https:; media-src 'self' https:; style-src 'self'; font-src 'self'; script-src 'self'; base-uri 'none'; form-action 'none'";
-
-const RESPONDED = { stub: "answered", transclusion: "quoted", fork: "continued from", source: "drew on" };
 
 const inline = new MarkdownIt({ html: false });
 
@@ -235,18 +234,18 @@ ${note ? `<p class="version-note">“${escapeHtml(note)}”</p>\n` : ""}`;
     if (!settings.responses || doc.kind === "withdrawn") return "";
     // A note is mostly read in its thread, so responses to it are shown there too.
     const notes = [...documents.values()].filter((note) => note.kind !== "withdrawn" && isNoteIn(note, doc));
-    const targets = [[doc.id, "this"], ...notes.map((note) => [note.id, link(`#${placeOf(note.id)}`, "a note")])];
-    const theirs = targets.flatMap(([id, what]) => (responses.get(id) ?? []).map((response) => ({ ...response, what })))
+    const targets = [[doc.id, ""], ...notes.map((note) => [note.id, ` · about ${link(`#${placeOf(note.id)}`, "a note")}`])];
+    const theirs = targets.flatMap(([id, about]) => (responses.get(id) ?? []).map((response) => ({ ...response, about })))
       .sort((a, b) => String(a.at).localeCompare(String(b.at)))
-      .map(({ page: address, relation, at, name, host, what }) =>
-        `<li>${link(address, name ? `<bdi>${escapeHtml(name)}</bdi>` : escapeHtml(host))}${name ? ` at ${escapeHtml(host)}` : ""} · ${RESPONDED[relation]} ${what} · ${date(at)}</li>`);
+      .map(({ page: address, word, at, name, host, about: which }) =>
+        `<li>${word} by ${link(address, name ? `<bdi>${escapeHtml(name)}</bdi>` : escapeHtml(host))}${name ? ` at ${escapeHtml(host)}` : ""}${which} · ${date(at)}</li>`);
     const own = [...documents.values()].filter((other) => other.id !== doc.id && other.kind !== "withdrawn" && !isNoteIn(doc, other))
       .flatMap((other) => {
-        const relation = relationBetween(other, doc);
-        return relation ? [{ other, relation }] : [];
+        const word = useOf(other, doc);
+        return word ? [{ other, word }] : [];
       })
       .sort((a, b) => a.other.created.localeCompare(b.other.created))
-      .map(({ other, relation }) => `<li>${link(pageOf(other), escapeHtml(titleOf(other) || "A picture"))} · ${RESPONDED[relation]} this · ${date(other.created)}</li>`);
+      .map(({ other, word }) => `<li>${word} in ${link(pageOf(other), escapeHtml(titleOf(other) || "A picture"))} · ${date(other.created)}</li>`);
     return linesOf("Responses", theirs) + linesOf("On this blyg", own);
   }
 
@@ -254,12 +253,13 @@ ${note ? `<p class="version-note">“${escapeHtml(note)}”</p>\n` : ""}`;
   const isNoteIn = (note, thread) => about(note.id).thread === thread.id
     && Boolean(thread.transclusions?.some(({ id, origin: from }) => id === note.id && !from));
 
-  /** How a post of this blyg uses another one; plain links do not count. */
-  function relationBetween(from, to) {
+  /** What a post of this blyg does with another one, in a word; plain links do not count. */
+  function useOf(from, to) {
     const local = (reference) => reference && { ...reference, origin: reference.origin ?? origin };
-    return referencesOf({
+    const relations = referencesOf({
       stub_of: local(from.stub_of), transclusions: from.transclusions?.map(local), forked_from: local(from.forked_from),
-    }).find((reference) => reference.origin === origin && reference.id === to.id)?.relation ?? null;
+    }).filter((reference) => reference.origin === origin && reference.id === to.id).map(({ relation }) => relation);
+    return relations.length ? wordFor({ relation: relations[0], quotes: relations.includes("transclusion") }) : null;
   }
 
   const back = `<p class="back"><a href="${escapeHtml(origin)}">All posts</a></p>\n`;

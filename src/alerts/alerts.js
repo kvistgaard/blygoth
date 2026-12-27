@@ -1,19 +1,15 @@
 // Telling the owner's devices about new mentions, once each.
-import { claimedName } from "../mentions/shown.js";
+import { claimedName, wordFor } from "../mentions/shown.js";
 import { sendPush } from "./push.js";
 
 const ONE_BY_ONE = 3;
 const TITLE_AT_MOST = 80;
 
-const WORDS = {
-  stub: "answered your post", transclusion: "quoted your post",
-  fork: "continued from your post", source: "drew on your post", link: "linked to your post",
-};
-
 /** What happened, in one line. The name is what the other site says, so it may be anything. */
-export function headline({ source, relation }) {
+export function headline(mention) {
+  const { source } = mention;
   const name = claimedName(source.author, TITLE_AT_MOST) || new URL(source.origin).hostname.slice(0, TITLE_AT_MOST);
-  return `${name} ${WORDS[relation] ?? "mentioned your post"}`;
+  return `${wordFor(mention)} by ${name}`;
 }
 
 const describe = (mention) => ({

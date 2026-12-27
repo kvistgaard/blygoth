@@ -77,7 +77,7 @@ test("tells each device about a mention once", async () => {
   const service = pushService();
   assert.deepEqual(await sendAlerts({ store, keys, fetchImpl: service.fetchImpl, now: NOW }), { sent: 1, problems: [] });
   assert.equal(service.sent.length, 2);
-  assert.deepEqual(phone.read(service.sent[0].body), { title: "Other answered your post", url: `${OTHER}t/${ID.b}/`, tag: `${ID.b}-${ID.a}` });
+  assert.deepEqual(phone.read(service.sent[0].body), { title: "Mentioned by Other", url: `${OTHER}t/${ID.b}/`, tag: `${ID.b}-${ID.a}` });
   assert.equal((await sendAlerts({ store, keys, fetchImpl: service.fetchImpl, now: NOW })).sent, 0);
   assert.equal(service.sent.length, 2);
 });

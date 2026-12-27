@@ -3,6 +3,10 @@
 import { sourcePage } from "./metadata.js";
 
 const NAME_AT_MOST = 60;
+const WORDS = { stub: "Mentioned", transclusion: "Quoted", fork: "Continued", source: "Used", link: "Linked" };
+
+/** What a post did with ours, to be followed by "by" and a name. */
+export const wordFor = ({ relation, quotes }) => (quotes ? WORDS.transclusion : WORDS[relation] ?? WORDS.stub);
 
 /** A name that another site claims, on one line and without invisible characters; or "". */
 export function claimedName(author, atMost = NAME_AT_MOST) {
@@ -14,12 +18,13 @@ export function claimedName(author, atMost = NAME_AT_MOST) {
 /** The responses to each post, oldest first, without those the owner has hidden. */
 export function shownResponses(mentions = {}) {
   const shown = new Map();
-  for (const { source, target, relation, status, class: kind, hidden, at } of Object.values(mentions)) {
+  for (const mention of Object.values(mentions)) {
+    const { source, target, status, class: kind, hidden, at } = mention;
     const page = sourcePage(source);
     if (status !== "verified" || kind !== "response" || hidden || !page) continue;
     const list = shown.get(target) ?? [];
     shown.set(target, list);
-    list.push({ page, relation, at, name: claimedName(source.author), host: new URL(source.origin).hostname });
+    list.push({ page, word: wordFor(mention), at, name: claimedName(source.author), host: new URL(source.origin).hostname });
   }
   for (const list of shown.values()) list.sort((a, b) => String(a.at).localeCompare(String(b.at)));
   return shown;

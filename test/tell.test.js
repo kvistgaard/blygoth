@@ -66,7 +66,7 @@ test("opens one issue for each new mention, once", async () => {
   const store = await storeWith(mention("transclusion"), mention("link", { target: ID.b }), mention("stub", { status: "gone" }), mention("stub", { read: true }));
   const { issues, open } = github();
   assert.deepEqual(await open(store), { opened: 2, problem: null });
-  assert.deepEqual(issues.map((issue) => issue.title), ["Other quoted your post", "Other linked to your post"]);
+  assert.deepEqual(issues.map((issue) => issue.title), ["Quoted by Other", "Linked by Other"]);
   assert.ok(issues[0].body.includes(`<${theirs}>`) && issues[0].body.includes(`<${MINE}>`));
   assert.deepEqual(issues[0].assignees, ["me"]);
   assert.equal((await open(store)).opened, 0);
@@ -96,9 +96,9 @@ test("a strange name cannot break the title or the page behind the link", async 
     mention("link", { source: { author: { name: 7 }, page: "https://evil.example/" } }),
     mention("link", { source: { author: { name: "A\n\u202e B" } } }),
   ));
-  assert.equal(issues[0].title, `${new URL(OTHER).hostname} linked to your post`);
+  assert.equal(issues[0].title, `Linked by ${new URL(OTHER).hostname}`);
   assert.ok(!issues[0].body.includes("evil"));
-  assert.equal(issues[1].title, "A B linked to your post");
+  assert.equal(issues[1].title, "Linked by A B");
 });
 
 test("a mention that is found again stays told", async () => {

@@ -184,3 +184,11 @@ test("finds the references in Blygger Studio's own output", { skip: !SAMPLES || 
   assert.ok(relations.length > 0, "the samples quote the remote blyg");
   assert.ok(relations.includes("transclusion") || relations.includes("stub"), relations.join());
 });
+
+test("an answer that also quotes the post is known to quote it", () => {
+  const own = describeOwnBlyg(ME, [makeItem(ID.a, { origin: ME })]);
+  const answer = { stub_of: { origin: ME, id: ID.a, version: 1 } };
+  const found = (more) => mentionsIn(makeItem(ID.c, { ...answer, ...more }), own).map(({ relation, quotes }) => [relation, quotes]);
+  assert.deepEqual(found({ transclusions: [{ origin: ME, id: ID.a, version: 1 }] }), [["stub", true]]);
+  assert.deepEqual(found({ transclusions: [{ origin: OTHER, id: ID.a, version: 1 }] }), [["stub", false]]);
+});

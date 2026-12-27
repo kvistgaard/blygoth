@@ -595,7 +595,7 @@ test("lists who responded to a post, only on its page and only when switched on"
     source: { origin: OTHER, id: ID.c, version: 1, page: `${OTHER}f/${id}/`, author: { name: `<b>N${id}</b>\u202e` }, ...more.source },
   });
   const mentions = {
-    2: from(2, "transclusion"), 1: from(1, "stub"), 3: from(3, "stub", { hidden: true }), 4: from(4, "stub", { status: "gone" }),
+    2: from(2, "transclusion"), 1: from(1, "stub", { quotes: true }), 3: from(3, "stub", { hidden: true }), 4: from(4, "stub", { status: "gone" }),
     5: from(5, "link", { class: "notice" }), 6: from(6, "stub", { source: { page: "https://evil.example/" } }),
     7: from(7, "stub", { target: ID.b, source: { author: null } }), 8: from(8, "stub", { class: "notice" }),
   };
@@ -614,10 +614,10 @@ test("lists who responded to a post, only on its page and only when switched on"
   const { page, rest, item, note } = seen.true;
   const lines = [...page.matchAll(/<li>(.*?) · <time/g)].map(([, line]) => line);
   assert.deepEqual(lines, [
-    `<a href="${OTHER}f/1/"><bdi>&lt;b&gt;N1&lt;/b&gt;</bdi></a> at other.example · answered this`,
-    `<a href="${OTHER}f/2/"><bdi>&lt;b&gt;N2&lt;/b&gt;</bdi></a> at other.example · quoted this`,
-    `<a href="${OTHER}f/7/">other.example</a> · answered <a href="#note-${ID.b}">a note</a>`,
-    `<a href="${ME}t/${ID.d}/">See this: A thread Opening. A note.</a> · quoted this`,
+    `Quoted by <a href="${OTHER}f/1/"><bdi>&lt;b&gt;N1&lt;/b&gt;</bdi></a> at other.example`,
+    `Quoted by <a href="${OTHER}f/2/"><bdi>&lt;b&gt;N2&lt;/b&gt;</bdi></a> at other.example`,
+    `Mentioned by <a href="${OTHER}f/7/">other.example</a> · about <a href="#note-${ID.b}">a note</a>`,
+    `Quoted in <a href="${ME}t/${ID.d}/">See this: A thread Opening. A note.</a>`,
   ]);
   // The thread is not said to quote its own note.
   assert.ok(note.includes(`${OTHER}f/7/`) && !note.includes("On this blyg"));
