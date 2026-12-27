@@ -443,6 +443,30 @@ test("mistakes in files are explained with the file's name", async () => {
   assert.ok(annotations(result).includes("::error file=posts/f.md::f: g is not published."));
 });
 
+test("links to the blyg's own posts say where they lead", async () => {
+  const site = await blyg();
+  await site.write(ID.b, "", 'First "words" of [a note](https://a.example/)');
+  await site.write(ID.c, "", "# A *thread*\n\nText");
+  await site.write(ID.d, "pin: 1", "Pinned words");
+  await site.write(ID.a, "", `See [[${ID.b}|this]], [[${ID.c}|that]], [once](${ME}f/${ID.d}/v1/), [home](${ME}), [mine](https://me.example/x), [gone](${ME}f/${newId()}/).`);
+  assert.deepEqual((await site.run()).problems, []);
+  const page = await site.read(`f/${ID.a}/index.html`);
+  assert.deepEqual([...page.matchAll(/<a data-preview="([^"]*)" data-about="([^"]*)" href="[^"]*">(\w+)</g)].map(([, ...found]) => found), [
+    ["First &quot;words&quot; of a note", "Note, 20 December 2026", "this"],
+    ["A thread", "Thread, 20 December 2026", "that"],
+    ["Pinned words", "Note, version 1, 20 December 2026", "once"],
+  ]);
+  assert.match(page, /preview\.js" defer/);
+  assert.doesNotMatch(await site.read(`f/${ID.b}/index.html`), /preview/);
+  assert.doesNotMatch((await site.item(ID.a)).content_html + await site.read("feed.xml"), /data-preview/);
+
+  await site.write(ID.b, "state: withdrawn", "");
+  await site.write(ID.a, "note: x", `See [this](${ME}f/${ID.b}/).`);
+  await site.run();
+  assert.match(await site.read(`f/${ID.a}/index.html`), /data-preview="This post was withdrawn"/);
+  await assertConformant(site);
+});
+
 test("older posts move to further pages", async () => {
   const site = await blyg();
   for (let i = 0; i < 21; i++) await site.write(newId(), "", `Note ${i}`);

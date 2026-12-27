@@ -3,7 +3,7 @@
 import MarkdownIt from "../vendor/markdown-it.js";
 import { pageOf } from "../blyg/item.js";
 import { NETWORK_NAMES } from "../crosspost/names.js";
-import { bakesOf, captionOf, escapeHtml, firstBlocks, headingOf, textContent } from "./html.js";
+import { bakesOf, captionOf, escapeHtml, firstBlocks, headingOf, markLinks, textContent } from "./html.js";
 import { GENERATOR, HOME, citation, newestItems } from "./feed.js";
 import { FILE as METADATA_FILE, blockFor } from "./metadata.js";
 
@@ -56,7 +56,7 @@ ${head}<link rel="blyg" href="${escapeHtml(origin)}blyg.json">
 <link rel="alternate" type="application/rss+xml" title="${escapeHtml(settings.title)}" href="${escapeHtml(origin)}feed.xml">
 ${settings.webmention ? `<link rel="webmention" href="${escapeHtml(new URL(settings.webmention, origin).href)}">\n` : ""}<link rel="stylesheet" href="${up}style.css">
 <script src="${up}theme.js"></script>
-</head>
+${body.includes(" data-preview=") ? `<script src="${up}preview.js" defer></script>\n` : ""}</head>
 <body>
 <div class="blyg">
 <header class="blyg-header bare"></header>
@@ -83,6 +83,22 @@ ${body.replaceAll(`src="${escapeHtml(origin)}media/`, `src="${up}media/`)}
         return link(copy.url, escapeHtml(`${NETWORK_NAMES[network] ?? network}${several ? ` (${channel})` : ""}`));
       });
     return named.length ? `${words} ${listed(named)}` : "";
+  }
+
+  /** For a link to a post of this blyg: what a reader is told before following it. */
+  function preview(address) {
+    if (!address.startsWith(origin)) return null;
+    const [, folder, id, version, note] = /^([ft])\/([^/#?]+)\/?(?:v(\d+)\/?)?(?:#note-(\w+))?/.exec(address.slice(origin.length)) ?? [];
+    const post = documents.get(id);
+    if (!post?.page.startsWith(`${folder}/`)) return null;
+    const doc = version ? pins.get(`${id}/v${version}`) : documents.get(note) ?? post;
+    if (!doc) return null;
+    if (doc.kind === "withdrawn") return { "data-preview": "This post was withdrawn", "data-about": dates.format(new Date(doc.updated)) };
+    const kind = doc.kind === "thread" ? "Thread" : "Note";
+    return {
+      "data-preview": captionOf(doc.content_html, 140) || "A picture",
+      "data-about": `${kind}${version ? `, version ${version}` : ""}, ${dates.format(new Date(version ? doc.at : doc.created))}`,
+    };
   }
 
   /** Does this quote show one of the notes written for this thread? */
@@ -143,7 +159,8 @@ ${doc.content_html.slice(newest.start, newest.innerEnd)}<p class="provenance">${
 `;
   }
 
-  function article(doc, { inStream, version = null }) {
+  function article(published, { inStream, version = null }) {
+    const doc = { ...published, content_html: markLinks(published.content_html, preview) };
     const { language, top } = about(doc.id);
     const address = pageOf(doc);
     if (doc.kind === "withdrawn") {

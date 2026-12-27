@@ -8,6 +8,7 @@
   --ink-soft: light-dark(rgb(110, 110, 110), rgb(160, 160, 160));
   --rule: rgba(145, 145, 145, .4);
   --pencil: light-dark(#c8c3c8, #665566);
+  --dash: light-dark(#8f8a8f, #8a7a8a);
   --block-pad: 0rem;
   --serif: Palatino, "Palatino Linotype", "Palatino LT STD", "Book Antiqua", Georgia, serif;
   --sans: var(--serif);
@@ -28,6 +29,15 @@ body { margin: 0; background: var(--page); color: var(--ink); font-family: var(-
 }
 .blyg a { color: inherit; text-decoration: var(--pencil) underline 1px; text-underline-offset: .3rem; }
 .blyg a:hover { text-decoration-color: #888; }
+/* Links to the blyg's own posts, and what they lead to (preview.js). */
+.blyg a[data-preview] { text-decoration-style: dashed; text-decoration-color: var(--dash); }
+.blyg a[data-preview]:hover { text-decoration-color: var(--ink-soft); }
+.preview {
+  position: absolute; z-index: 1; display: grid; gap: .2rem; width: max-content; max-width: min(24rem, calc(100vw - 16px));
+  padding: .6rem .8rem; border: 1px solid var(--rule); border-radius: 3px; background: var(--paper-sunk);
+  font: var(--apparatus); font-style: normal; font-weight: 400; text-align: left; color: var(--ink);
+}
+.preview-about { color: var(--ink-soft); }
 .blyg :is(a, button):focus-visible { outline: 2px solid var(--ink-soft); outline-offset: 3px; }
 
 .blyg-header {
@@ -109,4 +119,4 @@ footer.older { margin-top: 2.2rem; font-size: 1.25rem; }
   article.fragment, article.thread { grid-template-columns: minmax(0, 1fr); }
   article > *, article > .item-content { grid-column: 1; grid-row: auto; }
 }
-@media print { .theme, footer.older { display: none; } }
+@media print { .theme, .preview, footer.older { display: none; } }
