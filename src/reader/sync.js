@@ -287,7 +287,8 @@ async function checkFeed(context) {
 function openingOf({ kind, title, content_html: html }) {
   const isEntry = kind === "entry";
   if (html.length <= SHORT) return { ...(isEntry && { title }), html };
-  const heading = headingOf(html);
+  // Some blygs wrap a post, and its heading with it.
+  const heading = headingOf(html.replace(/^\s*(?:<div\b[^>]*>\s*)+/i, ""));
   const words = textContent(html).replace(/\n/g, " ");
   const text = !isEntry && heading && words.startsWith(heading) ? words.slice(heading.length).trimStart() : words;
   return { title: isEntry ? title : heading, text: shortened(text.slice(0, 4 * FIRST_WORDS), FIRST_WORDS) };

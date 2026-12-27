@@ -23,6 +23,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A list of responses from other blygs under a post, if you switch it on
 - A private page for reading what you follow, on your phone and computer
 - Following a site with one click in the browser, or with Share on Android
+- An icon on the reading page that starts a response to a post
 
 ### Changed
 

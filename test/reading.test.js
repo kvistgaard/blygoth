@@ -7,7 +7,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { publish } from "../src/publish/publish.js";
-import { readSettings } from "../src/publish/sources.js";
+import { parsePost, readSettings } from "../src/publish/sources.js";
 import { checkAll, follow, writeTimeline } from "../src/reader/sync.js";
 import { createStore } from "../src/store.js";
 import { ID, ME, OTHER, fakeWeb, makeItem, publish as onWeb, tempStore } from "./helpers.js";
@@ -50,7 +50,7 @@ test("refuses a reading page without a proper repository", async () => {
 });
 
 test("the timeline says what is followed and how each post opens", async () => {
-  const long = `<h1>A title</h1><p>${"Some words. ".repeat(300)}</p>`;
+  const long = `<div class="blyg-tk-gen"><h1>A title</h1><p>${"Some words. ".repeat(300)}</p></div>`;
   const web = fakeWeb();
   onWeb(web, OTHER, [makeItem(ID.a), makeItem(ID.b, { content_html: long })]);
   const store = await tempStore();
@@ -98,6 +98,7 @@ test("the reading page in a browser", { skip: !chromium && "Playwright is not in
       entries: [
         { subscription: "k1", source: "News", id: "feed-1", kind: "entry", at: "2026-12-20T10:00:00Z", link: "https://news.example/1", title: "<b>Hostile</b>", html: HOSTILE },
         { subscription: "k1", source: "News", id: "feed-2", kind: "entry", at: "2026-12-19T10:00:00Z", link: "javascript:window.hacked=1", title: "Long", text: "First words…" },
+        { subscription: "k2", source: "Other blyg", id: ID.a, kind: "thread", at: "2026-12-18T10:00:00Z", link: `${OTHER}t/${ID.a}/`, html: "<h1>Идея &amp; more</h1>\n<p>Text</p>" },
       ],
     },
   };
@@ -152,7 +153,7 @@ test("the reading page in a browser", { skip: !chromium && "Playwright is not in
     await page.locator("article").first().waitFor();
     const first = page.locator("article").first();
     assert.equal(await first.locator("h2").textContent(), "<b>Hostile</b>");
-    assert.equal(await first.locator("form, input, button, script, svg, iframe, [onclick], [style], [id], img[width]").count(), 0);
+    assert.equal(await first.locator("form, input, button, script, .item-content svg, iframe, [onclick], [style], [id], img[width]").count(), 0);
     assert.deepEqual(await first.locator(".item-content a[href]").evaluateAll((all) => all.map((a) => a.getAttribute("href"))),
       ["https://news.example/1", "https://news.example/more", "https://video.example/1"]);
     const second = page.locator("article").nth(1);
@@ -162,6 +163,18 @@ test("the reading page in a browser", { skip: !chromium && "Playwright is not in
     await second.getByText("Show less").click();
     await second.getByText("First words…").waitFor();
     await clean();
+  });
+
+  await t.test("starts a response as a draft on GitHub", async () => {
+    const drafts = await page.locator("article").evaluateAll((all) => all.map((one) => one.querySelector('a[title="Respond"]')?.href));
+    assert.equal(drafts[1], undefined); // a feed's entry without a web address
+    const [entry, , post] = drafts.map((address) => address && new URL(address));
+    assert.equal(post.origin + post.pathname, `https://github.com/${REPOSITORY}/new/main/posts`);
+    assert.equal(post.searchParams.get("filename"), "response-to-идея-more-text.md");
+    const parsed = parsePost(null, post.searchParams.get("value"));
+    assert.deepEqual([parsed.state, parsed.kind, parsed.answers, parsed.body], ["draft", "thread", ID.a, `![[${ID.a}]]\n\nWrite here.`]);
+    const other = parsePost(null, entry.searchParams.get("value"));
+    assert.deepEqual([other.kind, other.answers, other.body], ["thread", "https://news.example/1", "Write here."]);
   });
 
   await t.test("follows only after a click, and starts again when GitHub dropped the run", async () => {

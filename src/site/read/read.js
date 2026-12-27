@@ -89,6 +89,35 @@ function content(entry, whole) {
   return box;
 }
 
+/** GitHub's page for a new file, with a draft that responds to a post. The key of this page cannot write posts. */
+function responseTo(post) {
+  const isEntry = post.kind === "entry";
+  if (isEntry && !post.link) return null;
+  const opening = post.title ?? post.text ?? new DOMParser().parseFromString(post.html, "text/html").body.textContent;
+  const words = opening.toLowerCase().match(/[\p{L}\p{M}\p{N}]+/gu) ?? [post.source];
+  const name = words.slice(0, 8).join("-").slice(0, 60);
+  // Only a post of a blyg can be quoted by its id; anything else has just an address.
+  const draft = ["---", "state: draft", "networks: ", `answers: ${isEntry ? post.link : post.id}`, "---",
+    ...(isEntry ? [] : [`![[${post.id}]]`, ""]), "Write here.", ""].join("\n");
+  const query = new URLSearchParams({ filename: `response-to-${name}.md`, value: draft });
+  return `https://github.com/${REPOSITORY}/new/main/posts?${`${query}`.replaceAll("+", "%20")}`;
+}
+
+const SVG = "http://www.w3.org/2000/svg";
+function respondIcon(address) {
+  const icon = document.createElementNS(SVG, "svg");
+  icon.setAttribute("viewBox", "0 0 24 24");
+  icon.setAttribute("aria-hidden", "true");
+  const arrow = document.createElementNS(SVG, "path");
+  arrow.setAttribute("d", "M9 6 4 11l5 5M4 11h10a6 6 0 0 1 6 6v2");
+  icon.append(arrow);
+  const element = link(address, icon);
+  element.className = "respond";
+  element.title = "Respond";
+  element.setAttribute("aria-label", "Respond");
+  return element;
+}
+
 function article(entry) {
   // An address from a feed can be anything.
   const post = { ...entry, link: webAddress(entry.link) };
@@ -122,6 +151,8 @@ function article(entry) {
   if (post.author && post.author !== post.source) element.append(make("p", null, post.author));
   element.append(make("p", null, time(post.at)));
   if (post.link) element.append(make("p", null, link(post.link, "Open the original")));
+  const response = responseTo(post);
+  if (response) element.append(make("p", null, respondIcon(response)));
   return element;
 }
 
