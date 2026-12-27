@@ -11,7 +11,7 @@ import { heldItems, publishPosts } from "./items.js";
 import { FILE as METADATA_FILE, buildMetadata, combined } from "./metadata.js";
 import { metadataProblems } from "./metadata-check.js";
 import { buildPages, subtitleText } from "./pages.js";
-import { keepId, readPosts, readSettings } from "./sources.js";
+import { keepId, keepTemplates, readPosts, readSettings } from "./sources.js";
 
 const SITE = path.join(path.dirname(fileURLToPath(import.meta.url)), "../site");
 const json = (value) => `${JSON.stringify(value, null, 2)}\n`;
@@ -105,7 +105,10 @@ export async function publish({ folder, output, store, trial = false, now = Date
   const faults = metadataProblems({ metadata, before: saidBefore, files, documents });
   if (faults.length) throw new Error(`Nothing was written, because the metadata is not right:\n${faults.join("\n")}`);
 
-  if (!trial) for (const { id } of events) if (posts.get(id).isNew) await keepId(folder, posts.get(id));
+  if (!trial) {
+    for (const { id } of events) if (posts.get(id).isNew || posts.get(id).threadFile) await keepId(folder, posts.get(id));
+    await keepTemplates(folder, posts);
+  }
   let written = 0;
   // A blyg goes online with its first post, not empty.
   if (!documents.size) files.clear();

@@ -305,6 +305,38 @@ test("settings as Obsidian writes them", () => {
   assert.deepEqual([post.state, post.networks, post.thread, post.top, post.body], ["publish", ["bluesky", "x"], "My thread", false, "Hello\n\n- a\n- b"]);
 });
 
+test("a note finds its thread by title", async () => {
+  const site = await blyg();
+  const at = (...name) => path.join(site.folder, ...name);
+  const put = (name, text) => writeFile(at("posts", name), text);
+  const templates = async () => (await readdir(at("templates"))).sort();
+  await mkdir(at("templates"));
+  await writeFile(at("templates", "Note in a thread.md"), "---\nstate: draft\nthread: part of the title of the thread\nnetworks:\n---\n");
+  await put("one.md", "---\nstate: publish\n---\n# Building *blygoth*: why?\n\nx");
+  await put("two.md", "---\nstate: publish\n---\n# Building bridges\n\nx");
+  await put("a.md", "---\r\nstate: publish\r\nthread: BLYGOTH\r\n---\r\nA\r\n");
+  await put("b.md", "---\nstate: publish\nthread: building\n---\nB");
+  await put("c.md", "---\nstate: publish\nthread: \"[[posts/two|Building bridges]]\"\n---\nC");
+  const { problems, posts } = await site.run();
+  assert.deepEqual(problems.map(({ id }) => id), ["b"]);
+  assert.match(problems[0].message, /Several threads fit “thread: building”: “Building blygoth: why\?” \(one\.md\), “Building bridges” \(two\.md\)/);
+  const post = (name) => [...posts.values()].find((entry) => entry.name === name);
+  assert.equal(post("a").thread, post("one").id);
+  assert.equal(post("c").thread, post("two").id);
+  assert.equal(await readFile(at("posts", "a.md"), "utf8"), `---\r\nid: ${post("a").id}\r\nstate: publish\r\nthread: "[[one]]"\r\n---\r\nA\r\n`);
+
+  // Obsidian offers one template for each thread, by its title.
+  assert.deepEqual(await templates(), ["Note in Building blygoth why.md", "Note in Building bridges.md", "Note in a thread.md"]);
+  const made = await readFile(at("templates", "Note in Building bridges.md"), "utf8");
+  assert.equal(parsePost(null, `${made}Text`).thread, "two");
+  await writeFile(at("templates", "Note in Building bridges.md"), made.replace("networks:", "networks: bluesky"));
+  await put("one.md", (await readFile(at("posts", "one.md"), "utf8")).replace("Building *blygoth*: why?", "How blygoth is built"));
+  await put("b.md", "Only a draft");
+  assert.deepEqual((await site.run()).problems, []);
+  assert.deepEqual(await templates(), ["Note in Building bridges.md", "Note in How blygoth is built.md", "Note in a thread.md"]);
+  assert.match(await readFile(at("templates", "Note in Building bridges.md"), "utf8"), /bluesky/);
+});
+
 test("the templates are drafts without mistakes", async () => {
   const folder = new URL("../setup/blygoth-data/templates/", import.meta.url);
   for (const name of ["Note.md", "Thread.md", "Note in a thread.md"]) {
@@ -337,7 +369,7 @@ test("mistakes in files are explained with the file's name", async () => {
   const result = await site.run();
   const said = Object.fromEntries(result.problems.map(({ id, message }) => [id, message]));
   for (const [name, expected] of Object.entries({
-    a: /three hyphens/, b: /three hyphens/, c: /Write draft, publish or withdrawn/, d: /no file nowhere\.md/, "e.txt": /end in \.md/,
+    a: /three hyphens/, b: /three hyphens/, c: /Write draft, publish or withdrawn/, d: /No thread has “nowhere” in its title or as its file name/, "e.txt": /end in \.md/,
     f: /^g is not published/, h: /^pictures\/No\.jpg is missing/, i: /Upload it to the folder pictures/, j: /k\.md has the same id/, k: /j\.md has the same id/,
   })) assert.match(said[name] ?? "", expected, name);
   assert.deepEqual([result.events.length, result.problems.length], [0, 10]);

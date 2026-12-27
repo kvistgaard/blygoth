@@ -1,9 +1,10 @@
 // What the author writes: one settings file, and one Markdown file per post
 // that starts with a few lines of settings of its own.
 import { randomBytes } from "node:crypto";
-import { mkdir, readFile, readdir, writeFile } from "node:fs/promises";
+import { mkdir, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { ITEM_ID, canonicalOrigin } from "../blyg/origin.js";
+import { paragraphsOf } from "../crosspost/text.js";
 import { PostError } from "./markdown.js";
 
 export const NETWORKS = ["bluesky", "mastodon", "discord", "substack", "x", "linkedin"];
@@ -55,8 +56,8 @@ const READERS = {
   },
   // Which channels, by the names given to them. Without this line it is the first.
   discord: (value) => words(value.toLowerCase()),
-  // The name of the thread's file, or its id.
-  thread: (value) => value.replace(/^\[\[(.+?)(?:\|.*)?\]\]$/, "$1"),
+  // The thread's title or a part of it, the name of its file, or its id.
+  thread: (value) => value.replace(/^\[\[(?:.*\/)?(.+?)(?:[|#].*)?\]\]$/, "$1"),
   "keep at top": isYes,
   // Version numbers, never "yes": a pin is a promise that cannot be taken back.
   pin: (value) => {
@@ -71,6 +72,8 @@ const READERS = {
   },
   // A file name, the id of a post in the reader, or the address of any page.
   answers: (value) => value,
+  // Obsidian's own: other names to find a file by.
+  aliases: words,
 };
 const EXPECTED = {
   id: "Leave this line out for a new post", kind: "Write note or thread", state: "Write draft, publish or withdrawn",
@@ -109,7 +112,25 @@ export function parsePost(id, source) {
   if (!post.kind && post.thread) post.kind = "fragment";
   // Only threads have a title, quote posts or answer them.
   else if (!post.kind && (/^# /.test(body) || /^\s*!\[\[/m.test(body) || post.answers)) post.kind = "thread";
-  return { ...post, body };
+  return { ...post, title: titleOf(body), body };
+}
+
+/** The heading a thread starts with, as plain text, or null. */
+function titleOf(body) {
+  const heading = /^# .*/.exec(body);
+  return heading && (paragraphsOf(heading[0], "https://blyg.invalid/")[0]?.map((run) => run.text).join("").trim() || null);
+}
+
+/** The thread whose title is `words`, or the only one with `words` in its title. */
+function threadTitled(words, posts) {
+  const wanted = plainName(words);
+  const titled = posts.filter((post) => post.title && post.kind !== "fragment" && post.state !== "withdrawn");
+  const exact = titled.filter((post) => plainName(post.title) === wanted);
+  const found = exact.length ? exact : titled.filter((post) => plainName(post.title).includes(wanted));
+  if (found.length === 1) return found[0];
+  const named = (list) => list.map((post) => `“${post.title}” (${post.file})`).join(", ");
+  if (found.length) throw new PostError(`Several threads fit “thread: ${words}”: ${named(found)}. Write more of the title, or the name of the file`);
+  throw new PostError(`No thread has “${words}” in its title or as its file name.${titled.length ? ` There are ${named(titled)}` : ""}`);
 }
 
 const plainName = (name) => name.trim().replace(/\.md$/i, "").normalize("NFC").toLowerCase();
@@ -146,15 +167,15 @@ export async function readPosts(folder) {
     const twin = read.find((other) => other !== post && other.id === post.id);
     try {
       if (twin) throw new PostError(`${twin.file} has the same id. If one of them is a new post, delete the line with the id in it`);
-      const thread = post.thread && target(post.thread);
-      if (post.thread && !thread) throw new PostError(`There is no file ${plainName(post.thread)}.md for the thread this note belongs to`);
+      const titled = post.thread && !target(post.thread) ? threadTitled(post.thread, read.filter((other) => other !== post)) : null;
+      const thread = titled?.id ?? (post.thread && target(post.thread));
       const answers = post.answers && (/^https?:\/\/\S+$/.test(post.answers) ? post.answers : target(post.answers));
       if (post.answers && !answers) throw new PostError(`“answers: ${post.answers}” is neither an address nor the name of a file`);
       const body = post.body.replace(REFERENCE, (whole, start, name, end) => {
         const id = target(name);
         return id ? `${start}${id}${end}` : whole;
       });
-      posts.set(post.id, { ...post, thread, answers, body });
+      posts.set(post.id, { ...post, thread, threadFile: titled?.name ?? null, answers, body });
     } catch (error) {
       if (!(error instanceof PostError)) throw error;
       problems.push({ id: post.name, message: error.message });
@@ -167,13 +188,47 @@ export async function readPosts(folder) {
   return { posts, problems };
 }
 
-/** Write the id into the file of a post that is published for the first time. */
-export async function keepId(folder, { file, id }) {
+/**
+ * Write the id into the file of a post that is published for the first time.
+ * A thread that was found by its title is named by its file from then on,
+ * because titles change and new ones can be alike.
+ */
+export async function keepId(folder, { file, id, isNew, threadFile }) {
   const target = path.join(folder, "posts", file);
   const source = (await readFile(target, "utf8")).replace(/^\uFEFF/, "").trimStart();
   const line = source.includes("\r\n") ? "\r\n" : "\n";
   // A post without settings is a draft, so a published one starts with them.
-  await writeFile(target, source.replace(/^---[ \t]*\r?\n/, `---${line}id: ${id}${line}`));
+  const [, settings, text] = /^---[ \t]*\r?\n([\s\S]*?\n)(---[\s\S]*)$/.exec(source);
+  const named = threadFile ? settings.replace(/^thread[ \t]*:.*?(\r?)$/im, (_, end) => `thread: "[[${threadFile}]]"${end}`) : settings;
+  await writeFile(target, `---${line}${isNew ? `id: ${id}${line}` : ""}${named}${text}`);
+}
+
+const TEMPLATE = /^---\r?\nstate: draft\r?\nthread: "\[\[[^\]\n]+\]\]"\r?\nnetworks:\r?\n---\r?\n$/;
+
+/**
+ * One template for each thread, named after its title: choosing a template in
+ * Obsidian then looks the thread up. A template that was changed by hand stays
+ * as it is. Returns nothing; without a folder `templates` nothing happens.
+ */
+export async function keepTemplates(folder, posts) {
+  const place = path.join(folder, "templates");
+  const names = await readdir(place).catch(() => null);
+  if (!names) return;
+  const wanted = new Map();
+  for (const post of posts.values()) {
+    if (post.kind !== "thread" || !post.title || post.state === "withdrawn") continue;
+    // Signs that a file name or a link cannot hold on every system.
+    const title = [...post.title.replace(/[\\/:*?"<>|#^[\]\p{C}]+/gu, " ").replace(/\s+/g, " ")].slice(0, 80).join("").trim().replace(/\.+$/, "");
+    const taken = [...wanted.keys()].some((name) => name.toLowerCase() === `note in ${title}.md`.toLowerCase());
+    wanted.set(`Note in ${title || post.name}${taken ? ` (${post.name})` : ""}.md`, `---\nstate: draft\nthread: "[[${post.name}]]"\nnetworks:\n---\n`);
+  }
+  for (const name of names.filter((name) => /^Note in .*\.md$/.test(name))) {
+    const content = await readFile(path.join(place, name), "utf8");
+    if (!TEMPLATE.test(content)) wanted.delete(name);
+    else if (wanted.get(name) === content.replaceAll("\r\n", "\n")) wanted.delete(name);
+    else if (!wanted.has(name)) await rm(path.join(place, name));
+  }
+  for (const [name, content] of wanted) await writeFile(path.join(place, name), content);
 }
 
 /** Start a post file. Returns its path. */
