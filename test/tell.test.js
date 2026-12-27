@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { openIssues } from "../src/alerts/issues.js";
+import { openIssues, readHidden } from "../src/alerts/issues.js";
 import { checkMentions } from "../src/mentions/check.js";
 import { describeMentions } from "../src/mentions/metadata.js";
 import { describeOwnBlyg } from "../src/mentions/verify.js";
@@ -112,4 +112,42 @@ test("a mention that is found again stays told", async () => {
   assert.equal((await open(store)).opened, 1);
   await check();
   assert.equal((await open(store)).opened, 0);
+});
+
+test("a label on the issue hides a response, also after it is found again, and its removal shows it", async () => {
+  const store = await storeWith(mention("stub", { issueAt: "x" }), mention("link", { issueAt: "x" }));
+  let labelled = [{ body: "Their post\n\n<!-- blygoth key-0- -->" }];
+  const read = (fetchImpl = async () => Response.json(labelled)) => readHidden({ store, token: "t", repository: "me/posts", fetchImpl });
+  const hidden = async () => Object.values((await store.read("mentions")).mentions).map((m) => Boolean(m.hidden));
+  await read();
+  assert.deepEqual(await hidden(), [true, false]);
+  assert.match((await read(async () => new Response("{}", { status: 500 }))).problem, /500/);
+  assert.deepEqual(await hidden(), [true, false]);
+  labelled = [];
+  await read();
+  assert.deepEqual(await hidden(), [false, false]);
+});
+
+test("a hidden response that changes stays hidden", async () => {
+  const store = await tempStore();
+  const key = `${OTHER}|${ID.c}|${ID.a}`;
+  await store.write("mentions", { mentions: { [key]: mention("stub", { hidden: true }) } });
+  await store.write(`items/k/${ID.c}`, makeItem(ID.c, { version: 2, stub_of: { origin: ME, id: ID.a, version: 1 } }));
+  await checkMentions({ store, own, fetchUrl: fakeWeb(), followed: [{ key: "k", type: "blyg", origin: OTHER }], directory: false, changes: [{ subscription: "k", id: ID.c, kind: "thread" }] });
+  const known = (await store.read("mentions")).mentions[key];
+  assert.deepEqual([known.source.version, known.hidden], [2, true]);
+});
+
+test("the issue says how to hide a response, but not a link", async () => {
+  const requests = [];
+  const fetchImpl = async (url, { method, body }) => {
+    if (method === "GET") return Response.json([]);
+    requests.push([url.split("/").at(-1), JSON.parse(body)]);
+    // The label is there already.
+    return Response.json({}, { status: url.endsWith("/labels") ? 422 : 201 });
+  };
+  const store = await storeWith(mention("stub"), mention("link", { class: "notice" }));
+  assert.equal((await openIssues({ store, own, token: "t", repository: "me/posts", responses: true, fetchImpl })).opened, 2);
+  assert.deepEqual(requests.map(([to]) => to), ["labels", "issues", "issues"]);
+  assert.deepEqual(requests.slice(1).map(([, { body }]) => body.includes("`hide`")), [true, false]);
 });

@@ -105,6 +105,13 @@ article > .stub-cite { grid-column: 1; margin-bottom: .8rem; }
 .whole-thread { font: var(--apparatus); }
 .provenance { font: var(--apparatus); color: var(--ink-soft); }
 
+/* Who responded to a post, in the column of the writing. */
+.responses { max-width: 62%; margin-top: 2.2rem; font: var(--apparatus); color: var(--ink-soft); }
+.responses::before { content: ""; display: block; width: 5rem; border-top: 1px solid var(--rule); margin-bottom: 1.6rem; }
+.responses h2 { margin: 0 0 .5rem; font-weight: 400; font-size: 1.25rem; color: var(--ink); }
+.responses ul { margin: 0; padding: 0; list-style: none; }
+.responses li { margin: 0 0 .4rem; }
+
 footer.older { margin-top: 2.2rem; font-size: 1.25rem; }
 .colophon { margin: 5rem 0 0; font: var(--apparatus); color: var(--ink-soft); }
 
@@ -118,5 +125,6 @@ footer.older { margin-top: 2.2rem; font-size: 1.25rem; }
   .masthead { margin-top: 2.6rem; }
   article.fragment, article.thread { grid-template-columns: minmax(0, 1fr); }
   article > *, article > .item-content { grid-column: 1; grid-row: auto; }
+  .responses { max-width: none; }
 }
 @media print { .theme, .preview, footer.older { display: none; } }

@@ -19,6 +19,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Only posts in Obsidian's list of links
 - Obsidian templates for pinning and for adding a note to each thread
 - Obsidian settings in the template repository
+- A list of responses from other blygs under a post, if you switch it on
 
 ### Changed
 

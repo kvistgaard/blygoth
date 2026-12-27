@@ -1,9 +1,12 @@
 name: Timer
-# Starts the regular check each time Dependabot has run (see .github/dependabot.yml).
+# Starts the regular check each time Dependabot has run (see .github/dependabot.yml),
+# and when you hide a response or show it again.
 on:
   workflow_run:
     workflows: ["Dependabot Updates"]
     types: [completed]
+  issues:
+    types: [labeled, unlabeled]
 
 permissions:
   actions: write # to start the check
@@ -12,6 +15,7 @@ concurrency: timer
 
 jobs:
   start:
+    if: github.event_name != 'issues' || github.event.label.name == 'hide'
     runs-on: ubuntu-slim
     timeout-minutes: 5
     steps:

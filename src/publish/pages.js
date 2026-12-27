@@ -1,7 +1,7 @@
 // The pages people read. They are drawn again from the published files on
 // every run, so a change of look reaches old posts too.
 import MarkdownIt from "../vendor/markdown-it.js";
-import { pageOf } from "../blyg/item.js";
+import { pageOf, referencesOf } from "../blyg/item.js";
 import { NETWORK_NAMES } from "../crosspost/names.js";
 import { bakesOf, captionOf, escapeHtml, firstBlocks, headingOf, markLinks, textContent } from "./html.js";
 import { GENERATOR, HOME, citation, newestItems } from "./feed.js";
@@ -13,6 +13,8 @@ const OPENING = 500;
 // Pages run only their own script and send nothing anywhere.
 const POLICY = "default-src 'none'; img-src 'self' https:; media-src 'self' https:; style-src 'self'; font-src 'self'; script-src 'self'; base-uri 'none'; form-action 'none'";
 
+const RESPONDED = { stub: "answered", transclusion: "quoted", fork: "continued from", source: "drew on" };
+
 const inline = new MarkdownIt({ html: false });
 
 /** The line under the title may hold links: `Notes by [me](https://…)`. */
@@ -23,10 +25,11 @@ const listed = (parts) => (parts.length < 2 ? parts.join("") : `${parts.slice(0,
 
 /**
  * `about(id)` gives what is not in the published files: `{ language, top,
- * thread }` of a post, `copies(id)` its copies on other networks, and
+ * thread }` of a post, `copies(id)` its copies on other networks,
+ * `responses` those from other blygs that may be shown, by post, and
  * `metadata` what the pages say to programs.
  */
-export function buildPages({ settings, documents, pins, about, copies, metadata }) {
+export function buildPages({ settings, documents, pins, about, copies, responses = new Map(), metadata }) {
   const { origin } = settings;
   const { timezone: timeZone } = settings;
   const days = new Intl.DateTimeFormat("en-GB", { dateStyle: "medium", timeZone });
@@ -222,6 +225,43 @@ ${notes.newest ? "" : versionLine(doc, version)}${elsewhere ? `<p class="also-on
 ${note ? `<p class="version-note">“${escapeHtml(note)}”</p>\n` : ""}`;
   }
 
+  const linesOf = (heading, lines) => (lines.length ? `\n<section class="responses">\n<h2>${heading}</h2>\n<ul>\n${lines.join("\n")}\n</ul>\n</section>` : "");
+
+  /**
+   * Who responded to a post, under it. These lists are only on the page: the
+   * post's own files, the feed and the metadata say nothing of them (§15.5).
+   */
+  function responsesTo(doc) {
+    if (!settings.responses || doc.kind === "withdrawn") return "";
+    // A note is mostly read in its thread, so responses to it are shown there too.
+    const notes = [...documents.values()].filter((note) => note.kind !== "withdrawn" && isNoteIn(note, doc));
+    const targets = [[doc.id, "this"], ...notes.map((note) => [note.id, link(`#${placeOf(note.id)}`, "a note")])];
+    const theirs = targets.flatMap(([id, what]) => (responses.get(id) ?? []).map((response) => ({ ...response, what })))
+      .sort((a, b) => String(a.at).localeCompare(String(b.at)))
+      .map(({ page: address, relation, at, name, host, what }) =>
+        `<li>${link(address, name ? `<bdi>${escapeHtml(name)}</bdi>` : escapeHtml(host))}${name ? ` at ${escapeHtml(host)}` : ""} · ${RESPONDED[relation]} ${what} · ${date(at)}</li>`);
+    const own = [...documents.values()].filter((other) => other.id !== doc.id && other.kind !== "withdrawn" && !isNoteIn(doc, other))
+      .flatMap((other) => {
+        const relation = relationBetween(other, doc);
+        return relation ? [{ other, relation }] : [];
+      })
+      .sort((a, b) => a.other.created.localeCompare(b.other.created))
+      .map(({ other, relation }) => `<li>${link(pageOf(other), escapeHtml(titleOf(other) || "A picture"))} · ${RESPONDED[relation]} this · ${date(other.created)}</li>`);
+    return linesOf("Responses", theirs) + linesOf("On this blyg", own);
+  }
+
+  /** Is this one of the notes written for this thread, and still in it? */
+  const isNoteIn = (note, thread) => about(note.id).thread === thread.id
+    && Boolean(thread.transclusions?.some(({ id, origin: from }) => id === note.id && !from));
+
+  /** How a post of this blyg uses another one; plain links do not count. */
+  function relationBetween(from, to) {
+    const local = (reference) => reference && { ...reference, origin: reference.origin ?? origin };
+    return referencesOf({
+      stub_of: local(from.stub_of), transclusions: from.transclusions?.map(local), forked_from: local(from.forked_from),
+    }).find((reference) => reference.origin === origin && reference.id === to.id)?.relation ?? null;
+  }
+
   const back = `<p class="back"><a href="${escapeHtml(origin)}">All posts</a></p>\n`;
   const titleOf = (doc) => (doc.kind === "withdrawn" ? "Withdrawn" : headingOf(doc.content_html) ?? captionOf(doc.content_html, 60));
   const summaryOf = (doc) => (doc.kind === "withdrawn" ? "This post was withdrawn." : captionOf(doc.content_html.replace(/^\s*<h([1-6])>[\s\S]*?<\/h\1>/, "") || doc.content_html, 200));
@@ -232,7 +272,7 @@ ${note ? `<p class="version-note">“${escapeHtml(note)}”</p>\n` : ""}`;
     page(doc.page, {
       title: `${titleOf(doc)} – ${settings.title}`, description: summaryOf(doc), language: about(doc.id).language,
       head: `<link rel="alternate" type="application/json" href="${escapeHtml(origin)}items/${doc.id}.json">\n${blockFor(metadata.posts.get(doc.id))}`,
-      body: back + article(doc, { inStream: false }),
+      body: back + article(doc, { inStream: false }) + responsesTo(doc),
     });
     for (const { version } of doc.changelog.filter((entry) => entry.pinned)) {
       const pinned = pins.get(`${doc.id}/v${version}`);

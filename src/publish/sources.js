@@ -39,13 +39,14 @@ export async function readSettings(folder) {
     throw new Error("settings.json: each of `works` needs a `prefix`, an address; `keep` is a list of names");
   }
   if (settings.copies !== undefined && !COPIES.includes(settings.copies)) throw new Error("settings.json: `copies` must be “text” or “link”");
+  if (settings.responses !== undefined && typeof settings.responses !== "boolean") throw new Error("settings.json: `responses` must be true or false, without quotes");
   try {
     new Intl.DateTimeFormat("en-GB", { timeZone: settings.timezone });
   } catch {
     throw new Error(`settings.json: \`timezone\` must be a name such as “Europe/Paris” or “UTC”, not “${settings.timezone}”`);
   }
   const labels = { withdrawn: "Withdrawn post", untitled: "Post", ...settings.labels };
-  return { language: "en", timezone: "UTC", link_to_blygoth: true, ...settings, author, authorId, works, labels, origin };
+  return { language: "en", timezone: "UTC", link_to_blygoth: true, responses: false, ...settings, author, authorId, works, labels, origin };
 }
 
 const isYes = (value) => /^(?:yes|true)$/i.test(value);

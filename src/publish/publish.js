@@ -6,6 +6,7 @@ import { fileURLToPath } from "node:url";
 import { pageOf, parseItem } from "../blyg/item.js";
 import { ITEM_ID } from "../blyg/origin.js";
 import { syndicationOf } from "../crosspost/engine.js";
+import { shownResponses } from "../mentions/shown.js";
 import { buildFeed, buildIndex, buildManifest } from "./feed.js";
 import { historyOf } from "./history.js";
 import { heldItems, publishPosts } from "./items.js";
@@ -99,7 +100,8 @@ export async function publish({ folder, output, store, trial = false, now = Date
   const metadata = buildMetadata({ settings, documents, held, topicsOf });
   const files = new Map(pictures);
   for (const name of ["style.css", "theme.js", "times.js", "preview.js"]) files.set(name, await readFile(path.join(SITE, name)));
-  for (const [name, html] of buildPages({ settings, documents, pins, about, copies: (id) => ledger[id] ?? {}, metadata })) files.set(name, html);
+  const responses = settings.responses ? shownResponses((await store.read("mentions"))?.mentions) : new Map();
+  for (const [name, html] of buildPages({ settings, documents, pins, about, copies: (id) => ledger[id] ?? {}, responses, metadata })) files.set(name, html);
   for (const [name, pin] of pins) files.set(`items/${name}.json`, json(pin));
   for (const [id, doc] of documents) files.set(`items/${id}.json`, json(doc));
   files.set("items/index.json", json(buildIndex(documents)));

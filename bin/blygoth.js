@@ -4,7 +4,7 @@ import { existsSync } from "node:fs";
 import { appendFile, readFile } from "node:fs/promises";
 import path from "node:path";
 import { sendAlerts } from "../src/alerts/alerts.js";
-import { openIssues } from "../src/alerts/issues.js";
+import { openIssues, readHidden } from "../src/alerts/issues.js";
 import { createKeys } from "../src/alerts/push.js";
 import { parseManifest } from "../src/blyg/origin.js";
 import { checkMentions } from "../src/mentions/check.js";
@@ -113,9 +113,13 @@ async function check({ store, fetchUrl, env }) {
   for (const warning of warnings) console.error(warning);
 
   if (env.GITHUB_TOKEN && env.GITHUB_REPOSITORY) {
-    const { opened, problem } = await openIssues({
-      store, own, token: env.GITHUB_TOKEN, repository: env.GITHUB_REPOSITORY, api: env.GITHUB_API_URL,
-    });
+    const { responses } = await readSettings(sourceOf(env));
+    const github = { store, token: env.GITHUB_TOKEN, repository: env.GITHUB_REPOSITORY, api: env.GITHUB_API_URL };
+    if (responses) {
+      const unread = (await readHidden(github)).problem;
+      if (unread) console.error(`The labels of hidden responses were not read: ${unread}`);
+    }
+    const { opened, problem } = await openIssues({ ...github, own, responses });
     if (opened) console.log(`Opened ${opened} issue${opened === 1 ? "" : "s"}`);
     if (problem) console.error(`Not every mention has an issue yet: ${problem}`);
   }

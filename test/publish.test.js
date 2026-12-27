@@ -588,3 +588,41 @@ test("dates have a time, in the time zone of the settings", async () => {
   const wrong = await blyg({ timezone: "Paris" });
   await assert.rejects(wrong.run(), /`timezone` must be a name such as/);
 });
+
+test("lists who responded to a post, only on its page and only when switched on", async () => {
+  const from = (id, relation, more = {}) => ({
+    target: ID.a, relation, class: "response", status: "verified", at: `2026-12-2${id}T10:00:00.000Z`, ...more,
+    source: { origin: OTHER, id: ID.c, version: 1, page: `${OTHER}f/${id}/`, author: { name: `<b>N${id}</b>\u202e` }, ...more.source },
+  });
+  const mentions = {
+    2: from(2, "transclusion"), 1: from(1, "stub"), 3: from(3, "stub", { hidden: true }), 4: from(4, "stub", { status: "gone" }),
+    5: from(5, "link", { class: "notice" }), 6: from(6, "stub", { source: { page: "https://evil.example/" } }),
+    7: from(7, "stub", { target: ID.b, source: { author: null } }), 8: from(8, "stub", { class: "notice" }),
+  };
+  const seen = {};
+  for (const responses of [true, false]) {
+    const site = await blyg({ responses });
+    await site.store.write("mentions", { mentions });
+    await site.write(ID.a, "", "# A thread\n\nOpening.");
+    await site.write(ID.b, `thread: ${ID.a}`, "A note.");
+    await site.write(ID.d, "", `See this:\n\n![[${ID.a}]]`);
+    assert.deepEqual((await site.run()).problems, []);
+    const { page } = await site.item(ID.a);
+    seen[responses] = { page: await site.read(`${page}index.html`), rest: await Promise.all(["index.html", "feed.xml", "items/index.json", "posts.jsonld"].map(site.read)), item: await site.item(ID.a), note: await site.read(`f/${ID.b}/index.html`) };
+    await assertConformant(site);
+  }
+  const { page, rest, item, note } = seen.true;
+  const lines = [...page.matchAll(/<li>(.*?) · <time/g)].map(([, line]) => line);
+  assert.deepEqual(lines, [
+    `<a href="${OTHER}f/1/"><bdi>&lt;b&gt;N1&lt;/b&gt;</bdi></a> at other.example · answered this`,
+    `<a href="${OTHER}f/2/"><bdi>&lt;b&gt;N2&lt;/b&gt;</bdi></a> at other.example · quoted this`,
+    `<a href="${OTHER}f/7/">other.example</a> · answered <a href="#note-${ID.b}">a note</a>`,
+    `<a href="${ME}t/${ID.d}/">See this: A thread Opening. A note.</a> · quoted this`,
+  ]);
+  // The thread is not said to quote its own note.
+  assert.ok(note.includes(`${OTHER}f/7/`) && !note.includes("On this blyg"));
+  assert.ok(!seen.false.page.includes('class="responses"'));
+  assert.ok(!rest.join("").includes("other.example"));
+  assert.deepEqual(item.content_html, seen.false.item.content_html);
+  await assert.rejects(readSettings((await blyg({ responses: "yes" })).folder), /true or false/);
+});
