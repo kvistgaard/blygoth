@@ -12,7 +12,7 @@ import { heldItems, publishPosts } from "./items.js";
 import { FILE as METADATA_FILE, buildMetadata, combined } from "./metadata.js";
 import { metadataProblems } from "./metadata-check.js";
 import { buildPages, subtitleText } from "./pages.js";
-import { keepRecord, keepTemplates, readPosts, readSettings } from "./sources.js";
+import { aliasOf, keepRecord, keepTemplates, readPosts, readSettings } from "./sources.js";
 
 const SITE = path.join(path.dirname(fileURLToPath(import.meta.url)), "../site");
 const json = (value) => `${JSON.stringify(value, null, 2)}\n`;
@@ -68,6 +68,8 @@ export async function publish({ folder, output, store, trial = false, now = Date
   for (const post of posts.values()) {
     if (post.isGuess && documents.get(post.id)?.page.startsWith("t/")) post.kind = "thread";
   }
+  const called = (id) => (documents.has(id) ? aliasOf(documents.get(id).content_html) : null);
+  const formerAliases = new Map([...posts.keys()].map((id) => [id, called(id)]));
   const held = await heldItems(store);
   const { events, pinned, problems, warnings, pictures } = await publishPosts({
     posts, documents, pins, held, settings, folder, history: historyOf(output), now,
@@ -110,8 +112,14 @@ export async function publish({ folder, output, store, trial = false, now = Date
 
   if (!trial) {
     const isPublished = new Set(events.map(({ id }) => id));
+    const isWrong = new Set(problems.map(({ id }) => id));
     for (const post of posts.values()) {
-      if (post.isSettled || (isPublished.has(post.id) && (post.isNew || post.threadFile))) await keepRecord(folder, post);
+      const { id, file, isNew, threadFile, isSettled } = post;
+      await keepRecord(folder, {
+        id, file, isSettled, ...(isPublished.has(id) && { isNew, threadFile }),
+        // Files of drafts, and of posts that cannot be published, are still being written.
+        ...(post.state !== "draft" && !isWrong.has(id) && { alias: called(id), formerAlias: formerAliases.get(id) }),
+      });
     }
     await keepTemplates(folder, posts);
   }

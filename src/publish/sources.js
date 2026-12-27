@@ -5,6 +5,7 @@ import { mkdir, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { ITEM_ID, canonicalOrigin } from "../blyg/origin.js";
 import { paragraphsOf } from "../crosspost/text.js";
+import { captionOf } from "./html.js";
 import { PostError } from "./markdown.js";
 
 export const NETWORKS = ["bluesky", "mastodon", "discord", "substack", "x", "linkedin"];
@@ -38,6 +39,11 @@ export async function readSettings(folder) {
     throw new Error("settings.json: each of `works` needs a `prefix`, an address; `keep` is a list of names");
   }
   if (settings.copies !== undefined && !COPIES.includes(settings.copies)) throw new Error("settings.json: `copies` must be “text” or “link”");
+  try {
+    new Intl.DateTimeFormat("en-GB", { timeZone: settings.timezone });
+  } catch {
+    throw new Error(`settings.json: \`timezone\` must be a name such as “Europe/Paris” or “UTC”, not “${settings.timezone}”`);
+  }
   const labels = { withdrawn: "Withdrawn post", untitled: "Post", ...settings.labels };
   return { language: "en", timezone: "UTC", link_to_blygoth: true, ...settings, author, authorId, works, labels, origin };
 }
@@ -166,7 +172,8 @@ export async function readPosts(folder) {
   }
 
   const byName = new Map(read.map((post) => [plainName(post.name), post]));
-  const target = (reference) => byName.get(plainName(reference))?.id ?? (ITEM_ID.test(reference) ? reference : null);
+  // Obsidian names the folder too where two files have the same name.
+  const target = (reference) => byName.get(plainName(reference.replace(/^.*\//, "")))?.id ?? (ITEM_ID.test(reference) ? reference : null);
   const posts = new Map();
   for (const post of read) {
     const twin = read.find((other) => other !== post && other.id === post.id);
@@ -197,17 +204,48 @@ export async function readPosts(folder) {
  * Write the id into the file of a post that is published for the first time.
  * A thread that was found by its title is named by its file from then on,
  * because titles change and new ones can be alike. A request to pin goes once
- * it is done, or it would pin later versions too.
+ * it is done, or it would pin later versions too. `alias` is what the post is
+ * called now, and `formerAlias` what it was called before this run.
  */
-export async function keepRecord(folder, { file, id, isNew, threadFile, isSettled }) {
+export async function keepRecord(folder, { file, id, isNew, threadFile, isSettled, alias = null, formerAlias = null }) {
   const target = path.join(folder, "posts", file);
   const source = (await readFile(target, "utf8")).replace(/^\uFEFF/, "").trimStart();
   const line = source.includes("\r\n") ? "\r\n" : "\n";
   // A post without settings is a draft, so a published one starts with them.
-  const [, settings, text] = /^---[ \t]*\r?\n([\s\S]*?\n)(---[\s\S]*)$/.exec(source);
+  const [, settings, text] = /^---[ \t]*\r?\n([\s\S]*?\n)(---[\s\S]*)$/.exec(source) ?? [];
+  if (!settings) return;
   const asked = isSettled ? settings.replace(/^pin[ \t]*:[^\n]*\n(?:[ \t]*-[ \t][^\n]*\n)*/gim, "") : settings;
   const named = threadFile ? asked.replace(/^thread[ \t]*:.*?(\r?)$/im, (_, end) => `thread: "[[${threadFile}]]"${end}`) : asked;
-  await writeFile(target, `---${line}${isNew ? `id: ${id}${line}` : ""}${named}${text}`);
+  const result = `---${line}${isNew ? `id: ${id}${line}` : ""}${withAlias(named, { alias, formerAlias, line })}${text}`;
+  if (result !== source) await writeFile(target, result);
+}
+
+/** A name to find a post by: the title of a thread, or the first words of a note. */
+export function aliasOf(html) {
+  const words = captionOf(html, 80).replace(/…$/, "").replace(/[|[\]#^]+/g, " ").replace(/\s+/g, " ").trim();
+  return words.replace(/[.,;:]+$/, "") || null;
+}
+
+/**
+ * Obsidian looks for `aliases` when a link is written. Only the one that
+ * blygoth gave is ever replaced; those of the author stay as they are.
+ */
+function withAlias(settings, { alias, formerAlias, line }) {
+  const found = /^aliases[ \t]*:[ \t]*([^\r\n]*)\r?\n((?:[ \t]*-[ \t][^\n]*\n)*)/im.exec(settings);
+  const [block, inline, list] = found ?? ["", "", ""];
+  // A list within one line was written by hand, so it is left alone.
+  if (inline) return settings;
+  const nameIn = (entry) => {
+    const value = entry.replace(/^[ \t]*-[ \t]+/, "").trim();
+    if (/^".*"$/.test(value)) try { return JSON.parse(value); } catch { return value; }
+    return /^'.*'$/.test(value) ? value.slice(1, -1).replaceAll("''", "'") : value;
+  };
+  const entries = list.split(/(?<=\n)/).filter(Boolean);
+  const kept = entries.filter((entry) => alias === formerAlias || nameIn(entry) !== formerAlias);
+  if (alias && !kept.some((entry) => nameIn(entry) === alias)) kept.push(`  - ${JSON.stringify(alias)}${line}`);
+  if (kept.join("") === list) return settings;
+  const written = kept.length ? `aliases:${line}${kept.join("")}` : "";
+  return found ? settings.replace(block, () => written) : settings + written;
 }
 
 const TEMPLATE = /^---\r?\nstate: draft\r?\nthread: "\[\[[^\]\n]+\]\]"\r?\nnetworks:\r?\n---\r?\n$/;

@@ -1,4 +1,10 @@
 {
   "newFileLocation": "folder",
-  "newFileFolderPath": "posts"
+  "newFileFolderPath": "posts",
+  "userIgnoreFilters": [
+    "templates/",
+    "pictures/",
+    "data/",
+    "README.md"
+  ]
 }

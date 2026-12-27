@@ -1,0 +1,3 @@
+/* When you type [[, Obsidian offers every file. The files that are not posts are
+   set as excluded files, which only moves them down; this hides them there. */
+.suggestion-container:not(.prompt) .suggestion-item.mod-downranked { display: none; }

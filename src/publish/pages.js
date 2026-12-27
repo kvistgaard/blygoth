@@ -28,8 +28,12 @@ const listed = (parts) => (parts.length < 2 ? parts.join("") : `${parts.slice(0,
  */
 export function buildPages({ settings, documents, pins, about, copies, metadata }) {
   const { origin } = settings;
-  const dates = new Intl.DateTimeFormat("en-GB", { dateStyle: "long", timeZone: settings.timezone });
-  const date = (at) => `<time datetime="${at}">${dates.format(new Date(at))}</time>`;
+  const { timezone: timeZone } = settings;
+  const days = new Intl.DateTimeFormat("en-GB", { dateStyle: "long", timeZone });
+  const hours = new Intl.DateTimeFormat("en-GB", { timeStyle: "short", timeZone });
+  // Readers cannot guess that a time is not local, so UTC is named.
+  const moment = (at) => `${days.format(new Date(at))}, ${hours.format(new Date(at))}${timeZone === "UTC" ? "\u00a0UTC" : ""}`;
+  const date = (at) => `<time datetime="${at}">${moment(at)}</time>`;
   const subtitle = subtitleHtml(settings);
   const pages = new Map();
   const link = (href, html) => `<a href="${escapeHtml(href)}">${html}</a>`;
@@ -93,11 +97,11 @@ ${body.replaceAll(`src="${escapeHtml(origin)}media/`, `src="${up}media/`)}
     if (!post?.page.startsWith(`${folder}/`)) return null;
     const doc = version ? pins.get(`${id}/v${version}`) : documents.get(note) ?? post;
     if (!doc) return null;
-    if (doc.kind === "withdrawn") return { "data-preview": "This post was withdrawn", "data-about": dates.format(new Date(doc.updated)) };
+    if (doc.kind === "withdrawn") return { "data-preview": "This post was withdrawn", "data-about": moment(doc.updated) };
     const kind = doc.kind === "thread" ? "Thread" : "Note";
     return {
       "data-preview": captionOf(doc.content_html, 140) || "A picture",
-      "data-about": `${kind}${version ? `, version ${version}` : ""}, ${dates.format(new Date(version ? doc.at : doc.created))}`,
+      "data-about": `${kind}${version ? `, version ${version}` : ""}, ${moment(version ? doc.at : doc.created)}`,
     };
   }
 

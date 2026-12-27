@@ -229,7 +229,7 @@ test("a request to pin the version of the moment is done once", async () => {
   const result = await site.run();
   assert.deepEqual(result.pinned, [{ id: ID.a, version: 2 }]);
   assert.match(summary(result), /can't be taken back\n\n- \[[^\]]*, version 2\]\([^)]*\/v2\/\)/);
-  assert.equal(await readFile(file, "utf8"), "---\r\nstate: publish\r\nnetworks:\r\n---\r\nSecond\r\n");
+  assert.equal(await readFile(file, "utf8"), "---\r\nstate: publish\r\nnetworks:\r\naliases:\r\n  - \"Second\"\r\n---\r\nSecond\r\n");
   await site.write(ID.a, "", "Third");
   assert.deepEqual((await site.run()).pinned, []);
   assert.deepEqual((await site.item(ID.a)).changelog.map((entry) => entry.pinned ?? false), [false, true, false]);
@@ -342,7 +342,7 @@ test("files written by hand, with any name", async () => {
   assert.equal(documents.size, 4);
   const idOf = (name) => [...posts.values()].find((post) => post.name === name).id;
   const [thread, first, hello] = ["My thread", "first", "hello"].map(idOf);
-  assert.match(await readFile(file("My thread.md"), "utf8"), new RegExp(`^---\r\nid: ${thread}\r\nstate: publish\r\n---\r\n# Building`));
+  assert.match(await readFile(file("My thread.md"), "utf8"), new RegExp(`^---\r\nid: ${thread}\r\nstate: publish\r\naliases:\r\n  - "Building"\r\n---\r\n# Building`));
   assert.equal(await readFile(file("idea.md"), "utf8"), "Only an idea.");
   assert.deepEqual((await site.item(thread)).transclusions, [{ id: first, version: 1 }]);
   assert.deepEqual((await site.item(first)).links, [{ id: hello }]);
@@ -353,7 +353,7 @@ test("files written by hand, with any name", async () => {
   await rename(file("My thread.md"), file("renamed.md"));
   await put("renamed.md", `---\nid: ${thread}\nstate: publish\n---\nNo title now.`);
   await put("first.md", (await readFile(file("first.md"), "utf8")).replace("my thread.md", "renamed"));
-  await put("hello.md", (await readFile(file("hello.md"), "utf8")).replace("Hello", "Hello again"));
+  await put("hello.md", (await readFile(file("hello.md"), "utf8")).replace(/Hello$/, "Hello again"));
   const second = await site.run();
   assert.deepEqual([second.problems, second.events.map((e) => [e.id, e.version])], [[], [[hello, 2], [thread, 2]]]);
   assert.equal(second.documents.get(thread).kind, "thread");
@@ -390,7 +390,7 @@ test("a note finds its thread by title", async () => {
   const post = (name) => [...posts.values()].find((entry) => entry.name === name);
   assert.equal(post("a").thread, post("one").id);
   assert.equal(post("c").thread, post("two").id);
-  assert.equal(await readFile(at("posts", "a.md"), "utf8"), `---\r\nid: ${post("a").id}\r\nstate: publish\r\nthread: "[[one]]"\r\n---\r\nA\r\n`);
+  assert.equal(await readFile(at("posts", "a.md"), "utf8"), `---\r\nid: ${post("a").id}\r\nstate: publish\r\nthread: "[[one]]"\r\naliases:\r\n  - "A"\r\n---\r\nA\r\n`);
 
   // Obsidian offers one template for each thread, by its title.
   assert.deepEqual(await templates(), ["Note in Building blygoth why.md", "Note in Building bridges.md", "Note in a thread.md"]);
@@ -452,9 +452,9 @@ test("links to the blyg's own posts say where they lead", async () => {
   assert.deepEqual((await site.run()).problems, []);
   const page = await site.read(`f/${ID.a}/index.html`);
   assert.deepEqual([...page.matchAll(/<a data-preview="([^"]*)" data-about="([^"]*)" href="[^"]*">(\w+)</g)].map(([, ...found]) => found), [
-    ["First &quot;words&quot; of a note", "Note, 20 December 2026", "this"],
-    ["A thread", "Thread, 20 December 2026", "that"],
-    ["Pinned words", "Note, version 1, 20 December 2026", "once"],
+    ["First &quot;words&quot; of a note", "Note, 20 December 2026, 10:00\u00a0UTC", "this"],
+    ["A thread", "Thread, 20 December 2026, 10:00\u00a0UTC", "that"],
+    ["Pinned words", "Note, version 1, 20 December 2026, 10:00\u00a0UTC", "once"],
   ]);
   assert.match(page, /preview\.js" defer/);
   assert.doesNotMatch(await site.read(`f/${ID.b}/index.html`), /preview/);
@@ -545,4 +545,45 @@ test("a picture that cannot be followed to its end is refused", async () => {
   const { problems, events } = await site.run();
   assert.equal(events.length, 0);
   assert.match(problems[0].message, /cannot be removed/);
+});
+
+test("a post can be found by its title or first words in Obsidian", async () => {
+  const site = await blyg();
+  const file = (name) => path.join(site.folder, "posts", name);
+  const read = (name) => readFile(file(name), "utf8");
+  const put = (name, text) => writeFile(file(name), text);
+  await put("one.md", "---\nstate: publish\naliases:\n  - My own name\n---\n# Why [blygoth](https://example.org) | \"a tool\"?\n\nx");
+  await put("two.md", "---\nstate: publish\n---\nSee [[one|Why]] and [[posts/one|this]].");
+  await put("hand.md", "---\nstate: publish\naliases: [mine]\n---\nBy hand");
+  await put("draft.md", "---\nstate: draft\n---\nNot yet");
+  await publish({ folder: site.folder, output: path.join(site.folder, "trial"), store: site.store, trial: true });
+  assert.doesNotMatch(await read("two.md"), /aliases/);
+
+  const { posts } = await site.run();
+  const idOf = (name) => [...posts.values()].find((post) => post.name === name).id;
+  assert.match(await read("one.md"), /\naliases:\n {2}- My own name\n {2}- "Why blygoth \\"a tool\\"\?"\n---\n# Why/);
+  assert.match(await read("two.md"), /\naliases:\n {2}- "See Why and this"\n---\nSee/);
+  assert.match(await read("hand.md"), /\naliases: \[mine\]\n---\n/);
+  assert.equal(await read("draft.md"), "---\nstate: draft\n---\nNot yet");
+  assert.deepEqual((await site.item(idOf("two"))).links.map(({ id }) => id), [idOf("one"), idOf("one")]);
+  const before = await read("one.md");
+  assert.deepEqual([(await site.run()).events.length, await read("one.md")], [0, before]);
+
+  // Obsidian writes names without quotes. Only the one from blygoth follows the title.
+  await put("one.md", before.replace(/"Why.*"\n/, "'Why blygoth \"a tool\"?'\n").replace(/# Why.*/, "# Another title"));
+  assert.deepEqual((await site.run()).events.map(({ version }) => version), [2]);
+  assert.match(await read("one.md"), /\naliases:\n {2}- My own name\n {2}- "Another title"\n---\n/);
+
+  await put("two.md", (await read("two.md")).replace("state: publish", "state: withdrawn"));
+  await site.run();
+  assert.doesNotMatch(await read("two.md"), /aliases/);
+});
+
+test("dates have a time, in the time zone of the settings", async () => {
+  const site = await blyg({ timezone: "Europe/Paris" });
+  await writeFile(path.join(site.folder, "posts", "one.md"), "---\nstate: publish\n---\nOne");
+  await site.run();
+  assert.match(await site.read("index.html"), />20 December 2026, 11:00<\/time>/);
+  const wrong = await blyg({ timezone: "Paris" });
+  await assert.rejects(wrong.run(), /`timezone` must be a name such as/);
 });
