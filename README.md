@@ -173,6 +173,7 @@ Without a command, `blygoth.js` lists all commands and the environment variables
 ## Roadmap
 
 - App for Android and desktop
+- Cross-post to Discord
 - Alerts on your phone
 - Publishing on Nostr
 
