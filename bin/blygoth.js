@@ -1,15 +1,11 @@
 #!/usr/bin/env node
 // Everything blygoth does, from a terminal or a timed job.
-import { execFileSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import { appendFile, readFile } from "node:fs/promises";
 import path from "node:path";
 import { sendAlerts } from "../src/alerts/alerts.js";
 import { openIssues } from "../src/alerts/issues.js";
 import { createKeys } from "../src/alerts/push.js";
-import { assist, openRequests } from "../src/assistant/assistant.js";
-import { claude } from "../src/assistant/claude.js";
-import { assistantSummary, reportLines } from "../src/assistant/report.js";
 import { parseManifest } from "../src/blyg/origin.js";
 import { checkMentions } from "../src/mentions/check.js";
 import { webmentionIo } from "../src/mentions/inbox.js";
@@ -35,8 +31,6 @@ const USAGE = `Usage:
   blygoth new [thread]       start a note, or a note that belongs to a thread
   blygoth new --thread       start a thread
   blygoth publish            write what changed in the posts to BLYG_FOLDER
-  blygoth requests           list the posts with a request to the writing assistant
-  blygoth assist             answer these requests; the posts become drafts
   blygoth share              send copies and mentions of posts that are online
 
 Environment:
@@ -44,7 +38,6 @@ Environment:
   BLYG_SOURCE             folder with settings.json, posts/ and pictures/ (default: .)
   BLYG_FOLDER             your published blyg on this computer; needed for publishing and mentions
   BLYG_TRIAL              yes: publishing changes no post file
-  CLAUDE_CODE_OAUTH_TOKEN optional, for the writing assistant; "claude setup-token" makes one
   WEBMENTION_IO_TOKEN     optional; also collects mentions from webmention.io
   PUSH_PUBLIC_KEY         optional, all three together: phone alerts for new mentions
   PUSH_PRIVATE_KEY        keep this one secret
@@ -71,36 +64,9 @@ async function ownBlyg(env) {
   return describeOwnBlyg(origin, [...documents.values()], manifest);
 }
 
-/** Which state of the posts this is, where they are kept with Git. */
-function commitOf(folder) {
-  try {
-    return execFileSync("git", ["-C", folder, "rev-parse", "--short=12", "HEAD"], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim();
-  } catch {
-    return null;
-  }
-}
-
-async function assistNow({ store, env }) {
-  const folder = sourceOf(env);
-  if (!(await openRequests(folder)).length) {
-    console.log("No requests to the assistant");
-    return;
-  }
-  if (!env.CLAUDE_CODE_OAUTH_TOKEN) {
-    throw new Error("A post has a request to the assistant, but there is no key for it. Run `claude setup-token` on your computer and save the token as the secret CLAUDE_CODE_OAUTH_TOKEN");
-  }
-  const { assistant } = await readSettings(folder);
-  const { documents } = env.BLYG_FOLDER ? await readPublished(env.BLYG_FOLDER) : { documents: new Map() };
-  const result = await assist({ folder, store, documents, ask: claude({ token: env.CLAUDE_CODE_OAUTH_TOKEN, model: assistant?.model }) });
-  const lines = reportLines(result);
-  for (const { post, ok, text } of lines) (ok ? console.log : console.error)(`${post}: ${text}`);
-  if (env.GITHUB_STEP_SUMMARY) await appendFile(env.GITHUB_STEP_SUMMARY, assistantSummary(result));
-  if (lines.some(({ ok }) => !ok)) process.exitCode = SOME_POSTS_FAILED;
-}
-
 async function publishNow({ store, env }) {
   const trial = env.BLYG_TRIAL === "yes";
-  const result = await publish({ folder: sourceOf(env), output: outputOf(env), store, trial, commit: commitOf(sourceOf(env)) });
+  const result = await publish({ folder: sourceOf(env), output: outputOf(env), store, trial });
   for (const line of consoleLines(result)) console.log(line);
   if (env.GITHUB_ACTIONS && env.BLYG_REPORT !== "no") {
     for (const line of annotations(result)) console.log(line);
@@ -177,10 +143,6 @@ async function main([command, argument], env) {
     console.log(`PUSH_PUBLIC_KEY=${publicKey}\nPUSH_PRIVATE_KEY=${privateKey}`);
   } else if (command === "new") {
     console.log(await startPost(sourceOf(env), argument === "--thread" ? { kind: "thread" } : { thread: argument ?? null }));
-  } else if (command === "requests") {
-    for (const { file } of await openRequests(sourceOf(env))) console.log(file);
-  } else if (command === "assist") {
-    await assistNow(context);
   } else if (command === "publish") {
     await publishNow(context);
   } else if (command === "share") {

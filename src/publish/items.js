@@ -5,7 +5,6 @@ import { contentHash, pageOf } from "../blyg/item.js";
 import { ITEM_ID, canonicalOrigin } from "../blyg/origin.js";
 import { captionOf, picturesIn } from "./html.js";
 import { PostError, contains, render } from "./markdown.js";
-import { withoutSigns } from "./marks.js";
 import { MIME, placePictures } from "./pictures.js";
 
 const NOTE_LIMIT = 2000;
@@ -33,9 +32,6 @@ export async function heldItems(store) {
   return held;
 }
 
-/** What readers are told about a generated passage: never the instruction (§5.7). */
-const disclosureOf = ({ sources = [], model, at } = {}) => ({ sources, ...(model && { model }), ...(at && { at }) });
-
 const sameTarget = (a, b) => a === b || Boolean(a && b && (a.url ?? null) === (b.url ?? null) && a.id === b.id && a.origin === b.origin);
 
 /**
@@ -44,7 +40,7 @@ const sameTarget = (a, b) => a === b || Boolean(a && b && (a.url ?? null) === (b
  * stays as it was. Returns what was published and pinned, the problems and new
  * pictures. `isSettled` on a post says that all it asked to pin is pinned.
  */
-export async function publishPosts({ posts, documents, pins, held, settings, folder, history, records = new Map(), now = Date.now() }) {
+export async function publishPosts({ posts, documents, pins, held, settings, folder, history, now = Date.now() }) {
   const { origin } = settings;
   const at = new Date(now).toISOString().replace(/\.\d+Z$/, "Z");
   const events = [];
@@ -133,11 +129,8 @@ export async function publishPosts({ posts, documents, pins, held, settings, fol
 
     const authored = before?.page.startsWith("t/") ? "thread" : before ? "fragment" : post.kind;
     if (authored !== post.kind) throw new PostError(`This was published as a ${authored === "thread" ? "thread" : "note"} and stays one`);
-    if (post.notReady) throw new PostError(post.notReady);
     const placed = await placePictures(post.body, folder);
-    const marked = post.kind === "thread" ? withNotes(post, placed.markdown) : placed.markdown;
-    const content_md = withoutSigns(marked);
-    const generated = post.passages.map(({ record }) => disclosureOf(records.get(record)));
+    const content_md = post.kind === "thread" ? withNotes(post, placed.markdown) : placed.markdown;
     if (!content_md) throw new PostError("There is no text yet");
 
     const ownNotesChanged = () => before.transclusions?.some((t) =>
@@ -145,12 +138,11 @@ export async function publishPosts({ posts, documents, pins, held, settings, fol
     const answered = before?.stub_of ? before.stub_of.id ?? before.stub_of.url : null;
     const answers = post.answers && !ITEM_ID.test(post.answers) ? new URL(post.answers).href : post.answers;
     const changed = !before || before.kind === "withdrawn" || before.content_md !== content_md
-      || answered !== answers || ownNotesChanged()
-      || JSON.stringify(before.generated ?? []) !== JSON.stringify(generated);
+      || answered !== answers || ownNotesChanged();
     if (!changed) return;
 
     if (answers && post.kind !== "thread") throw new PostError("Only a thread can answer another post");
-    const { html, transclusions, links } = render(marked, { origin, kind: post.kind, find, passages: post.passages.length });
+    const { html, transclusions, links } = render(content_md, { origin, kind: post.kind, find });
     for (const { id, origin: from } of transclusions) {
       if (!from && (id === post.id || contains(documents.get(id).content_html, post.id, (other) => documents.get(other)))) {
         throw new PostError(`It quotes ${id}, which quotes this post`);
@@ -169,13 +161,9 @@ export async function publishPosts({ posts, documents, pins, held, settings, fol
     if (post.kind === "fragment" && content_md.length > NOTE_LIMIT) {
       warnings.push({ id: post.id, message: `This note has ${content_md.length} characters; the protocol advises at most ${NOTE_LIMIT}` });
     }
-    for (const { record } of post.passages) {
-      if (!records.has(record)) warnings.push({ id: post.id, message: `${record ? `The record ${record} is missing` : "A passage by the assistant has no record"}, so readers are told that it was generated, but not by which model` });
-    }
     commit(post, before, {
       kind: post.kind, content_md, content_html: html, content_hash: contentHash(content_md), media: [...media.values()],
       ...(post.kind === "thread" && { transclusions }),
-      ...(generated.length && { generated }),
       ...(links.length && { links }),
       ...(stub && { stub_of: stub }),
     }, note);
@@ -209,12 +197,12 @@ export async function publishPosts({ posts, documents, pins, held, settings, fol
       }
       if (entry.pinned) continue;
       if (doc.version === wanted && doc.kind === "withdrawn") throw new PostError("A withdrawn version cannot be pinned");
-      const { blyg, id, kind, author, content_md, content_html, content_hash, transclusions, generated, links, stub_of } =
+      const { blyg, id, kind, author, content_md, content_html, content_hash, transclusions, links, stub_of } =
         doc.version === wanted ? doc : await recall(doc, entry);
       pins.set(`${id}/v${wanted}`, {
         blyg, id, kind, version: wanted, at: entry.at, note: entry.note, pinned: true, origin, ...(author && { author }),
         content_md, content_html, content_hash,
-        ...(transclusions && { transclusions }), ...(generated && { generated }), ...(links && { links }), ...(stub_of && { stub_of }),
+        ...(transclusions && { transclusions }), ...(links && { links }), ...(stub_of && { stub_of }),
       });
       entry.pinned = true;
       pinned.push({ id, version: wanted });

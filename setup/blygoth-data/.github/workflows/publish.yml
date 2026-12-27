@@ -14,7 +14,7 @@ concurrency: blygoth # never together with a check
 jobs:
   publish:
     runs-on: ubuntu-slim
-    timeout-minutes: 45 # the assistant may need a while
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
         with:
@@ -25,14 +25,6 @@ jobs:
           repository: ${{ vars.WEBSITE_REPOSITORY }}
           ssh-key: ${{ secrets.WEBSITE_KEY }}
           path: website
-      # Optional: answers [TK] requests in the posts. Without one it does nothing.
-      - uses: kvistgaard/blygoth/assistant@main
-        id: assistant
-        continue-on-error: true # the other posts are published all the same
-        with:
-          folder: ${{ vars.WEBSITE_FOLDER }}
-        env:
-          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
       - uses: kvistgaard/blygoth/publish@main
         with:
           folder: ${{ vars.WEBSITE_FOLDER }}
@@ -44,5 +36,3 @@ jobs:
           MASTODON_TOKEN: ${{ secrets.MASTODON_TOKEN }}
           DISCORD_WEBHOOKS: ${{ secrets.DISCORD_WEBHOOKS }}
           BUFFER_API_KEY: ${{ secrets.BUFFER_API_KEY }}
-      - if: steps.assistant.outcome == 'failure' && !cancelled()
-        run: echo "::error::The assistant did not answer every request. The summary of this run says why." && exit 1

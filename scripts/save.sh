@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# save.sh <repository folder> <path in it> <message> [another path]
+# save.sh <repository folder> <path in it> <message>
 # Commit and push what changed there. Someone may have saved something else in
 # the meantime, so a refused push is tried again on top of the newer state.
 set -euo pipefail
@@ -7,7 +7,6 @@ set -euo pipefail
 cd "$1"
 [ -e "$2" ] || exit 0
 git add -- "$2"
-if [ -e "${4:-}" ]; then git add -- "$4"; fi
 if git diff --cached --quiet; then
   echo "Nothing new in $2"
   exit 0

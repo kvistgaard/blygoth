@@ -3,7 +3,7 @@
 import MarkdownIt from "../vendor/markdown-it.js";
 import { pageOf } from "../blyg/item.js";
 import { NETWORK_NAMES } from "../crosspost/names.js";
-import { bakesOf, captionOf, escapeHtml, firstBlocks, headingOf, textContent, HEADING } from "./html.js";
+import { bakesOf, captionOf, escapeHtml, firstBlocks, headingOf, textContent } from "./html.js";
 import { GENERATOR, HOME, citation, newestItems } from "./feed.js";
 import { FILE as METADATA_FILE, blockFor } from "./metadata.js";
 
@@ -155,7 +155,7 @@ ${versionLine(doc, version)}</article>`;
     const notes = notesIn(doc);
     let html = inStream ? inShort(doc, notes) : withSources(doc);
     if (inStream) {
-      html = html.replace(HEADING, (whole, start, _level, words, end) =>
+      html = html.replace(/^(\s*<h([1-6])>)([\s\S]*?)(<\/h\2>)/, (whole, start, _level, words, end) =>
         (words.includes("<a ") ? whole : `${start}<a class="item-title" href="${escapeHtml(address)}">${words}</a>${end}`));
     }
     const latest = doc.updated !== doc.created;
@@ -172,7 +172,7 @@ ${versionLine(doc, version)}</article>`;
 ${citation(doc)}<div class="item-content">
 ${html}</div>
 ${chip ? `<span class="kind-chip">${chip}</span>\n` : ""}<p class="timestamps">${when}</p>
-${html.includes('class="blyg-tk-gen"') ? '<p class="generated-note">Dotted line: written by AI, as stated by the author</p>\n' : ""}${notes.newest ? "" : versionLine(doc, version)}${elsewhere ? `<p class="also-on">${elsewhere}</p>\n` : ""}<p><a class="permalink" href="${escapeHtml(address)}">Permalink</a></p>
+${notes.newest ? "" : versionLine(doc, version)}${elsewhere ? `<p class="also-on">${elsewhere}</p>\n` : ""}<p><a class="permalink" href="${escapeHtml(address)}">Permalink</a></p>
 </article>`;
   }
 
@@ -194,7 +194,7 @@ ${note ? `<p class="version-note">“${escapeHtml(note)}”</p>\n` : ""}`;
 
   const back = `<p class="back"><a href="${escapeHtml(origin)}">All posts</a></p>\n`;
   const titleOf = (doc) => (doc.kind === "withdrawn" ? "Withdrawn" : headingOf(doc.content_html) ?? captionOf(doc.content_html, 60));
-  const summaryOf = (doc) => (doc.kind === "withdrawn" ? "This post was withdrawn." : captionOf(doc.content_html.replace(HEADING, "") || doc.content_html, 200));
+  const summaryOf = (doc) => (doc.kind === "withdrawn" ? "This post was withdrawn." : captionOf(doc.content_html.replace(/^\s*<h([1-6])>[\s\S]*?<\/h\1>/, "") || doc.content_html, 200));
   const isRelative = (doc) => !/^https?:/.test(doc.page);
 
   for (const doc of documents.values()) {

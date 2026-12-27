@@ -17,10 +17,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - `pin: now` keeps the current version of a post online for good. In Obsidian, insert the template `Pin this version`. The line disappears once it is done, and the report says what was pinned
 - An older version can be pinned afterwards, by its number, if the repository of the website still has it
-- An optional writing assistant. Write `[TK]`, an instruction and `[/TK]` in a post, and Claude writes that passage. The post becomes a draft until you publish it yourself
-- Rules that blygoth checks in what the assistant writes, such as `max words: 80` or `never: seamless`, and standing rules in `assistant/rules.md`
-- A private record of each request in `assistant/log`: the instruction, everything sent and answered, the checks, a second opinion, and what you changed before publishing
-- Readers see which passages were written by AI, and the Blygger files name the model and the sources
 
 ### Changed
 

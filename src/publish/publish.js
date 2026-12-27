@@ -3,7 +3,6 @@
 import { mkdir, readFile, readdir, rename, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { recordPublication, recordsFor } from "../assistant/record.js";
 import { pageOf, parseItem } from "../blyg/item.js";
 import { ITEM_ID } from "../blyg/origin.js";
 import { syndicationOf } from "../crosspost/engine.js";
@@ -56,9 +55,9 @@ async function put(output, name, content) {
 /**
  * `folder` holds settings.json, posts/ and pictures/; `output` is the
  * published blyg; `store` holds the reader's posts and the list of copies.
- * A `trial` changes nothing in `folder`. `commit` names the state of the posts.
+ * A `trial` changes nothing in `folder`.
  */
-export async function publish({ folder, output, store, trial = false, commit = null, now = Date.now() }) {
+export async function publish({ folder, output, store, trial = false, now = Date.now() }) {
   const settings = await readSettings(folder);
   const { posts, problems: unreadable } = await readPosts(folder);
   const { documents, pins } = await readPublished(output);
@@ -72,7 +71,6 @@ export async function publish({ folder, output, store, trial = false, commit = n
   const held = await heldItems(store);
   const { events, pinned, problems, warnings, pictures } = await publishPosts({
     posts, documents, pins, held, settings, folder, history: historyOf(output), now,
-    records: await recordsFor(folder, [...posts.values()].flatMap((post) => post.passages.map(({ record }) => record))),
   });
 
   const ledger = await store.read("copies", {});
@@ -116,12 +114,6 @@ export async function publish({ folder, output, store, trial = false, commit = n
       if (post.isSettled || (isPublished.has(post.id) && (post.isNew || post.threadFile))) await keepRecord(folder, post);
     }
     await keepTemplates(folder, posts);
-    for (const { id, version, kind } of events) {
-      if (kind === "withdrawn") continue;
-      for (const { record, passage } of posts.get(id).passages) {
-        if (record) await recordPublication(folder, record, { version, at: documents.get(id).updated, passage, commit });
-      }
-    }
   }
   let written = 0;
   // A blyg goes online with its first post, not empty.
