@@ -9,26 +9,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- Copies on Discord, in the server and channel that a post chooses, or in the default one
-- `copies: link` sends only the title of a post and its link to the networks, for one post or, in `settings.json`, for all
-- A thread can be named by its title, or a part of it, when you add a note
-- For Obsidian, a template for each thread, to look threads up by title
-- Settings for Obsidian in the template repository: new notes go to `posts`, templates come from `templates`, and the list that opens with `[[` offers only posts
-- Posts can be found in Obsidian by title, or by their first words: Publish writes them as an alias at the top of the file. Your own aliases stay
-
-- `pin: now` keeps the current version of a post online for good. In Obsidian, insert the template `Pin this version`. The line disappears once it is done, and the report says what was pinned
-- An older version can be pinned afterwards, by its number, if the repository of the website still has it
+- Copies on Discord, in the server and channel that you choose for each post
+- `copies: link` to send only the title and the link of a post to the networks
+- Adding a note to a thread by the thread's title
+- `pin: now` to keep the current version of a post online for good
+- Pinning of older versions, by their number
+- Previews of links to your own posts, which now have a dashed underline
+- Linking to posts in Obsidian by title or first words
+- Only posts in Obsidian's list of links
+- Obsidian templates for pinning and for adding a note to each thread
+- Obsidian settings in the template repository
 
 ### Changed
 
-- Dates of posts now have the time. Readers see it in their own time zone, which is named when they point at it. Without scripts it is in the `timezone` of `settings.json`, with its name
-- Links to the blyg's own posts have a dashed underline. Pointing at one, or reaching it with the keyboard, shows the title of the thread, or the first words of the note, and the date
-- The front page shows what is new in a thread: how it opens, a link to the whole thread, the newest note and its date. The number of notes now includes the opening
-- A note that was changed says so in its thread and on the front page, with the date
+- The front page shows how a thread opens, its newest note and the number of notes
+- Changed notes in a thread say when they were changed
+- Dates of posts have the time, in the reader's own time zone
 
 ### Fixed
 
-- The regular check now also starts where GitHub's own timer does not: Dependabot starts it every three hours
+- The regular check also starts when GitHub's own timer does not
 
 ## [0.1.0] – 2026-12-26
 
