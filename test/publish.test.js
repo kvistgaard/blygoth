@@ -612,7 +612,7 @@ test("lists who responded to a post, only on its page and only when switched on"
     await assertConformant(site);
   }
   const { page, rest, item, note } = seen.true;
-  const lines = [...page.matchAll(/<li>(.*?) · <time/g)].map(([, line]) => line);
+  const lines = [...page.matchAll(/<li[^>]*>(.*?) · <time/g)].map(([, line]) => line);
   assert.deepEqual(lines, [
     `<a href="${OTHER}f/1/">Quoted</a> by <a href="${OTHER}"><bdi>&lt;b&gt;N1&lt;/b&gt;</bdi></a>`,
     `<a href="${OTHER}f/2/">Quoted</a> by <a href="${OTHER}"><bdi>&lt;b&gt;N2&lt;/b&gt;</bdi></a>`,
@@ -625,6 +625,10 @@ test("lists who responded to a post, only on its page and only when switched on"
   assert.ok(note.includes(`${OTHER}f/7/`) && !note.includes("On this blyg"));
   assert.ok(!seen.false.page.includes('class="responses"'));
   assert.ok(!rest.join("").includes("other.example"));
+  // The front page only counts them; own posts and what is hidden do not count.
+  assert.ok(rest[0].includes(` · <a href="${ME}t/${ID.a}/#first-quoted">quoted twice</a> · <a href="${ME}t/${ID.a}/#first-mentioned">mentioned once</a><br>Latest added`));
+  assert.ok(!rest.slice(1).join("").includes("quoted twice") && !seen.false.rest.join("").includes("quoted twice"));
+  assert.ok(page.includes(`<li id="first-quoted"><a href="${OTHER}f/1/">`) && page.includes(`<p class="provenance" id="first-mentioned"><a href="${OTHER}f/7/">`));
   assert.deepEqual(item.content_html, seen.false.item.content_html);
   await assert.rejects(readSettings((await blyg({ responses: "yes" })).folder), /true or false/);
 });
@@ -649,4 +653,21 @@ test("a response to a thread stays under what the thread was then", async () => 
   assert.deepEqual(await order(), ["Opening", "N1", "First", "N2", "Second", "Responses", "N3", "N4"]);
   assert.ok(!(await site.read("index.html")).includes("N1"));
   await assertConformant(site);
+});
+
+test("a post that quotes both a thread and its note counts once, also under a note without a thread", async () => {
+  const site = await blyg({ responses: true });
+  const from = (target, page, more = {}) => ({
+    target, relation: "transclusion", quotes: true, targetVersion: 1, class: "response", status: "verified", at: "2026-12-21T10:00:00.000Z",
+    source: { origin: OTHER, id: ID.c, version: 1, page: `${OTHER}f/${page}/`, author: null }, ...more,
+  });
+  await site.store.write("mentions", { mentions: {
+    1: from(ID.a, 1), 2: from(ID.b, 1), 3: from(ID.b, 2, { relation: "stub", quotes: false }), 4: from(ID.a, 2), 5: from(ID.d, 3), 6: from(ID.d, 4), 7: from(ID.d, 5),
+  } });
+  await site.write(ID.a, "", "# A thread\n\nOpening.");
+  await site.write(ID.b, `thread: ${ID.a}`, "A note.");
+  await site.write(ID.d, "", "Alone.");
+  await site.run();
+  const front = await site.read("index.html");
+  assert.deepEqual([...front.matchAll(/#first-\w+">([^<]+)</g)].map(([, words]) => words).sort(), ["quoted 3 times", "quoted twice"]);
 });

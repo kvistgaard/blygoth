@@ -5,6 +5,9 @@ import { sourcePage } from "./metadata.js";
 const NAME_AT_MOST = 60;
 const WORDS = { stub: "Mentioned", transclusion: "Quoted", fork: "Continued", source: "Used", link: "Linked" };
 
+/** The words for responses, in the order in which their numbers are given. */
+export const COUNTED = [WORDS.transclusion, WORDS.stub, WORDS.fork, WORDS.source];
+
 /** What a post did with ours, to be followed by "by" and a name. */
 export const wordFor = ({ relation, quotes }) => (quotes ? WORDS.transclusion : WORDS[relation] ?? WORDS.stub);
 

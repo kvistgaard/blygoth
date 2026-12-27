@@ -111,6 +111,8 @@ article > .stub-cite { grid-column: 1; margin-bottom: .8rem; }
 .responses h2 { margin: 0 0 .5rem; font-weight: 400; font-size: 1.25rem; color: var(--ink); }
 .responses ul { margin: 0; padding: 0; list-style: none; }
 .responses li { margin: 0 0 .4rem; }
+/* The front page leads here; the words that were quoted stay in view. */
+[id^="first-"] { scroll-margin-top: 40vh; }
 
 footer.older { margin-top: 2.2rem; font-size: 1.25rem; }
 .colophon { margin: 5rem 0 0; font: var(--apparatus); color: var(--ink-soft); }

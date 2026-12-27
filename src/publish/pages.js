@@ -2,7 +2,7 @@
 // every run, so a change of look reaches old posts too.
 import MarkdownIt from "../vendor/markdown-it.js";
 import { pageOf, referencesOf } from "../blyg/item.js";
-import { wordFor } from "../mentions/shown.js";
+import { COUNTED, wordFor } from "../mentions/shown.js";
 import { NETWORK_NAMES } from "../crosspost/names.js";
 import { bakesOf, captionOf, escapeHtml, firstBlocks, headingOf, markLinks, textContent } from "./html.js";
 import { GENERATOR, HOME, citation, newestItems } from "./feed.js";
@@ -13,6 +13,8 @@ const PER_PAGE = 20;
 const OPENING = 500;
 // Pages run only their own script and send nothing anywhere.
 const POLICY = "default-src 'none'; img-src 'self' https:; media-src 'self' https:; style-src 'self'; font-src 'self'; script-src 'self'; base-uri 'none'; form-action 'none'";
+
+const often = (count) => ["once", "twice"][count - 1] ?? `${count} times`;
 
 const inline = new MarkdownIt({ html: false });
 
@@ -179,7 +181,7 @@ ${doc.content_html.slice(newest.start, newest.innerEnd)}<p class="provenance">${
 `;
   }
 
-  function article(published, { inStream, version = null, under }) {
+  function article(published, { inStream, version = null, under, count: responded = "" }) {
     const doc = { ...published, content_html: markLinks(published.content_html, preview) };
     const { language, top } = about(doc.id);
     const address = pageOf(doc);
@@ -200,10 +202,11 @@ ${versionLine(doc, version)}</article>`;
     const count = notes.added + (notes.first && /\n/.test(textContent(doc.content_html.slice(0, notes.first.start), { describePictures: true })) ? 1 : 0);
     const added = notes.newest && date(documents.get(notes.newest.id).created);
     const chip = inStream && top ? "Kept at top" : inStream && doc.kind === "thread" ? "Thread" : null;
+    const alsoResponded = responded && ` · ${responded}`;
     const when = version ? date(version.at)
-      : notes.newest && inStream ? `${link(address, count === 1 ? "1 note" : `${count} notes`)}<br>Latest added ${added}`
+      : notes.newest && inStream ? `${link(address, count === 1 ? "1 note" : `${count} notes`)}${alsoResponded}<br>Latest added ${added}`
         : notes.newest ? `Started ${date(doc.created)}, latest note ${added}`
-          : latest ? `${date(doc.created)}, changed ${date(doc.updated)}` : date(doc.created);
+          : `${date(doc.created)}${latest ? `, changed ${date(doc.updated)}` : ""}${alsoResponded}`;
     const elsewhere = version ? "" : alsoOn(doc.id, notes.newest ? "Also a thread on" : "Also on");
     return `<article class="${doc.kind}"${language && language !== settings.language ? ` lang="${escapeHtml(language)}"` : ""}>
 ${citation(doc)}<div class="item-content">
@@ -233,17 +236,18 @@ ${note ? `<p class="version-note">“${escapeHtml(note)}”</p>\n` : ""}`;
 
   /**
    * Who responded to a post: `under` its parts, by note ("" is the opening of
-   * a thread), and `below` the whole. This is only on the page: the post's own
-   * files, the feed and the metadata say nothing of it (§15.5).
+   * a thread), and `below` the whole; `count` says how many there are, for the
+   * stream. This is only on the pages: the post's own files, the feed and the
+   * metadata say nothing of it (§15.5).
    */
   function responsesTo(doc) {
     const under = new Map();
-    if (!settings.responses || doc.kind === "withdrawn") return { under, below: "" };
+    if (!settings.responses || doc.kind === "withdrawn") return { under, below: "", count: "" };
     const notes = notesIn(doc).readable.map(({ id }) => documents.get(id));
     const lists = { theirs: [], own: [] };
     for (const target of [doc, ...notes]) {
       const theirs = (responses.get(target.id) ?? []).map(({ page: address, blyg, word, at, name, host, version }) => ({
-        list: lists.theirs, at, version,
+        list: lists.theirs, at, version, word, address,
         html: `${link(address, word)} by ${link(blyg, name ? `<bdi>${escapeHtml(name)}</bdi>` : escapeHtml(host))} · ${date(at)}`,
       }));
       const own = [...documents.values()].flatMap((other) => {
@@ -259,10 +263,27 @@ ${note ? `<p class="version-note">“${escapeHtml(note)}”</p>\n` : ""}`;
         else under.set(place, [...under.get(place) ?? [], response]);
       }
     }
-    const inOrder = (list) => list.sort((a, b) => String(a.at).localeCompare(String(b.at))).map(({ html }) => html);
-    for (const [place, list] of under) under.set(place, inOrder(list).map((html) => `<p class="provenance">${html}</p>\n`).join(""));
-    const items = (list) => inOrder(list).map((html) => `<li>${html}</li>`);
-    return { under, below: linesOf("Responses", items(lists.theirs)) + linesOf("On this blyg", items(lists.own)) };
+    const inOrder = (list) => list.sort((a, b) => String(a.at).localeCompare(String(b.at)));
+    const placed = ["", ...notes.map(({ id }) => id)].flatMap((place) => inOrder(under.get(place) ?? []));
+    const theirs = [...placed, ...inOrder(lists.theirs)].filter(({ word }) => word);
+    // The count leads to the first of each kind.
+    for (const word of new Set(theirs.map((response) => response.word))) theirs.find((response) => response.word === word).id = placeOfFirst(word);
+    const mark = ({ id }) => (id ? ` id="${id}"` : "");
+    for (const [place, list] of under) under.set(place, list.map((response) => `<p class="provenance"${mark(response)}>${response.html}</p>\n`).join(""));
+    const items = (list) => inOrder(list).map((response) => `<li${mark(response)}>${response.html}</li>`);
+    return { under, below: linesOf("Responses", items(lists.theirs)) + linesOf("On this blyg", items(lists.own)), count: countOf(doc, theirs) };
+  }
+
+  const placeOfFirst = (word) => `first-${word.toLowerCase()}`;
+
+  /** "quoted twice · mentioned once": each post counts once, as a quote if it quotes at all. */
+  function countOf(doc, theirs) {
+    const counted = new Set();
+    return COUNTED.flatMap((word) => {
+      const posts = new Set(theirs.filter((response) => response.word === word && !counted.has(response.address)).map(({ address }) => address));
+      for (const address of posts) counted.add(address);
+      return posts.size ? [link(`${pageOf(doc)}#${placeOfFirst(word)}`, `${word.toLowerCase()} ${often(posts.size)}`)] : [];
+    }).join(" · ");
   }
 
   /**
@@ -329,7 +350,7 @@ ${note ? `<p class="version-note">“${escapeHtml(note)}”</p>\n` : ""}`;
       title: n === 1 ? settings.title : `${settings.title} – page ${n}`,
       description: subtitleText(settings) || settings.title,
       head: n === 1 ? `<link rel="alternate" type="application/ld+json" href="${METADATA_FILE}">\n${blockFor(metadata.blyg)}` : "",
-      body: (n === 1 ? "" : back) + (part.map((doc) => article(doc, { inStream: true })).join("\n") || '<p class="withdrawn">Nothing is published yet.</p>') + older,
+      body: (n === 1 ? "" : back) + (part.map((doc) => article(doc, { inStream: true, count: responsesTo(doc).count })).join("\n") || '<p class="withdrawn">Nothing is published yet.</p>') + older,
     });
   }
   return pages;
