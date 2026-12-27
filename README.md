@@ -9,7 +9,7 @@ You write posts in the app or directly on GitHub, and blygoth publishes them as 
 There are two ways to write and publish:
 
 - **On GitHub**, available now: a post is a Markdown file in your repository. You can write it in GitHub's editor, also in a phone's browser, or in Obsidian.
-- **In the app**, in development: this will be the main way, on Android and desktop. Writing on GitHub will stay possible beside it.
+- **In the app**, in development: this will be the main way, on Android and desktop. Writing on GitHub will stay possible alongside it.
 
 Blygoth runs on GitHub, without a server, or on any computer with Node.js.
 
@@ -141,7 +141,7 @@ If a post has a mistake in it, GitHub sends you an e-mail, and the page of the r
 
 </details>
 
-Blygoth adds a line with an `id` to each published post. Leave it there, but delete it if you copy the file for a new post. Places and other private data are removed from pictures.
+Blygoth adds an `id` line to each published post. Don't change it. If you copy the file to start a new post, delete that line from the copy.
 
 Everything below is optional.
 
