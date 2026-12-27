@@ -29,14 +29,16 @@ const listed = (parts) => (parts.length < 2 ? parts.join("") : `${parts.slice(0,
 export function buildPages({ settings, documents, pins, about, copies, metadata }) {
   const { origin } = settings;
   const { timezone: timeZone } = settings;
-  const days = new Intl.DateTimeFormat("en-GB", { dateStyle: "long", timeZone });
+  const days = new Intl.DateTimeFormat("en-GB", { dateStyle: "medium", timeZone });
+  // Three letters for every month: "Sept" is the only one with four.
+  const day = (at) => days.format(at).replace("Sept", "Sep");
   const hours = new Intl.DateTimeFormat("en-GB", { timeStyle: "short", timeZone });
   const zones = new Intl.DateTimeFormat("en-GB", { hour: "numeric", timeZoneName: "short", timeZone });
   const zoneAt = (at) => zones.formatToParts(at).find(({ type }) => type === "timeZoneName").value;
   /** In the author's time zone. In a browser, times.js puts the reader's in its place. */
   const moment = (iso) => {
     const at = new Date(iso);
-    return `${days.format(at)}, ${hours.format(at)}\u00a0${zoneAt(at)}`;
+    return `${day(at)}, ${hours.format(at)}\u00a0${zoneAt(at)}`;
   };
   const date = (at) => `<time datetime="${at}" data-local>${moment(at)}</time>`;
   const subtitle = subtitleHtml(settings);

@@ -2,11 +2,13 @@
 // one. Without scripts they stay in the zone of the author, named beside them.
 {
   const { timeZone } = new Intl.DateTimeFormat().resolvedOptions();
-  const days = new Intl.DateTimeFormat("en-GB", { dateStyle: "long", timeZone });
+  const days = new Intl.DateTimeFormat("en-GB", { dateStyle: "medium", timeZone });
+  // Three letters for every month: "Sept" is the only one with four.
+  const day = (at) => days.format(at).replace("Sept", "Sep");
   const hours = new Intl.DateTimeFormat("en-GB", { timeStyle: "short", timeZone });
   const zones = new Intl.DateTimeFormat("en-GB", { hour: "numeric", timeZoneName: "short", timeZone });
   const zoneAt = (at) => zones.formatToParts(at).find(({ type }) => type === "timeZoneName").value;
-  const local = (at) => `${days.format(at)}, ${hours.format(at)}`;
+  const local = (at) => `${day(at)}, ${hours.format(at)}`;
   const withZone = (at) => `${local(at)}\u00a0${zoneAt(at)}`;
 
   // Only the times that blygoth wrote, not those in the text of a post.
