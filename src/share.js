@@ -71,7 +71,8 @@ export async function share({ documents, posts, settings, clients, store, fetchU
   const mentioning = [];
   const told = await store.read("sent", {});
   for (const doc of documents.values()) {
-    const remote = doc.stub_of || doc.links?.some((l) => l.origin) || doc.transclusions?.some((t) => t.origin);
+    const remote = doc.stub_of || doc.links?.some((l) => l.origin) || doc.transclusions?.some((t) => t.origin)
+      || doc.generated?.some((span) => span.sources.some((s) => s.origin));
     if ((remote || told[doc.id]) && await isLive(doc)) mentioning.push(doc);
   }
   const mentions = await sendMentions({ items: mentioning, held: await heldItems(store), store, fetchUrl, now });

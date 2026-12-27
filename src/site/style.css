@@ -87,7 +87,12 @@ article > .stub-cite { grid-column: 1; margin-bottom: .8rem; }
 .item-content :is(td, th) { padding: .2rem 1rem .2rem 0; vertical-align: top; }
 .item-content :is(td, th):not([align]) { text-align: left; }
 .item-content blockquote { margin: 0 0 1.1rem; padding-left: 1.4rem; border-left: 1px solid var(--rule); }
-/* Words quoted from another item. .blyg-tk-gen is left unstyled, as the contract advises. */
+/* Passages written by AI. The margin says that this is the author's own statement. */
+.item-content div.blyg-tk-gen { margin-left: -1.4rem; padding-left: calc(1.4rem - 2px); border-left: 2px dotted var(--ink-soft); }
+.item-content span.blyg-tk-gen { text-decoration: var(--ink-soft) underline dotted 1px; text-underline-offset: .3rem; }
+.item-content div.blyg-tk-gen > :last-child { margin-bottom: 0; }
+.item-content div.blyg-tk-gen { margin-bottom: 1.1rem; }
+/* Words quoted from another item. */
 .item-content blockquote.blyg-transclusion { border-left: 2px solid var(--pencil); }
 /* The blyg's own notes in a thread: ordinary text, one after another. The line below each one links to the note. */
 .item-content blockquote.blyg-transclusion:not([data-blyg-origin], .blyg-partial) { margin: 1.8rem 0 0; padding: 1.8rem 0 0; border: 0; position: relative; }

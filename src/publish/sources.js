@@ -6,6 +6,7 @@ import path from "node:path";
 import { ITEM_ID, canonicalOrigin } from "../blyg/origin.js";
 import { paragraphsOf } from "../crosspost/text.js";
 import { PostError } from "./markdown.js";
+import { readMarks } from "./marks.js";
 
 export const NETWORKS = ["bluesky", "mastodon", "discord", "substack", "x", "linkedin"];
 const COPIES = ["text", "link"];
@@ -111,12 +112,14 @@ export function parsePost(id, source) {
     if (read === undefined) throw new PostError(`“${line.trim()}” is not a possible value. ${EXPECTED[key]}`);
     post[key === "keep at top" ? "top" : key] = read;
   }
-  const body = text.slice(match?.[0].length ?? 0).trim().normalize("NFC");
-  if (FORBIDDEN_TEXT.test(body) || !body.isWellFormed()) throw new PostError("The text has characters in it that are not text");
+  const written = text.slice(match?.[0].length ?? 0).trim().normalize("NFC");
+  if (FORBIDDEN_TEXT.test(written) || !written.isWellFormed()) throw new PostError("The text has characters in it that are not text");
+  // `body` still has signs where passages by the assistant begin and end; `plain` is what readers get.
+  const { text: body, plain, passages, problem: notReady } = readMarks(written);
   if (!post.kind && post.thread) post.kind = "fragment";
   // Only threads have a title, quote posts or answer them.
-  else if (!post.kind && (/^# /.test(body) || /^\s*!\[\[/m.test(body) || post.answers)) post.kind = "thread";
-  return { ...post, title: titleOf(body), body };
+  else if (!post.kind && (/^# /.test(plain) || /^\s*!\[\[/m.test(plain) || post.answers)) post.kind = "thread";
+  return { ...post, title: titleOf(plain), body, passages, notReady };
 }
 
 /** The heading a thread starts with, as plain text, or null. */
@@ -137,7 +140,7 @@ function threadTitled(words, posts) {
   throw new PostError(`No thread has “${words}” in its title or as its file name.${titled.length ? ` There are ${named(titled)}` : ""}`);
 }
 
-const plainName = (name) => name.trim().replace(/\.md$/i, "").normalize("NFC").toLowerCase();
+export const plainName = (name) => name.trim().replace(/\.md$/i, "").normalize("NFC").toLowerCase();
 const REFERENCE = /(!?\[\[)([^\]|\n]+?)(\s*(?:\|[^\]\n]*)?\]\])/g;
 
 /**

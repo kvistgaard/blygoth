@@ -1,0 +1,17 @@
+name: blygoth assistant
+description: Answer the requests to the writing assistant in the posts, and set these posts to draft
+inputs:
+  website:
+    description: Folder in which the website repository was checked out
+    default: website
+  folder:
+    description: Folder of the blyg inside the website repository
+    required: true
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      env:
+        BLYG_DATA: ${{ github.workspace }}/data
+        BLYG_FOLDER: ${{ github.workspace }}/${{ inputs.website }}/${{ inputs.folder }}
+      run: bash "$GITHUB_ACTION_PATH/../scripts/assistant.sh"

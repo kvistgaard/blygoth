@@ -94,6 +94,17 @@ export function sanitize(html, base) {
 const BOUNDARY = new Set(`p h1 h2 h3 h4 h5 h6 li ul ol dl dt dd blockquote pre div table thead tbody tfoot tr td th figure
   figcaption section article aside header footer details summary br hr`.split(/\s+/));
 
+/** Is every element in this HTML closed in it, and nothing closed that was not opened? */
+export function isBalanced(html) {
+  const open = [];
+  for (const { name, open: opens, close } of tokens(html)) {
+    if (name === undefined || VOID.has(name)) continue;
+    if (opens) open.push(name);
+    if (close && open.pop() !== name) return false;
+  }
+  return !open.length;
+}
+
 /** The lines of text in an item's HTML, joined by line feeds; on request with pictures' descriptions. */
 export function textContent(html, { describePictures = false } = {}) {
   const runs = [""];
@@ -191,7 +202,8 @@ export function picturesIn(html) {
   return found;
 }
 
-const HEADING = /^\s*<h([1-6])>([\s\S]*?)<\/h\1>/;
+// An assistant may have written the heading too.
+export const HEADING = /^(\s*(?:<div class="blyg-tk-gen">\s*)?<h([1-6])>)([\s\S]*?)(<\/h\2>)/;
 
 /** The heading an item opens with. Items have no title of their own (§5.3); this is for display only. */
 export function headingOf(html) {

@@ -15,6 +15,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - For Obsidian, a template for each thread, to look threads up by title
 - Settings for Obsidian in the template repository: new notes go to `posts`, templates come from `templates`
 
+- An optional writing assistant. Write `[TK]`, an instruction and `[/TK]` in a post, and Claude writes that passage. The post becomes a draft until you publish it yourself
+- Rules that blygoth checks in what the assistant writes, such as `max words: 80` or `never: seamless`, and standing rules in `assistant/rules.md`
+- A private record of each request in `assistant/log`: the instruction, everything sent and answered, the checks, a second opinion, and what you changed before publishing
+- Readers see which passages were written by AI, and the Blygger files name the model and the sources
+
 ### Changed
 
 - The front page shows what is new in a thread: how it opens, a link to the whole thread, the newest note and its date. The number of notes now includes the opening

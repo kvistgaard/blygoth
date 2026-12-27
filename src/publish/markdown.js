@@ -2,7 +2,11 @@
 // bracket forms (§10.1): a line `![[id]]` quotes an item, `[[id]]` links to one.
 import MarkdownIt from "../vendor/markdown-it.js";
 import { resolveUrl } from "../blyg/origin.js";
+import { PostError } from "./error.js";
 import { bakesOf, captionOf, escapeHtml, sanitize, textContent } from "./html.js";
+import { BLOCK, discloseIn } from "./marks.js";
+
+export { PostError };
 
 const ID = "[0-9a-hjkmnp-tv-z]{26}";
 const LABEL = "(?:[ \\t]*\\|((?:(?!\\]\\]).)*))?";
@@ -10,14 +14,6 @@ const DIRECTIVE = new RegExp(`^\\s*!\\[\\[(${ID})${LABEL}\\]\\]\\s*$`);
 const FIXED_VERSION = new RegExp(`^\\s*!\\[\\[${ID}@v\\d+${LABEL}\\]\\]\\s*$`);
 const LINK = new RegExp(`\\[\\[(${ID})${LABEL}\\]\\]`, "y");
 const AROUND = 32;
-
-/** Something the author has to change before this post can be published. */
-export class PostError extends Error {
-  constructor(message) {
-    super(message);
-    this.name = "PostError";
-  }
-}
 
 const labelOf = (text) => text?.trim() || null;
 
@@ -51,6 +47,18 @@ parser.block.ruler.before("fence", "blyg_directive", (state, line, _end, silent)
   return true;
 }, { alt: ["paragraph", "reference", "blockquote", "list"] });
 
+// Where a passage by the assistant begins and ends. The signs become elements at the very end.
+parser.block.ruler.before("fence", "blyg_passage", (state, line, _end, silent) => {
+  const text = state.src.slice(state.bMarks[line], state.eMarks[line]);
+  if (text !== BLOCK.open && text !== BLOCK.close) return false;
+  if (silent) return true;
+  state.line = line + 1;
+  const token = state.push("blyg_passage", "", 0);
+  token.map = [line, line + 1];
+  token.content = `${text}\n`;
+  return true;
+}, { alt: ["paragraph", "reference", "blockquote", "list"] });
+
 parser.inline.ruler.before("link", "blyg_link", (state, silent) => {
   LINK.lastIndex = state.pos;
   if (state.src[state.pos - 1] === "!") return false; // `![[id]]` within a line is ordinary text
@@ -65,6 +73,7 @@ parser.inline.ruler.before("link", "blyg_link", (state, silent) => {
 });
 
 parser.renderer.rules.blyg_directive = (tokens, index) => tokens[index].content;
+parser.renderer.rules.blyg_passage = (tokens, index) => tokens[index].content;
 parser.renderer.rules.blyg_link = (tokens, index) => {
   const { href, text } = tokens[index].meta;
   return `<a href="${escapeHtml(href)}">${escapeHtml(text)}</a>`;
@@ -130,11 +139,24 @@ function bake(target, label, selector) {
 
 const DRAFT_MARK = /\[\/?TK\]/;
 
+/** The words of a text in Markdown, as a reader sees them. */
+export const wordsOf = (markdown) => textContent(plain.render(markdown));
+
+/** The addresses and pictures in a text in Markdown. */
+export function addressesIn(markdown) {
+  const inline = plain.parse(markdown, {}).flatMap((token) => token.children ?? []);
+  return {
+    links: inline.filter(({ type }) => type === "link_open").map((token) => token.attrGet("href")),
+    pictures: inline.filter(({ type }) => type === "image").map((token) => token.attrGet("src")),
+  };
+}
+
 /**
  * `find(id)` gives what an id stands for, as `{ id, version, origin, html,
- * page, cited }`, or throws a PostError.
+ * page, cited }`, or throws a PostError. `passages` is how many passages by
+ * the assistant are marked in the text.
  */
-export function render(markdown, { origin, kind, find }) {
+export function render(markdown, { origin, kind, find, passages = 0 }) {
   const { tokens, lines } = parse(markdown);
   const transclusions = [];
   const links = [];
@@ -178,7 +200,7 @@ export function render(markdown, { origin, kind, find }) {
       }
     }
   }
-  return { html: parser.renderer.render(tokens, parser.options, {}), transclusions, links };
+  return { html: discloseIn(parser.renderer.render(tokens, parser.options, {}), passages), transclusions, links };
 }
 
 /**
