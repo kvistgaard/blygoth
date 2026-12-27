@@ -10,6 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - Copies on Discord, in the server and channel that you choose for each post
+- Copies on Nostr
 - `copies: link` to send only the title and the link of a post to the networks
 - Adding a note to a thread by the thread's title
 - `pin: now` to keep the current version of a post online for good

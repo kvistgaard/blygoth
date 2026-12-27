@@ -8,7 +8,7 @@ import { paragraphsOf } from "../crosspost/text.js";
 import { captionOf } from "./html.js";
 import { PostError } from "./markdown.js";
 
-export const NETWORKS = ["bluesky", "mastodon", "discord", "substack", "x", "linkedin"];
+export const NETWORKS = ["bluesky", "mastodon", "discord", "nostr", "substack", "x", "linkedin"];
 const COPIES = ["text", "link"];
 const KINDS = { note: "fragment", thread: "thread" };
 const STATES = { draft: "draft", publish: "publish", published: "publish", withdrawn: "withdrawn", withdraw: "withdrawn" };

@@ -7,6 +7,7 @@ import { buffer } from "./crosspost/buffer.js";
 import { chainOf, crosspost } from "./crosspost/engine.js";
 import { chosenChannels, discordChannels, unknownChannel } from "./crosspost/discord.js";
 import { mastodon } from "./crosspost/mastodon.js";
+import { nostr } from "./crosspost/nostr.js";
 import { sendMentions } from "./mentions/send.js";
 import { heldItems } from "./publish/items.js";
 
@@ -23,6 +24,10 @@ export function clientsFrom(env) {
     clients.push(mastodon({ server: env.MASTODON_SERVER, token: env.MASTODON_TOKEN }));
   }
   if (env.DISCORD_WEBHOOKS) clients.push(...discordChannels(env.DISCORD_WEBHOOKS));
+  if (env.NOSTR_PRIVATE_KEY) {
+    const relays = env.NOSTR_RELAYS?.split(/[\s,]+/).filter(Boolean);
+    clients.push(nostr({ privateKey: env.NOSTR_PRIVATE_KEY, ...(relays?.length && { relays }) }));
+  }
   if (env.BUFFER_API_KEY) clients.push(...buffer({ apiKey: env.BUFFER_API_KEY, networks: VIA_BUFFER }));
   return clients;
 }

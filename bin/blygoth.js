@@ -46,7 +46,7 @@ Environment:
                           set by GitHub's workflow; an issue is opened for each mention
   SHARE_WAIT              seconds to wait for new posts to come online (default: 0)
   BLUESKY_HANDLE, BLUESKY_APP_PASSWORD, MASTODON_SERVER, MASTODON_TOKEN,
-  DISCORD_WEBHOOKS, BUFFER_API_KEY
+  DISCORD_WEBHOOKS, NOSTR_PRIVATE_KEY, NOSTR_RELAYS, BUFFER_API_KEY
                           accounts to send copies to; leave out what you do not use`;
 
 const sourceOf = (env) => env.BLYG_SOURCE ?? ".";

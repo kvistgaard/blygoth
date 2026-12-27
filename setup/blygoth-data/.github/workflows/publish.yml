@@ -35,4 +35,6 @@ jobs:
           MASTODON_SERVER: ${{ vars.MASTODON_SERVER }}
           MASTODON_TOKEN: ${{ secrets.MASTODON_TOKEN }}
           DISCORD_WEBHOOKS: ${{ secrets.DISCORD_WEBHOOKS }}
+          NOSTR_PRIVATE_KEY: ${{ secrets.NOSTR_PRIVATE_KEY }}
+          NOSTR_RELAYS: ${{ vars.NOSTR_RELAYS }}
           BUFFER_API_KEY: ${{ secrets.BUFFER_API_KEY }}
