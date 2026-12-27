@@ -12,6 +12,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Copies on Discord, in the server and channel that a post chooses, or in the default one
 - A thread can be named by its title, or a part of it, when you add a note
 - For Obsidian, a template for each thread, to look threads up by title
+- Settings for Obsidian in the template repository: new notes go to `posts`, templates come from `templates`
 
 ### Fixed
 
