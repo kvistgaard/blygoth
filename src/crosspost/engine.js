@@ -146,7 +146,7 @@ async function perform(action, { item, client, record, before, save, fetchUrl, n
   delete record.attempt;
   if (record.unconfirmed) record.postedAt = now;
   else settled(record);
-  return {};
+  return posted.note ? { note: posted.note } : {};
 }
 
 /** What comes before the note `id` in a thread: the thread itself, then its own earlier notes. */

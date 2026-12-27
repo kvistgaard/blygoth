@@ -44,4 +44,5 @@ jobs:
           BLUESKY_APP_PASSWORD: ${{ secrets.BLUESKY_APP_PASSWORD }}
           MASTODON_SERVER: ${{ vars.MASTODON_SERVER }}
           MASTODON_TOKEN: ${{ secrets.MASTODON_TOKEN }}
+          DISCORD_WEBHOOKS: ${{ secrets.DISCORD_WEBHOOKS }}
           BUFFER_API_KEY: ${{ secrets.BUFFER_API_KEY }}

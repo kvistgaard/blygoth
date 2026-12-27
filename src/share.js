@@ -5,6 +5,7 @@ import { parseItem } from "./blyg/item.js";
 import { bluesky } from "./crosspost/bluesky.js";
 import { buffer } from "./crosspost/buffer.js";
 import { chainOf, crosspost } from "./crosspost/engine.js";
+import { chosenChannels, discordChannels, unknownChannel } from "./crosspost/discord.js";
 import { mastodon } from "./crosspost/mastodon.js";
 import { sendMentions } from "./mentions/send.js";
 import { heldItems } from "./publish/items.js";
@@ -21,6 +22,7 @@ export function clientsFrom(env) {
   if (env.MASTODON_SERVER && env.MASTODON_TOKEN) {
     clients.push(mastodon({ server: env.MASTODON_SERVER, token: env.MASTODON_TOKEN }));
   }
+  if (env.DISCORD_WEBHOOKS) clients.push(...discordChannels(env.DISCORD_WEBHOOKS));
   if (env.BUFFER_API_KEY) clients.push(...buffer({ apiKey: env.BUFFER_API_KEY, networks: VIA_BUFFER }));
   return clients;
 }
@@ -47,6 +49,7 @@ export function liveCheck({ fetchUrl, waitMs = 0, wait = sleep, now = () => Date
 
 /** `documents` is what is published and `posts` what was written, both by id. */
 export async function share({ documents, posts, settings, clients, store, fetchUrl, isLive, now = Date.now() }) {
+  const ledger = await store.read("copies", {});
   const list = [...documents.values()]
     // Earlier notes first, so that a later one finds the copy it answers.
     .sort((a, b) => a.created.localeCompare(b.created) || b.kind.localeCompare(a.kind) || a.id.localeCompare(b.id))
@@ -56,11 +59,14 @@ export async function share({ documents, posts, settings, clients, store, fetchU
       return {
         item: { ...doc, language: post?.language ?? settings.language },
         // A post whose file is gone is left alone.
-        networks: post?.networks ?? [],
+        networks: post ? [...post.networks.filter((name) => name !== "discord"), ...chosenChannels(post, ledger[doc.id], clients)] : [],
         follows: thread ? chainOf(thread, doc.id) : [],
       };
     });
-  const copies = await crosspost({ posts: list, clients, store, isLive, fetchUrl, now });
+  const channels = clients.some((client) => client.name.startsWith("discord:"))
+    ? list.flatMap(({ item, networks }) => [...networks, ...Object.keys(ledger[item.id] ?? {})]).filter((name) => name.startsWith("discord:")) : [];
+  const unknown = [...new Set(channels)].filter((name) => !clients.some((client) => client.name === name));
+  const copies = await crosspost({ posts: list, clients: [...clients, ...unknown.map((name) => unknownChannel(name, clients))], store, isLive, fetchUrl, now });
 
   const mentioning = [];
   const told = await store.read("sent", {});

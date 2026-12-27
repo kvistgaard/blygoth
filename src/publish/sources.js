@@ -6,7 +6,7 @@ import path from "node:path";
 import { ITEM_ID, canonicalOrigin } from "../blyg/origin.js";
 import { PostError } from "./markdown.js";
 
-export const NETWORKS = ["bluesky", "mastodon", "substack", "x", "linkedin"];
+export const NETWORKS = ["bluesky", "mastodon", "discord", "substack", "x", "linkedin"];
 const KINDS = { note: "fragment", thread: "thread" };
 const STATES = { draft: "draft", publish: "publish", published: "publish", withdrawn: "withdrawn", withdraw: "withdrawn" };
 const ALPHABET = "0123456789abcdefghjkmnpqrstvwxyz";
@@ -53,6 +53,8 @@ const READERS = {
     const names = words(value.toLowerCase());
     return names.every((name) => NETWORKS.includes(name)) ? names : undefined;
   },
+  // Which channels, by the names given to them. Without this line it is the first.
+  discord: (value) => words(value.toLowerCase()),
   // The name of the thread's file, or its id.
   thread: (value) => value.replace(/^\[\[(.+?)(?:\|.*)?\]\]$/, "$1"),
   "keep at top": isYes,
@@ -88,7 +90,7 @@ export function parsePost(id, source) {
   if (!match && (SETTING.test(first) || (/^[-–—]+\s*$/.test(first) && SETTING.test(second)))) {
     throw new PostError("The settings at the top need a line with exactly three hyphens (---) above and below them");
   }
-  const post = { id, kind: null, state: "draft", note: null, networks: [], thread: null, top: false, pin: [], language: null, topics: [], answers: null };
+  const post = { id, kind: null, state: "draft", note: null, networks: [], discord: [], thread: null, top: false, pin: [], language: null, topics: [], answers: null };
   // Obsidian writes a list with one value on each line.
   const settings = (match?.[1] ?? "").replace(/\n[ \t]*-[ \t]+(["']?)(.*?)\1[ \t]*(?=\n)/g, " $2");
   for (const line of settings.split("\n")) {

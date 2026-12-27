@@ -1,9 +1,9 @@
 // Talking to the networks the owner has accounts on.
 export class NetworkError extends Error {
-  /** `retry`: trying again later may work. `unsure`: the network may have acted anyway. */
-  constructor(message, { status = 0, retry = false, unsure = false, retryAfterMs = 0 } = {}) {
+  /** `code` is the network's own. `retry`: trying again later may work. `unsure`: the network may have acted anyway. */
+  constructor(message, { status = 0, code = null, retry = false, unsure = false, retryAfterMs = 0 } = {}) {
     super(message);
-    Object.assign(this, { name: "NetworkError", status, retry, unsure, retryAfterMs });
+    Object.assign(this, { name: "NetworkError", status, code, retry, unsure, retryAfterMs });
   }
 }
 
@@ -28,6 +28,7 @@ export async function call(url, { method = "GET", headers = {}, json, body, expe
   const detail = data?.message ?? data?.error ?? "";
   throw new NetworkError(`${new URL(url).host} answered ${response.status}${detail ? `: ${detail}` : ""}`, {
     status: response.status,
+    code: data?.code ?? null,
     retry: response.status === 429 || response.status >= 500,
     unsure: method !== "GET" && response.status >= 500,
     retryAfterMs: retryAfter(response.headers),

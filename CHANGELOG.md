@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Copies on Discord, in the server and channel that a post chooses, or in the default one
+
 ### Fixed
 
 - The regular check now also starts where GitHub's own timer does not: Dependabot starts it every three hours
