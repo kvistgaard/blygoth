@@ -614,8 +614,8 @@ test("lists who responded to a post, only on its page and only when switched on"
   const { page, rest, item, note } = seen.true;
   const lines = [...page.matchAll(/<li>(.*?) · <time/g)].map(([, line]) => line);
   assert.deepEqual(lines, [
-    `Quoted by <a href="${OTHER}f/1/"><bdi>&lt;b&gt;N1&lt;/b&gt;</bdi></a> at other.example`,
-    `Quoted by <a href="${OTHER}f/2/"><bdi>&lt;b&gt;N2&lt;/b&gt;</bdi></a> at other.example`,
+    `Quoted by <a href="${OTHER}f/1/"><bdi>&lt;b&gt;N1&lt;/b&gt;</bdi></a>`,
+    `Quoted by <a href="${OTHER}f/2/"><bdi>&lt;b&gt;N2&lt;/b&gt;</bdi></a>`,
     `Mentioned by <a href="${OTHER}f/7/">other.example</a> · about <a href="#note-${ID.b}">a note</a>`,
     `Quoted in <a href="${ME}t/${ID.d}/">See this: A thread Opening. A note.</a>`,
   ]);

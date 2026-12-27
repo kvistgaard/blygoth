@@ -238,7 +238,7 @@ ${note ? `<p class="version-note">“${escapeHtml(note)}”</p>\n` : ""}`;
     const theirs = targets.flatMap(([id, about]) => (responses.get(id) ?? []).map((response) => ({ ...response, about })))
       .sort((a, b) => String(a.at).localeCompare(String(b.at)))
       .map(({ page: address, word, at, name, host, about: which }) =>
-        `<li>${word} by ${link(address, name ? `<bdi>${escapeHtml(name)}</bdi>` : escapeHtml(host))}${name ? ` at ${escapeHtml(host)}` : ""}${which} · ${date(at)}</li>`);
+        `<li>${word} by ${link(address, name ? `<bdi>${escapeHtml(name)}</bdi>` : escapeHtml(host))}${which} · ${date(at)}</li>`);
     const own = [...documents.values()].filter((other) => other.id !== doc.id && other.kind !== "withdrawn" && !isNoteIn(doc, other))
       .flatMap((other) => {
         const word = useOf(other, doc);
