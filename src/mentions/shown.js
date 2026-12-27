@@ -24,7 +24,7 @@ export function shownResponses(mentions = {}) {
     if (status !== "verified" || kind !== "response" || hidden || !page) continue;
     const list = shown.get(target) ?? [];
     shown.set(target, list);
-    list.push({ page, word: wordFor(mention), at, name: claimedName(source.author), host: new URL(source.origin).hostname });
+    list.push({ page, blyg: source.origin, word: wordFor(mention), at, name: claimedName(source.author), host: new URL(source.origin).hostname });
   }
   for (const list of shown.values()) list.sort((a, b) => String(a.at).localeCompare(String(b.at)));
   return shown;
