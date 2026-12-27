@@ -88,6 +88,12 @@ ${body.replaceAll(`src="${escapeHtml(origin)}media/`, `src="${up}media/`)}
   /** Does this quote show one of the notes written for this thread? */
   const isOwnNote = (bake, thread) => !bake.origin && !bake.partial && about(bake.id).thread === thread;
 
+  /** Says that a note in a thread is not as it was added, if the thread shows its current version. */
+  function changed({ id, version }) {
+    const note = documents.get(id);
+    return note.version === version && note.updated !== note.created ? link(pageOf(note), `changed ${date(note.updated)}`) : "";
+  }
+
   /** The post with a line under each quote that says where it comes from. */
   function withSources(doc) {
     let html = doc.content_html;
@@ -104,7 +110,7 @@ ${body.replaceAll(`src="${escapeHtml(origin)}media/`, `src="${up}media/`)}
         const source = documents.get(id);
         if (!source) continue;
         const words = label ? escapeHtml(label) : date(source.created);
-        line = [source.kind === "withdrawn" ? words : link(pageOf(source), words), alsoOn(id, "Also on")].filter(Boolean).join(" · ");
+        line = [source.kind === "withdrawn" ? words : link(pageOf(source), words), isOwnNote(bakes[i], doc.id) && changed(bakes[i]), alsoOn(id, "Also on")].filter(Boolean).join(" · ");
       }
       html = `${html.slice(0, innerEnd)}<p class="provenance">${line}</p>\n${html.slice(innerEnd)}`;
       if (isOwnNote(bakes[i], doc.id)) html = `${html.slice(0, start)}<blockquote id="${placeOf(id)}"${html.slice(start + "<blockquote".length)}`;
@@ -130,7 +136,7 @@ ${body.replaceAll(`src="${escapeHtml(origin)}media/`, `src="${up}media/`)}
     const start = withSources({ ...doc, content_html: newest ? firstBlocks(opening, OPENING) : opening });
     if (!newest) return start;
     const note = documents.get(newest.id);
-    const line = [link(`${pageOf(doc)}#${placeOf(newest.id)}`, date(note.created)), alsoOn(newest.id, "Also on")].filter(Boolean).join(" · ");
+    const line = [link(`${pageOf(doc)}#${placeOf(newest.id)}`, date(note.created)), changed(newest), alsoOn(newest.id, "Also on")].filter(Boolean).join(" · ");
     return `${start}<p class="whole-thread">${link(pageOf(doc), "Read the whole thread")}</p>
 ${doc.content_html.slice(newest.start, newest.innerEnd)}<p class="provenance">${line}</p>
 </blockquote>
