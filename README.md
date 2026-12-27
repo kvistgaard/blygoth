@@ -8,7 +8,7 @@ You write posts in the app or directly on GitHub, and blygoth publishes them as 
 
 There are two ways to write and publish:
 
-- **On GitHub**, available now: a post is a Markdown file in your repository. You can write it in GitHub's editor, also in a phone's browser.
+- **On GitHub**, available now: a post is a Markdown file in your repository. You can write it in GitHub's editor, also in a phone's browser, or in Obsidian.
 - **In the app**, in development: this will be the main way, on Android and desktop. Writing on GitHub will stay possible beside it.
 
 Blygoth runs on GitHub, without a server, or on any computer with Node.js.
@@ -18,21 +18,24 @@ Blygoth runs on GitHub, without a server, or on any computer with Node.js.
 
 ## Setup
 
-You need a GitHub account and Git on your computer. The commands below work in a terminal on Mac and Linux, and in Git Bash on Windows. Write your GitHub name wherever you see `you`.
+You do this once. You need a GitHub account and Git on your computer; on Windows, use Git Bash for the commands. Write your GitHub name wherever you see `you`.
 
-Blygoth works with two repositories:
+Blygoth works with two repositories: a private one with **your posts** and settings, and **your website**, which [GitHub Pages](https://docs.github.com/en/pages/quickstart) shows as a site.
 
-- **your posts**: a private repository with your posts, drafts and settings
-- **your website**: a repository that [GitHub Pages](https://docs.github.com/en/pages/quickstart) shows as a site; blygoth writes the pages there
+Four steps:
 
-### 1. Prepare the website
+<details>
+<summary>1. Prepare the website</summary>
 
 Skip this step if you already have a site on GitHub Pages.
 
 1. [Create a public repository](https://github.com/new) with the name `you.github.io`, and turn on **Add README**.
 2. In that repository, open **Settings → Pages**. Under **Branch**, choose `main` and `/ (root)`, and save.
 
-### 2. Create the repository for your posts
+</details>
+
+<details>
+<summary>2. Create the repository for your posts</summary>
 
 1. [Create a private repository](https://github.com/new) with the name `my-blyg`, and turn on **Add README**.
 2. Copy the template into it:
@@ -62,9 +65,12 @@ Skip this step if you already have a site on GitHub Pages.
    cd ..
    ```
 
-### 3. Let blygoth write to the website
+</details>
 
-1. Make a key. This writes two files, `blyg-key` and `blyg-key.pub`:
+<details>
+<summary>3. Let blygoth write to the website</summary>
+
+1. Make a key, which is two files:
 
    ```bash
    ssh-keygen -t ed25519 -N "" -f blyg-key
@@ -79,101 +85,122 @@ Skip this step if you already have a site on GitHub Pages.
    | `WEBSITE_REPOSITORY` | `you/you.github.io` |
    | `WEBSITE_FOLDER` | `blyg`, or `docs/blyg` if GitHub Pages shows the folder `docs` |
 
-5. Delete both files from your computer: `rm blyg-key blyg-key.pub`
+5. Delete both files: `rm blyg-key blyg-key.pub`
 6. Test the key: in the repository with your posts, open **Actions → Test the website key → Run workflow**. A green tick means that it works.
 
-### 4. Switch publishing on
+</details>
 
-On the same **Variables** tab, add `BLYG_PUBLISH` with the value `yes`. Until then, blygoth only says what it would publish.
+<details>
+<summary>4. Switch publishing on</summary>
 
-### 5. Write your first post
+On the same **Variables** tab, add `BLYG_PUBLISH` with the value `yes`. Your blyg goes online with your first published post.
 
-Open the repository with your posts. Its page shows [how to write and publish](setup/blygoth-data/README.md). Your blyg goes online with your first published post.
+</details>
+
+## Write
+
+A post is a Markdown file in the folder `posts`, with a few settings at the top:
+
+```markdown
+---
+state: publish
+networks: bluesky mastodon
+---
+> every present is burdened with the problems of redescribing its past and reprojecting its future.
+
+— Luhmann
+```
+
+It goes online a few minutes after you save it on GitHub. Without `state: publish` it stays a draft. A post that starts with a title (`# Title`) is a thread, and you can add notes to it later.
+
+- **On GitHub:** the page of the repository with your posts has buttons for a new note, a new thread and a note in a thread.
+- **In Obsidian:** open that repository as a vault of its own. Make a note in `posts`, run the command **Templates: Insert template** and choose one. Each thread gets its own template, named after its title. Commit and push to publish.
+
+If a post has a mistake in it, GitHub sends you an e-mail, and the page of the run under **Actions** says what to correct.
+
+| To | Write |
+|---|---|
+| add a note to a thread | `thread:` and any part of the thread's title |
+| send copies | `networks:` and any of `bluesky`, `mastodon`, `discord`, `substack`, `x`, `linkedin` |
+| change a post | your changes in its file, and `note:` with what changed |
+| take a post down | `state: withdrawn`; deleting the file changes nothing online |
+| show a picture | `![what it shows](../pictures/name.jpg)`, with the file in `pictures` |
+| link to a post of yours | `[[name-of-its-file]]` |
+
+<details>
+<summary>More you can do in a post</summary>
+
+| To | Write |
+|---|---|
+| quote a post in a thread | `![[name-of-its-file]]` on its own line; for a part of it, add the words on the next line after `>` |
+| keep a post at the top | `keep at top: yes` |
+| keep version 1 online for good | `pin: 1`, while it is the newest version; a pin can't be taken back |
+| answer a page or post, in a thread | `answers:` and its address |
+| set the language | `language: bg` |
+| give topics for the metadata | `topics:` and addresses of concepts |
+
+</details>
+
+Blygoth adds a line with an `id` to each published post. Leave it there, but delete it if you copy the file for a new post. Places and other private data are removed from pictures.
 
 Everything below is optional.
 
 ## Social networks
 
-Blygoth can send a copy of a post to the networks you choose. Save the keys of those you use in the repository with your posts, under **Settings → Secrets and variables → Actions**:
+To send copies, save the keys of your networks in the repository with your posts, under **Settings → Secrets and variables → Actions**.
+
+<details>
+<summary>Keys for each network</summary>
 
 | Network | Secret | Variable | Where to get the key |
 |---|---|---|---|
-| Bluesky | `BLUESKY_APP_PASSWORD` | `BLUESKY_HANDLE`, such as `you.bsky.social` | In Bluesky: **Settings → Privacy and security → App passwords** |
-| Mastodon | `MASTODON_TOKEN` | `MASTODON_SERVER`, such as `https://mastodon.social` | On your server: **Preferences → Development → New application**, with the scopes `read`, `write:statuses` and `write:media` |
-| Substack Notes, X, LinkedIn | `BUFFER_API_KEY` | | Connect the networks in [Buffer](https://buffer.com/), then create a key on its [API page](https://publish.buffer.com/settings/api). The key expires after a year at most. |
+| Bluesky | `BLUESKY_APP_PASSWORD` | `BLUESKY_HANDLE`, such as `you.bsky.social` | **Settings → Privacy and security → App passwords** |
+| Mastodon | `MASTODON_TOKEN` | `MASTODON_SERVER`, such as `https://mastodon.social` | **Preferences → Development → New application**, with the scopes `read`, `write:statuses` and `write:media` |
+| Discord | `DISCORD_WEBHOOKS`, one line per channel: `server/channel: webhook address` | | **Server Settings → Integrations → Webhooks** |
+| Substack Notes, X, LinkedIn | `BUFFER_API_KEY` | | [Buffer's API page](https://publish.buffer.com/settings/api), after you connect the networks there. The key expires after a year at most. |
 
-Then name the networks in each post that should have copies. The copies behave differently:
+</details>
 
-| Network | When you change the post | When you withdraw the post | Threads |
-|---|---|---|---|
-| Bluesky | the copy stays as it was | the copy is deleted | each note replies to the one before |
-| Mastodon | the copy is edited | the copy is deleted | each note replies to the one before |
-| Substack Notes, X, LinkedIn | the copy stays as it was | you delete the copy by hand | each note is a separate post |
+On Discord, copies go to the first channel in your list. To choose others, write `discord: server/channel` in the post.
 
-On X, a copy has up to 280 characters, the limit of a free account.
+When you change a post, its copies on Mastodon and Discord change too. When you withdraw it, blygoth deletes the copies, except those sent through Buffer, which you delete by hand. On X, a copy has up to 280 characters.
 
-## Reader
+## Reader and mentions
 
-You can follow blygs, their public lists, and RSS and Atom feeds. In the repository with your posts, open **Actions → Follow → Run workflow** and enter the address. The page of the finished run lists everything you follow, each with a key. To stop following something, enter its key in the second field.
+To follow a blyg or an RSS or Atom feed, open **Actions → Follow → Run workflow** in the repository with your posts and enter the address. Every few hours, blygoth saves the new posts in `data/timeline.json`. The app will show them; until then there is only the file.
 
-Blygoth looks for new posts about every 15 minutes and saves them in the folder `data`. The newest are listed in `data/timeline.json`. The app will show them; until then there is only the file.
-
-## Mentions
-
-Blygoth looks for posts that respond to, quote, fork or link to yours. It looks in the blygs you follow and in those listed on [blygger.com](https://blygger.com/). For each new one it opens an issue in the repository with your posts, with links to both posts, and GitHub notifies you. Close the issue once you have seen it.
-
-The full list is in `data/mentions.json`. For a knowledge graph there is also `data/mentions.jsonld`, which says which post elsewhere mentions which post of yours, and how. A mention that is taken back disappears from it.
+Blygoth also looks for posts that respond to, quote, fork or link to yours, in the blygs you follow and in those listed on [blygger.com](https://blygger.com/). For each new one it opens an issue in the repository with your posts, and GitHub notifies you.
 
 ## Metadata
 
-Each page describes its post in JSON-LD. The file `posts.jsonld` holds the descriptions of all posts, for a knowledge graph to load.
+Each page describes its post in JSON-LD, with [schema.org](https://schema.org/) and Dublin Core. The file `posts.jsonld` holds the descriptions of all posts, for a knowledge graph to load. In the repository with your posts, `data/mentions.jsonld` says which posts elsewhere mention yours.
 
-| About | The metadata gives |
-|---|---|
-| each post | `schema:name`, `schema:genre`, `schema:datePublished`, `schema:dateModified`, `schema:version`, `schema:author`, `schema:isPartOf` |
-| its topics | `dcterms:subject` |
-| other posts and works | `schema:sharedContent` for a quote, `schema:parentItem` for the post answered, `dcterms:references` for a link |
-| its copies | `schema:workExample`, with the version each was made from |
-| a withdrawn post | `schema:creativeWorkStatus`, and nothing of its text |
-
-## More settings
-
-These can be added to `settings.json`:
-
-| Setting | What it does |
-|---|---|
-| `works` | Sites with your other works, as a list such as `[{ "prefix": "https://example.com/essays/" }]`. Links to them are recorded in the metadata. |
-| `labels` | The names in the metadata of a withdrawn post and of one without words, such as `{ "withdrawn": "Withdrawn post", "untitled": "Post" }`. |
-| `link_to_blygoth` | `false` names blygoth in the footer without a link. |
+Links to your other works are recorded too, if you list their sites in `settings.json`: `"works": [{ "prefix": "https://example.com/essays/" }]`.
 
 ## On a computer
 
-Blygoth also runs without GitHub. You need Node.js 22 or later. There are no packages to install.
+Blygoth also runs without GitHub, with Node.js 22 or later. There are no packages to install.
+
+<details>
+<summary>Commands</summary>
 
 ```bash
 git clone https://github.com/kvistgaard/blygoth
 cp -r blygoth/setup/blygoth-data my-blyg   # your posts and settings
 cd my-blyg
 export BLYG_FOLDER=../my-site              # where the site is written
+node ../blygoth/bin/blygoth.js new         # starts a note
+node ../blygoth/bin/blygoth.js publish     # writes the site
+node ../blygoth/bin/blygoth.js             # lists all commands
 ```
 
-Fill in `settings.json` as in [step 2](#2-create-the-repository-for-your-posts). Then use the commands from the folder `my-blyg`:
+Fill in `settings.json` as in step 2 of the setup before you publish.
 
-```bash
-node ../blygoth/bin/blygoth.js new                                # starts a note
-node ../blygoth/bin/blygoth.js new --thread                       # starts a thread
-node ../blygoth/bin/blygoth.js publish                            # writes the site
-node ../blygoth/bin/blygoth.js share                              # sends copies of posts that are online
-node ../blygoth/bin/blygoth.js follow https://blyg.blygger.org/   # follows a blyg or a feed
-node ../blygoth/bin/blygoth.js check                              # fetches new posts and looks for mentions
-```
-
-Without a command, `blygoth.js` lists all commands and the environment variables for folders and accounts.
+</details>
 
 ## Roadmap
 
 - App for Android and desktop
-- Cross-post to Discord
 - Alerts on your phone
 - Publishing on Nostr
 
