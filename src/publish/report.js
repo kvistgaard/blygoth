@@ -5,9 +5,10 @@ const nameOf = (id, posts) => posts.get(id)?.name ?? id;
 const drafts = ({ posts }) => [...posts.values()].filter((post) => post.state === "draft");
 const sentence = (text) => (/[.!?]$/.test(text) ? text : `${text}.`);
 
-export function consoleLines({ events, problems, warnings, posts }) {
+export function consoleLines({ events, pinned, problems, warnings, posts }) {
   return [
     ...events.map(({ id, version, kind }) => `${kind === "withdrawn" ? "Withdrew" : "Published"} ${nameOf(id, posts)}, version ${version}`),
+    ...pinned.map(({ id, version }) => `Pinned ${nameOf(id, posts)}, version ${version}: it stays online for good`),
     ...warnings.map(({ id, message }) => `Note on ${id}: ${message}`),
     ...problems.map(({ id, message }) => `Not published: ${id}: ${message}`),
   ];
@@ -23,7 +24,7 @@ export function annotations({ problems, warnings }) {
 }
 
 export function summary(result, { trial = false } = {}) {
-  const { events, problems, warnings, posts, documents } = result;
+  const { events, pinned, problems, warnings, posts, documents } = result;
   const list = (title, lines) => (lines.length ? `### ${title}\n\n${lines.map((line) => `- ${line}`).join("\n")}\n\n` : "");
   const page = (id) => (trial ? `**${nameOf(id, posts)}**` : `[${nameOf(id, posts)}](${pageOf(documents.get(id))})`);
   const shown = events.filter(({ kind }) => kind !== "withdrawn");
@@ -32,6 +33,8 @@ export function summary(result, { trial = false } = {}) {
     list("Not published, because something is wrong", problems.map(({ id, message }) => `**${id}**: ${sentence(message)}`)),
     list(trial ? "Ready to publish" : "Published", shown.map(({ id, kind, version }) =>
       `${page(id)}, ${kind === "thread" ? "a thread" : "a note"}${version > 1 ? `, version ${version}` : ""}`)),
+    list(trial ? "Ready to pin" : "Pinned: online for good, and this can't be taken back", pinned.map(({ id, version }) =>
+      (trial ? `**${nameOf(id, posts)}**, version ${version}` : `[${nameOf(id, posts)}, version ${version}](${pageOf(documents.get(id))}v${version}/)`))),
     list("Withdrawn", gone.map(({ id }) => page(id))),
     list("Drafts", drafts(result).map(({ name }) => `**${name}**: write \`state: publish\` at the top when it is ready`)),
     list("Good to know", warnings.map(({ id, message }) => `**${id}**: ${sentence(message)}`)),

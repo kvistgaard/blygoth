@@ -8,11 +8,12 @@ import { pageOf, parseItem } from "../blyg/item.js";
 import { ITEM_ID } from "../blyg/origin.js";
 import { syndicationOf } from "../crosspost/engine.js";
 import { buildFeed, buildIndex, buildManifest } from "./feed.js";
+import { historyOf } from "./history.js";
 import { heldItems, publishPosts } from "./items.js";
 import { FILE as METADATA_FILE, buildMetadata, combined } from "./metadata.js";
 import { metadataProblems } from "./metadata-check.js";
 import { buildPages, subtitleText } from "./pages.js";
-import { keepId, keepTemplates, readPosts, readSettings } from "./sources.js";
+import { keepRecord, keepTemplates, readPosts, readSettings } from "./sources.js";
 
 const SITE = path.join(path.dirname(fileURLToPath(import.meta.url)), "../site");
 const json = (value) => `${JSON.stringify(value, null, 2)}\n`;
@@ -69,8 +70,8 @@ export async function publish({ folder, output, store, trial = false, commit = n
     if (post.isGuess && documents.get(post.id)?.page.startsWith("t/")) post.kind = "thread";
   }
   const held = await heldItems(store);
-  const { events, problems, warnings, pictures } = await publishPosts({
-    posts, documents, pins, held, settings, folder, now,
+  const { events, pinned, problems, warnings, pictures } = await publishPosts({
+    posts, documents, pins, held, settings, folder, history: historyOf(output), now,
     records: await recordsFor(folder, [...posts.values()].flatMap((post) => post.passages.map(({ record }) => record))),
   });
 
@@ -110,7 +111,10 @@ export async function publish({ folder, output, store, trial = false, commit = n
   if (faults.length) throw new Error(`Nothing was written, because the metadata is not right:\n${faults.join("\n")}`);
 
   if (!trial) {
-    for (const { id } of events) if (posts.get(id).isNew || posts.get(id).threadFile) await keepId(folder, posts.get(id));
+    const isPublished = new Set(events.map(({ id }) => id));
+    for (const post of posts.values()) {
+      if (post.isSettled || (isPublished.has(post.id) && (post.isNew || post.threadFile))) await keepRecord(folder, post);
+    }
     await keepTemplates(folder, posts);
     for (const { id, version, kind } of events) {
       if (kind === "withdrawn") continue;
@@ -132,7 +136,7 @@ export async function publish({ folder, output, store, trial = false, commit = n
     id: posts.get(id)?.name ?? id,
     message: [...posts.values()].reduce((text, post) => text.replaceAll(post.id, post.name), message),
   });
-  return { events, problems: [...unreadable, ...problems.map(named)], warnings: [...warnings, ...metadata.warnings].map(named), written, documents, posts, settings };
+  return { events, pinned, problems: [...unreadable, ...problems.map(named)], warnings: [...warnings, ...metadata.warnings].map(named), written, documents, posts, settings };
 }
 
 /** Pictures go with a withdrawn post, unless another post or a pinned version shows them. */

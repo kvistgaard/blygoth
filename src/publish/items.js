@@ -41,12 +41,14 @@ const sameTarget = (a, b) => a === b || Boolean(a && b && (a.url ?? null) === (b
 /**
  * `documents` (id → item) and `pins` (`id/vN` → pinned file) are what is
  * published now; both are updated in place. A post that cannot be published
- * stays as it was. Returns what was published, the problems and new pictures.
+ * stays as it was. Returns what was published and pinned, the problems and new
+ * pictures. `isSettled` on a post says that all it asked to pin is pinned.
  */
-export async function publishPosts({ posts, documents, pins, held, settings, folder, records = new Map(), now = Date.now() }) {
+export async function publishPosts({ posts, documents, pins, held, settings, folder, history, records = new Map(), now = Date.now() }) {
   const { origin } = settings;
   const at = new Date(now).toISOString().replace(/\.\d+Z$/, "Z");
   const events = [];
+  const pinned = [];
   const problems = [];
   const warnings = [];
   const pictures = new Map();
@@ -179,21 +181,45 @@ export async function publishPosts({ posts, documents, pins, held, settings, fol
     }, note);
   }
 
-  function pin(post) {
+  /** An earlier version as it was online, with the pictures it needs. */
+  async function recall(doc, entry) {
+    const found = await history.version(doc, entry);
+    if (!found) throw new PostError(`Version ${entry.version} can no longer be pinned, because the website's repository does not have it`);
+    if (found.kind === "withdrawn") throw new PostError(`Version ${entry.version} says that the post was withdrawn, so there is nothing to pin`);
+    const files = new Map();
+    for (const { src } of picturesIn(found.content_html)) {
+      if (!src.startsWith(`${origin}media/`)) continue;
+      const name = src.slice(origin.length);
+      const bytes = await history.file(name);
+      if (!bytes) throw new PostError(`Version ${entry.version} can no longer be pinned, because its picture ${name} is gone`);
+      files.set(name, bytes);
+    }
+    for (const [name, bytes] of files) pictures.set(name, bytes);
+    return found;
+  }
+
+  async function pin(post) {
     const doc = documents.get(post.id);
-    for (const version of post.pin) {
-      const entry = doc?.changelog.find((e) => e.version === version);
-      if (!entry || entry.pinned) continue; // not there yet, or done
-      if (doc.version !== version) throw new PostError(`Version ${version} can no longer be pinned; only the newest one can`);
-      if (doc.kind === "withdrawn") throw new PostError("A withdrawn version cannot be pinned");
-      const { blyg, id, kind, author, content_md, content_html, content_hash, transclusions, generated, links, stub_of } = doc;
-      pins.set(`${id}/v${version}`, {
-        blyg, id, kind, version, at: entry.at, note: entry.note, pinned: true, origin, ...(author && { author }),
+    if (!doc || !post.pin.length) return;
+    for (const wanted of new Set(post.pin.map((version) => (version === "now" ? doc.version : version)))) {
+      const entry = doc.changelog.find((e) => e.version === wanted);
+      if (!entry) {
+        warnings.push({ id: post.id, message: `There is no version ${wanted} yet. It will be pinned when there is` });
+        continue;
+      }
+      if (entry.pinned) continue;
+      if (doc.version === wanted && doc.kind === "withdrawn") throw new PostError("A withdrawn version cannot be pinned");
+      const { blyg, id, kind, author, content_md, content_html, content_hash, transclusions, generated, links, stub_of } =
+        doc.version === wanted ? doc : await recall(doc, entry);
+      pins.set(`${id}/v${wanted}`, {
+        blyg, id, kind, version: wanted, at: entry.at, note: entry.note, pinned: true, origin, ...(author && { author }),
         content_md, content_html, content_hash,
         ...(transclusions && { transclusions }), ...(generated && { generated }), ...(links && { links }), ...(stub_of && { stub_of }),
       });
       entry.pinned = true;
+      pinned.push({ id, version: wanted });
     }
+    post.isSettled = post.pin.every((version) => version === "now" || doc.changelog.some((entry) => entry.version === version));
   }
 
   // What a thread quotes comes before the thread, so that it quotes the newest version.
@@ -211,7 +237,7 @@ export async function publishPosts({ posts, documents, pins, held, settings, fol
     if (post.state === "draft") return;
     try {
       await publishOne(post);
-      pin(post);
+      await pin(post);
     } catch (error) {
       if (!(error instanceof PostError)) throw error;
       problems.push({ id: post.id, message: error.message });
@@ -223,5 +249,5 @@ export async function publishPosts({ posts, documents, pins, held, settings, fol
       problems.push({ id, message: `${thread} is a note, so other notes cannot belong to it` });
     }
   }
-  return { events, problems, warnings, pictures };
+  return { events, pinned, problems, warnings, pictures };
 }

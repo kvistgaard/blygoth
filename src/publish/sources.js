@@ -64,10 +64,11 @@ const READERS = {
   // The thread's title or a part of it, the name of its file, or its id.
   thread: (value) => value.replace(/^\[\[(?:.*\/)?(.+?)(?:[|#].*)?\]\]$/, "$1"),
   "keep at top": isYes,
-  // Version numbers, never "yes": a pin is a promise that cannot be taken back.
+  // The version of this moment, or versions by number. A pin is a promise that
+  // cannot be taken back, so the line goes once it is done.
   pin: (value) => {
-    const versions = words(value).map(Number);
-    return versions.every((version) => Number.isSafeInteger(version) && version > 0) ? versions : undefined;
+    const versions = words(value.toLowerCase()).map((word) => (word === "now" ? word : Number(word)));
+    return versions.every((version) => version === "now" || (Number.isSafeInteger(version) && version > 0)) ? versions : undefined;
   },
   language: (value) => (/^[a-z]{2,3}(?:-[a-z0-9]{2,8})*$/i.test(value) ? value : undefined),
   // Identifiers of concepts, for the metadata.
@@ -82,7 +83,7 @@ const READERS = {
 };
 const EXPECTED = {
   id: "Leave this line out for a new post", kind: "Write note or thread", state: "Write draft, publish or withdrawn",
-  networks: `Choose from ${NETWORKS.join(", ")}`, copies: "Write text or link", pin: "Write version numbers, such as 1",
+  networks: `Choose from ${NETWORKS.join(", ")}`, copies: "Write text or link", pin: "Write now, or version numbers, such as 1",
   language: "Write a language code, such as en or bg", topics: "Write addresses that begin with https://",
 };
 const SETTING = new RegExp(`^(?:${Object.keys(READERS).join("|")})[ \\t]*:`, "i");
@@ -198,15 +199,17 @@ export async function readPosts(folder) {
 /**
  * Write the id into the file of a post that is published for the first time.
  * A thread that was found by its title is named by its file from then on,
- * because titles change and new ones can be alike.
+ * because titles change and new ones can be alike. A request to pin goes once
+ * it is done, or it would pin later versions too.
  */
-export async function keepId(folder, { file, id, isNew, threadFile }) {
+export async function keepRecord(folder, { file, id, isNew, threadFile, isSettled }) {
   const target = path.join(folder, "posts", file);
   const source = (await readFile(target, "utf8")).replace(/^\uFEFF/, "").trimStart();
   const line = source.includes("\r\n") ? "\r\n" : "\n";
   // A post without settings is a draft, so a published one starts with them.
   const [, settings, text] = /^---[ \t]*\r?\n([\s\S]*?\n)(---[\s\S]*)$/.exec(source);
-  const named = threadFile ? settings.replace(/^thread[ \t]*:.*?(\r?)$/im, (_, end) => `thread: "[[${threadFile}]]"${end}`) : settings;
+  const asked = isSettled ? settings.replace(/^pin[ \t]*:[^\n]*\n(?:[ \t]*-[ \t][^\n]*\n)*/gim, "") : settings;
+  const named = threadFile ? asked.replace(/^thread[ \t]*:.*?(\r?)$/im, (_, end) => `thread: "[[${threadFile}]]"${end}`) : asked;
   await writeFile(target, `---${line}${isNew ? `id: ${id}${line}` : ""}${named}${text}`);
 }
 

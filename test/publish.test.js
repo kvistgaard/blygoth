@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import { mkdir, mkdtemp, readFile, readdir, rename, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -214,6 +215,57 @@ test("a pinned version stays when the post changes and is withdrawn", async () =
   const { problems, events } = await site.run();
   assert.equal(events[0].version, 4);
   assert.match(problems[0].message, /Version 2 can no longer be pinned/);
+  await assertConformant(site);
+});
+
+test("a request to pin the version of the moment is done once", async () => {
+  const site = await blyg();
+  const file = path.join(site.folder, "posts", `${ID.a}.md`);
+  await site.write(ID.a, "pin: 5\nnetworks:", "First");
+  const early = await site.run();
+  assert.match(early.warnings[0].message, /no version 5 yet/);
+  assert.match(await readFile(file, "utf8"), /^pin: 5$/m);
+  await writeFile(file, "---\r\nstate: publish\r\npin:\r\n  - now\r\nnetworks:\r\n---\r\nSecond\r\n");
+  const result = await site.run();
+  assert.deepEqual(result.pinned, [{ id: ID.a, version: 2 }]);
+  assert.match(summary(result), /can't be taken back\n\n- \[[^\]]*, version 2\]\([^)]*\/v2\/\)/);
+  assert.equal(await readFile(file, "utf8"), "---\r\nstate: publish\r\nnetworks:\r\n---\r\nSecond\r\n");
+  await site.write(ID.a, "", "Third");
+  assert.deepEqual((await site.run()).pinned, []);
+  assert.deepEqual((await site.item(ID.a)).changelog.map((entry) => entry.pinned ?? false), [false, true, false]);
+  await assertConformant(site);
+});
+
+test("an older version is pinned from the history of the website", async () => {
+  const site = await blyg();
+  const git = (...args) => execFileSync("git", ["-C", site.output, "-c", "user.name=t", "-c", "user.email=t@t.example", ...args], { stdio: "pipe" });
+  const save = () => { git("add", "-A"); git("commit", "-qm", "x"); };
+  await writeFile(path.join(site.folder, "pictures", "a.png"), PNG);
+  await site.write(ID.a, "", "First ![dot](../pictures/a.png)");
+  await site.run();
+  git("init", "-q");
+  save();
+  const { content_md, media: [picture] } = await site.item(ID.a);
+  await site.write(ID.a, "", "Second");
+  await site.run();
+  save();
+  await site.write(ID.a, "state: withdrawn", "");
+  await site.run();
+  save();
+  assert.equal(existsSync(path.join(site.output, picture.url)), false);
+  // As GitHub's workflow has it: only the newest state.
+  const full = `${site.output}-full`;
+  await rename(site.output, full);
+  execFileSync("git", ["clone", "-q", "--depth", "1", `file://${full}`, site.output]);
+
+  await site.write(ID.a, "pin: 1 3", "Third");
+  const { problems, pinned } = await site.run();
+  assert.deepEqual(pinned, [{ id: ID.a, version: 1 }]);
+  assert.match(problems[0].message, /nothing to pin/);
+  const pin = JSON.parse(await site.read(`items/${ID.a}/v1.json`));
+  assert.deepEqual([pin.version, pin.content_md, pin.pinned], [1, content_md, true]);
+  assert.deepEqual(await readFile(path.join(site.output, picture.url)), PNG);
+  assert.match(await site.read(`f/${ID.a}/v1/index.html`), /First/);
   await assertConformant(site);
 });
 
