@@ -25,6 +25,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A private page for reading what you follow, on your phone and computer
 - Following a site with one click in the browser, or with Share on Android
 - An icon on the reading page that starts a response to a post
+- A report in `data/published.json` with the version or the problem of each post
+- Lines that begin with `x-` at the top of a post, for other clients
 
 ### Changed
 

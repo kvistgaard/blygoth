@@ -13,7 +13,7 @@ import { EXTENSION, NAME, describeMentions } from "../src/mentions/metadata.js";
 import { describeOwnBlyg } from "../src/mentions/verify.js";
 import { createFetcher } from "../src/net/fetch.js";
 import { publish, readPublished } from "../src/publish/publish.js";
-import { annotations, consoleLines, summary } from "../src/publish/report.js";
+import { annotations, consoleLines, stateOfPosts, summary } from "../src/publish/report.js";
 import { readPosts, readSettings, startPost } from "../src/publish/sources.js";
 import { checkAll, follow, subscriptions, unfollow, writeTimeline } from "../src/reader/sync.js";
 import { clientsFrom, liveCheck, share } from "../src/share.js";
@@ -68,6 +68,7 @@ async function publishNow({ store, env }) {
   const trial = env.BLYG_TRIAL === "yes";
   const result = await publish({ folder: sourceOf(env), output: outputOf(env), store, trial });
   for (const line of consoleLines(result)) console.log(line);
+  if (!trial) await store.write("published", stateOfPosts(result));
   if (env.GITHUB_ACTIONS && env.BLYG_REPORT !== "no") {
     for (const line of annotations(result)) console.log(line);
     if (env.GITHUB_STEP_SUMMARY) await appendFile(env.GITHUB_STEP_SUMMARY, summary(result, { trial }));

@@ -10,7 +10,7 @@ import { keyOf } from "../src/reader/sync.js";
 import { firstBlocks, sanitize, textContent } from "../src/publish/html.js";
 import { withoutPrivateData } from "../src/publish/pictures.js";
 import { publish } from "../src/publish/publish.js";
-import { annotations, summary } from "../src/publish/report.js";
+import { annotations, stateOfPosts, summary } from "../src/publish/report.js";
 import { newId, parsePost, readSettings } from "../src/publish/sources.js";
 import { createStore } from "../src/store.js";
 import { ID, ME, OTHER, makeItem } from "./helpers.js";
@@ -96,6 +96,22 @@ test("a draft is not published, and a broken post does not hold up the others", 
   assert.deepEqual(events.map((e) => e.id), [ID.d]);
   assert.deepEqual(problems.map((p) => p.id).sort(), [ID.b, ID.c]);
   assert.equal(existsSync(path.join(site.output, "items", `${ID.a}.json`)), false);
+});
+
+test("other programs can read what is online and what is wrong", async () => {
+  const site = await blyg();
+  await site.write(ID.a, "x-client: 1", "Fine");
+  await site.write(ID.b, "colour: red", "x");
+  await site.write(ID.c, "", `![[${ID.d}]]`);
+  await site.write(ID.d, "state: draft", "Later");
+  const report = stateOfPosts(await site.run());
+  assert.deepEqual(report.posts.map(({ file, id, state, version }) => [file, id, state, version]), [
+    [`${ID.a}.md`, ID.a, "publish", 1], [`${ID.b}.md`, null, null, null],
+    [`${ID.c}.md`, ID.c, "publish", null], [`${ID.d}.md`, ID.d, "draft", null],
+  ].sort((a, b) => (a[0] < b[0] ? -1 : 1)));
+  assert.deepEqual(report.posts.filter(({ problem }) => problem).map(({ file }) => file).sort(), [`${ID.b}.md`, `${ID.c}.md`].sort());
+  assert.deepEqual(stateOfPosts(await site.run()), report);
+  assert.match(await readFile(path.join(site.folder, "posts", `${ID.a}.md`), "utf8"), /^x-client: 1$/m);
 });
 
 test("a thread grows with its notes and follows their changes", async () => {

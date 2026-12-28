@@ -97,6 +97,9 @@ const EXPECTED = {
 };
 const SETTING = new RegExp(`^(?:${Object.keys(READERS).join("|")})[ \\t]*:`, "i");
 
+/** Lines that other clients keep for themselves, such as `x-burrow: 1`. */
+const OTHER_CLIENTS = /^x-[a-z0-9-]+[ \t]*:/i;
+
 /**
  * One post file. A post is a draft until it says otherwise. `kind` is null
  * where neither the settings nor the text decide it.
@@ -112,7 +115,7 @@ export function parsePost(id, source) {
   // Obsidian writes a list with one value on each line.
   const settings = (match?.[1] ?? "").replace(/\n[ \t]*-[ \t]+(["']?)(.*?)\1[ \t]*(?=\n)/g, " $2");
   for (const line of settings.split("\n")) {
-    if (!line.trim() || line.startsWith("#")) continue;
+    if (!line.trim() || line.startsWith("#") || OTHER_CLIENTS.test(line)) continue;
     const [, name, given] = /^([a-z ]+?)\s*:\s*(.*?)\s*$/i.exec(line) ?? [];
     const key = name?.toLowerCase();
     if (!key || !Object.hasOwn(READERS, key)) throw new PostError(`“${line.trim()}” is not a setting of a post. The settings are ${Object.keys(READERS).slice(1).join(", ")}`);
@@ -171,7 +174,7 @@ export async function readPosts(folder) {
       } else read.push({ ...post, id: post.id ?? newId(), name, file, isNew: !post.id });
     } catch (error) {
       if (!(error instanceof PostError)) throw error;
-      problems.push({ id: name, message: error.message });
+      problems.push({ id: name, file, message: error.message });
     }
   }
 
@@ -194,7 +197,7 @@ export async function readPosts(folder) {
       posts.set(post.id, { ...post, thread, threadFile: titled?.name ?? null, answers, body });
     } catch (error) {
       if (!(error instanceof PostError)) throw error;
-      problems.push({ id: post.name, message: error.message });
+      problems.push({ id: post.name, file: post.file, message: error.message });
     }
   }
   for (const { thread } of posts.values()) {

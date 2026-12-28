@@ -14,6 +14,22 @@ export function consoleLines({ events, pinned, problems, warnings, posts }) {
   ];
 }
 
+/**
+ * The same for other programs: every post file with the state written in it,
+ * the version that is online, and what is wrong. `state` and `id` are null
+ * where the file could not be used. It says how things are and not what this
+ * run did, so a second run does not change it.
+ */
+export function stateOfPosts({ posts, problems, documents }) {
+  const entries = [...posts.values()].map(({ id, name, file, state }) => ({
+    file, id, state, version: documents.get(id)?.version ?? null,
+    problem: problems.find((problem) => problem.id === name)?.message ?? null,
+  }));
+  const unusable = problems.filter(({ file }) => file)
+    .map(({ file, message }) => ({ file, id: null, state: null, version: null, problem: message }));
+  return { posts: [...entries, ...unusable].sort((a, b) => (a.file < b.file ? -1 : 1)) };
+}
+
 const escaped = (text) => text.replaceAll("%", "%25").replaceAll("\r", "%0D").replaceAll("\n", "%0A");
 
 /** GitHub shows these beside the run and in the file. */

@@ -31,7 +31,7 @@ publish "$@"
 # Whatever was sent must be saved, or it could be sent twice.
 shared=0
 node "$here/bin/blygoth.js" share || shared=$?
-bash "$here/scripts/save.sh" . data "Record what was sent"
+bash "$here/scripts/save.sh" . data "Record what was published and sent"
 BLYG_REPORT=no publish "$@"
 if [ "$shared" -ne 0 ]; then exit "$shared"; fi
 # The regular check would report the same mistake every 15 minutes.
