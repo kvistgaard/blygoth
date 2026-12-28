@@ -34,6 +34,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - The front page shows how a thread opens, its newest note and the number of notes
 - Changed notes in a thread say when they were changed
+- Copies of a thread start with its opening text, and its title stays on your blyg
 - Dates of posts are shorter and have the time, in the reader's own time zone
 
 ### Fixed

@@ -35,7 +35,8 @@ export function nextAction(item, copy, { selected, canEdit }) {
  * in a growing thread: what comes before it, as `chainOf` gives it. Its copy
  * then answers the copy before it, on networks where that is possible.
  */
-export async function crosspost({ posts, clients, store, isLive, fetchUrl, now = Date.now() }) {
+export async function crosspost({ posts: all, clients, store, isLive, fetchUrl, now = Date.now() }) {
+  const posts = all.map((post) => (onlyTitle(post.item) ? { ...post, networks: [] } : post));
   const ledger = await store.read("copies", {});
   const save = () => store.write("copies", ledger);
   const results = [];
@@ -175,6 +176,11 @@ async function targetAmong(copies, client) {
     if (place) return { id, place };
   }
   return null;
+}
+
+/** A thread with nothing under its title yet: its first note then starts the thread on the networks. */
+function onlyTitle(item) {
+  return item.kind === "thread" && !item.asLink && !wordsFor(item).runs.length && !item.media?.some(({ mime }) => PICTURES.has(mime));
 }
 
 /** Everything of a post that a copy is made from. */

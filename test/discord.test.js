@@ -64,7 +64,7 @@ test("long posts are cut to 2,000 characters, and threads to their opening", () 
     assert.ok(content.length <= 2000 && content.includes("…") && content.endsWith(`\n\n${page}`));
   }
   const thread = post({ kind: "thread", content_md: "# On autonomy\n\nThe opening.\n\nThe rest." });
-  assert.deepEqual(composeForDiscord(thread, page), { content: `On autonomy\n\nThe opening.\n\n${page}`, title: "On autonomy" });
+  assert.deepEqual(composeForDiscord(thread, page), { content: `The opening.\n\n${page}`, title: "On autonomy" });
 });
 
 test("posts once, calls nobody, follows changes, and disappears with the post", async () => {

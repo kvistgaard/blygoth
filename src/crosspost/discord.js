@@ -1,7 +1,7 @@
 // Posting to Discord channels, each through a webhook of its own. A webhook can
 // change and delete its messages, but not read the channel or answer a message.
 import { NetworkError, call } from "./http.js";
-import { shorten, titleOf, wordsFor } from "./text.js";
+import { paragraphsOf, shorten, titleOf, wordsFor } from "./text.js";
 
 const CHARACTERS = 2000;
 const THREAD_OPENING = 500;
@@ -31,7 +31,9 @@ export function composeForDiscord(item, page) {
   let text = write(shorten(words.runs, limit).runs);
   // Signs and addresses take room that a reader does not see.
   while (text.length > room) text = write(shorten(words.runs, limit -= Math.max(1, Math.floor(limit / 50))).runs);
-  return { content: text ? `${text}\n\n${page}` : page, title: titleOf(words.paragraphs, FORUM_TITLE) || new URL(page).host };
+  // Only a forum channel shows this title, and it takes no post without one.
+  const title = titleOf(paragraphsOf(item.content_md, item.origin), FORUM_TITLE);
+  return { content: text ? `${text}\n\n${page}` : page, title: title || new URL(page).host };
 }
 
 /**

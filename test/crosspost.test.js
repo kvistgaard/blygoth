@@ -49,10 +49,10 @@ test("long texts are cut to each network's limit", () => {
   assert.ok(status.endsWith(page));
 });
 
-test("a thread is announced by its title and opening", () => {
+test("a thread is announced by its opening, without its title", () => {
   const thread = post({ kind: "thread", content_md: "# On autonomy\n\nThe opening.\n\nThe rest." });
-  assert.equal(composeForBluesky(thread, page, { withImages: false }).text, "On autonomy\n\nThe opening.");
-  assert.equal(composeForMastodon(thread, page), `On autonomy\n\nThe opening.\n\n${page}`);
+  assert.deepEqual(composeForBluesky(thread, page, { withImages: false }), { text: "The opening.", title: "The opening." });
+  assert.equal(composeForMastodon(thread, page), `The opening.\n\n${page}`);
 });
 
 test("record keys are valid, increasing and unique", () => {
@@ -308,12 +308,25 @@ test("a thread that grows also grows on Bluesky and Mastodon", async () => {
   await run([ID.b]);
   const third = await run([ID.b, ID.c]);
   assert.deepEqual(third.map((r) => [r.id, r.network]), [[ID.c, "bluesky"], [ID.c, "mastodon"]], "the opening is left alone");
-  const opening = { uri: uri("Building it"), cid: "c" };
-  assert.equal(recordOf("Building it")[1].reply, undefined);
+  const opening = { uri: uri("Notes as I go."), cid: "c" };
+  assert.equal(recordOf("Notes as I go.")[1].reply, undefined);
   assert.deepEqual(recordOf(ID.b)[1].reply, { root: opening, parent: opening });
   assert.deepEqual(recordOf(ID.c)[1].reply, { root: opening, parent: { uri: uri(ID.b), cid: "c" } });
   assert.deepEqual([...network.statuses.values()].map((s) => s.in_reply_to_id), [undefined, "1", "2"]);
   assert.deepEqual(await run([ID.b, ID.c]), []);
+});
+
+test("a thread with only a title starts on the networks with its first note", async () => {
+  const { store } = await series();
+  const start = thread([ID.b, ID.c], { content_md: `# Building it\n\n![[${ID.b}]]\n\n![[${ID.c}]]` });
+  await crosspost({
+    posts: [{ item: start, networks: ["bluesky"] }, ...[ID.b, ID.c].map((id) => ({ item: note(id), networks: ["bluesky"], follows: chainOf(start, id) }))],
+    store, now: NOW, isLive: async () => true, clients: [bluesky({ handle: "me.example", appPassword: "app-pass", service: base })],
+  });
+  assert.equal(network.records.size, 2);
+  const first = { uri: uri(ID.b), cid: "c" };
+  assert.equal(recordOf(ID.b)[1].reply, undefined);
+  assert.deepEqual(recordOf(ID.c)[1].reply, { root: first, parent: first });
 });
 
 test("changing the opening of a thread still edits its copy on Mastodon", async () => {
@@ -321,9 +334,9 @@ test("changing the opening of a thread still edits its copy on Mastodon", async 
   const run = (item) => crosspost({ posts: [{ item, networks: ["mastodon"] }], store, now: NOW, isLive: async () => true, clients: [mastodon({ server: base, token: "token" })] });
   await run(thread([]));
   assert.deepEqual(await run(thread([ID.b])), []);
-  const changed = thread([ID.b], { version: 3, content_md: "# A better title" });
+  const changed = thread([ID.b], { version: 3, content_md: "# A better title\n\nA better opening." });
   assert.equal((await run(changed))[0].action, "edit");
-  assert.match(network.statuses.get("1").status, /better title/);
+  assert.match(network.statuses.get("1").status, /^A better opening/);
 });
 
 test("a note waits for the one before it, so the order holds", async () => {
@@ -341,12 +354,12 @@ test("a note answers the nearest copy that exists", async () => {
   const { run } = await series();
   const without = (left) => ({ networks: (id) => (id === left ? [] : ["bluesky", "mastodon"]) });
   await run([ID.b, ID.c], without(ID.b));
-  assert.equal(recordOf(ID.c)[1].reply.parent.uri, uri("Building it"));
+  assert.equal(recordOf(ID.c)[1].reply.parent.uri, uri("Notes as I go."));
   // Deleted by hand on both networks: the client does not know until it asks.
   network.records.delete(recordOf(ID.c)[0]);
   network.statuses.delete("2");
   await run([ID.b, ID.c, ID.d], without(ID.b));
-  assert.equal(recordOf(ID.d)[1].reply.parent.uri, uri("Building it"));
+  assert.equal(recordOf(ID.d)[1].reply.parent.uri, uri("Notes as I go."));
   assert.equal([...network.statuses.values()].at(-1).in_reply_to_id, "1");
 });
 

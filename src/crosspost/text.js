@@ -136,7 +136,7 @@ export function wordsFor(item) {
   const paragraphs = paragraphsOf(item.content_md, item.origin);
   if (item.asLink) return { runs: [{ text: titleOf(paragraphs) }], paragraphs, whole: true };
   if (item.kind !== "thread") return { runs: joinParagraphs(paragraphs), paragraphs, whole: true };
-  const startsWithHeading = /^\s{0,3}#{1,6}\s/.test(item.content_md);
-  const opening = paragraphs.slice(0, startsWithHeading ? 2 : 1);
-  return { runs: joinParagraphs(opening), paragraphs, whole: false };
+  // The title of a thread stays on the blyg: elsewhere it starts like any other thread.
+  const text = /^\s{0,3}#{1,6}\s/.test(item.content_md) ? paragraphs.slice(1) : paragraphs;
+  return { runs: joinParagraphs(text.slice(0, 1)), paragraphs: text, whole: false };
 }
