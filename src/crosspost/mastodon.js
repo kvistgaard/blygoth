@@ -3,16 +3,26 @@
 import { randomUUID } from "node:crypto";
 import { setTimeout as sleep } from "node:timers/promises";
 import { NetworkError, call } from "./http.js";
-import { graphemes, shorten, spellLinks, wordsFor } from "./text.js";
+import { graphemes, shorten, spellLinks, split, wordsFor } from "./text.js";
 
 const KEY_LIFETIME = 50 * 60 * 1000;
 const THREAD_OPENING = 500;
 const FALLBACK = { characters: 500, perUrl: 23, images: 4 };
 
+const measureOf = (limits) => (run) => (run.href ? limits.perUrl : graphemes(run.text).length);
+const roomIn = (limits) => limits.characters - limits.perUrl - 2;
+
+/** The texts of a post sent as a thread. The first has the link. */
+function partsForMastodon(item, page, limits) {
+  const parts = split(spellLinks(wordsFor(item).runs), (part) => (part ? limits.characters : roomIn(limits)), measureOf(limits))
+    .map((runs) => runs.map((run) => run.text).join(""));
+  return [parts[0] ? `${parts[0]}\n\n${page}` : page, ...parts.slice(1)];
+}
+
 export function composeForMastodon(item, page, limits = FALLBACK) {
   const words = wordsFor(item);
-  const measure = (run) => (run.href ? limits.perUrl : graphemes(run.text).length);
-  const room = limits.characters - limits.perUrl - 2;
+  const measure = measureOf(limits);
+  const room = roomIn(limits);
   const { runs } = shorten(spellLinks(words.runs), words.whole ? room : Math.min(room, THREAD_OPENING), measure);
   const text = runs.map((run) => run.text).join("");
   return text ? `${text}\n\n${page}` : page;
@@ -50,12 +60,12 @@ export function mastodon({ server, token, visibility = "public", fetchImpl, wait
     return data.id;
   }
 
-  async function content({ item, page, images }) {
+  async function content({ item, page, images, part = 0 }) {
     const allowed = await readLimits();
     const mediaIds = [];
-    for (const image of images.slice(0, allowed.images)) mediaIds.push(await upload(image));
+    for (const image of part ? [] : images.slice(0, allowed.images)) mediaIds.push(await upload(image));
     return {
-      status: composeForMastodon(item, page, allowed),
+      status: item.asThread ? partsForMastodon(item, page, allowed)[part] : composeForMastodon(item, page, allowed),
       ...(mediaIds.length ? { media_ids: mediaIds } : {}),
       ...(item.language ? { language: item.language } : {}),
     };
@@ -68,12 +78,18 @@ export function mastodon({ server, token, visibility = "public", fetchImpl, wait
     canEdit: true,
     prepare: () => ({ key: randomUUID() }),
 
-    async findEarlier({ startedAt }, { page, now = Date.now(), willRepeat = false }) {
+    /** How many posts a post sent as a thread takes. */
+    async countParts({ item, page }) {
+      return partsForMastodon(item, page, await readLimits()).length;
+    },
+
+    /** The first part is known by its link, a later one by the part it answers. */
+    async findEarlier({ startedAt }, { page, now = Date.now(), willRepeat = false, after = null }) {
       if (willRepeat && now - startedAt < KEY_LIFETIME) return null; // sending the same key again is safe
       const { data: account } = await authorised("/api/v1/accounts/verify_credentials");
       const { data: statuses } = await authorised(`/api/v1/accounts/${account.id}/statuses?limit=40&exclude_reblogs=true`);
       const earlier = statuses.find((status) =>
-        Date.parse(status.created_at) >= startedAt - 60_000 && status.content.includes(`href="${page}"`));
+        Date.parse(status.created_at) >= startedAt - 60_000 && (after ? status.in_reply_to_id === after : status.content.includes(`href="${page}"`)));
       return earlier ? located(earlier) : null;
     },
 

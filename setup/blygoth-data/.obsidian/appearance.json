@@ -1,5 +1,6 @@
 {
   "enabledCssSnippets": [
-    "only-posts"
+    "only-posts",
+    "copies"
   ]
 }

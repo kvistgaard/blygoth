@@ -9,7 +9,8 @@ import { captionOf } from "./html.js";
 import { PostError } from "./markdown.js";
 
 export const NETWORKS = ["bluesky", "mastodon", "discord", "nostr", "substack", "x", "linkedin"];
-const COPIES = ["text", "link"];
+// "text" is an earlier word for "cut".
+const COPIES = { cut: "cut", text: "cut", link: "link", thread: "thread" };
 const KINDS = { note: "fragment", thread: "thread" };
 const STATES = { draft: "draft", publish: "publish", published: "publish", withdrawn: "withdrawn", withdraw: "withdrawn" };
 const ALPHABET = "0123456789abcdefghjkmnpqrstvwxyz";
@@ -38,7 +39,7 @@ export async function readSettings(folder) {
   if (!Array.isArray(works) || !works.every(({ prefix, keep = [] }) => isAddress(prefix) && Array.isArray(keep))) {
     throw new Error("settings.json: each of `works` needs a `prefix`, an address; `keep` is a list of names");
   }
-  if (settings.copies !== undefined && !COPIES.includes(settings.copies)) throw new Error("settings.json: `copies` must be “text” or “link”");
+  if (settings.copies !== undefined && !Object.hasOwn(COPIES, settings.copies)) throw new Error("settings.json: `copies` must be “cut”, “thread” or “link”");
   if (settings.responses !== undefined && typeof settings.responses !== "boolean") throw new Error("settings.json: `responses` must be true or false, without quotes");
   if (settings.reading_page !== undefined && !/^[\w-]+\/[\w.-]+$/.test(settings.reading_page)) {
     throw new Error("settings.json: `reading_page` must be the repository with your posts, such as “name/my-blyg”");
@@ -66,8 +67,8 @@ const READERS = {
     const names = words(value.toLowerCase());
     return names.every((name) => NETWORKS.includes(name)) ? names : undefined;
   },
-  // What a copy holds: the words of the post, or only its title and address.
-  copies: (value) => COPIES.find((name) => name === value.toLowerCase()),
+  // What a copy of a long post is: cut to what fits, a thread with all of it, or only its title and address.
+  copies: (value) => (Object.hasOwn(COPIES, value.toLowerCase()) ? COPIES[value.toLowerCase()] : undefined),
   // Which channels, by the names given to them. Without this line it is the first.
   discord: (value) => words(value.toLowerCase()),
   // The thread's title or a part of it, the name of its file, or its id.
@@ -92,7 +93,7 @@ const READERS = {
 };
 const EXPECTED = {
   id: "Leave this line out for a new post", kind: "Write note or thread", state: "Write draft, publish or withdrawn",
-  networks: `Choose from ${NETWORKS.join(", ")}`, copies: "Write text or link", pin: "Write now, or version numbers, such as 1",
+  networks: `Choose from ${NETWORKS.join(", ")}`, copies: "Write cut, thread or link", pin: "Write now, or version numbers, such as 1",
   language: "Write a language code, such as en or bg", topics: "Write addresses that begin with https://",
 };
 const SETTING = new RegExp(`^(?:${Object.keys(READERS).join("|")})[ \\t]*:`, "i");
@@ -255,14 +256,14 @@ function withAlias(settings, { alias, formerAlias, line }) {
   return found ? settings.replace(block, () => written) : settings + written;
 }
 
-const TEMPLATE = /^---\r?\nstate: draft\r?\nthread: "\[\[[^\]\n]+\]\]"\r?\nnetworks:\r?\n---\r?\n$/;
+const TEMPLATE = /^---\r?\nstate: draft\r?\nthread: "\[\[[^\]\n]+\]\]"\r?\nnetworks:\r?\n(?:copies: (\w+)\r?\n)?---\r?\n$/;
 
 /**
  * One template for each thread, named after its title: choosing a template in
  * Obsidian then looks the thread up. A template that was changed by hand stays
  * as it is. Returns nothing; without a folder `templates` nothing happens.
  */
-export async function keepTemplates(folder, posts) {
+export async function keepTemplates(folder, posts, copies = "cut") {
   const place = path.join(folder, "templates");
   const names = await readdir(place).catch(() => null);
   if (!names) return;
@@ -272,11 +273,12 @@ export async function keepTemplates(folder, posts) {
     // Signs that a file name or a link cannot hold on every system.
     const title = [...post.title.replace(/[\\/:*?"<>|#^[\]\p{C}]+/gu, " ").replace(/\s+/g, " ")].slice(0, 80).join("").trim().replace(/\.+$/, "");
     const taken = [...wanted.keys()].some((name) => name.toLowerCase() === `note in ${title}.md`.toLowerCase());
-    wanted.set(`Note in ${title || post.name}${taken ? ` (${post.name})` : ""}.md`, `---\nstate: draft\nthread: "[[${post.name}]]"\nnetworks:\n---\n`);
+    wanted.set(`Note in ${title || post.name}${taken ? ` (${post.name})` : ""}.md`, `---\nstate: draft\nthread: "[[${post.name}]]"\nnetworks:\ncopies: ${copies}\n---\n`);
   }
   for (const name of names.filter((name) => /^Note in .*\.md$/.test(name))) {
     const content = await readFile(path.join(place, name), "utf8");
-    if (!TEMPLATE.test(content)) wanted.delete(name);
+    const [isOurs, chosen = copies] = TEMPLATE.exec(content) ?? [];
+    if (!isOurs || chosen !== copies) wanted.delete(name);
     else if (wanted.get(name) === content.replaceAll("\r\n", "\n")) wanted.delete(name);
     else if (!wanted.has(name)) await rm(path.join(place, name));
   }
@@ -287,6 +289,6 @@ export async function keepTemplates(folder, posts) {
 export async function startPost(folder, { kind = "note", thread = null } = {}) {
   const file = path.join(folder, "posts", `${newId()}.md`);
   await mkdir(path.dirname(file), { recursive: true });
-  await writeFile(file, `---\nkind: ${kind}\nstate: draft\n${thread ? `thread: ${thread}\n` : ""}networks:\n---\n\n`, { flag: "wx" });
+  await writeFile(file, `---\nkind: ${kind}\nstate: draft\n${thread ? `thread: ${thread}\n` : ""}networks:\ncopies:\n---\n\n`, { flag: "wx" });
   return file;
 }

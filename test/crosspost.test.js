@@ -4,7 +4,7 @@ import { after, before, beforeEach, test } from "node:test";
 import { bluesky, composeForBluesky, newKey } from "../src/crosspost/bluesky.js";
 import { chainOf, crosspost, syndicationOf } from "../src/crosspost/engine.js";
 import { composeForMastodon, mastodon } from "../src/crosspost/mastodon.js";
-import { graphemes, wordsFor } from "../src/crosspost/text.js";
+import { graphemes, split, wordsFor } from "../src/crosspost/text.js";
 import { ID, ME, makeItem, tempStore } from "./helpers.js";
 
 const NOW = Date.now();
@@ -120,7 +120,10 @@ function bskyAnswer(url, json, raw, request, answer) {
 function mastodonAnswer(url, json, request, answer) {
   const show = (id) => {
     const status = network.statuses.get(id);
-    return { id, url: `https://social.example/@me/${id}`, created_at: status.at, content: `<a href="${/https?:\S+$/.exec(status.status)[0]}">x</a>` };
+    return {
+      id, url: `https://social.example/@me/${id}`, created_at: status.at, in_reply_to_id: status.in_reply_to_id ?? null,
+      content: `<a href="${/https?:\S+$/.exec(status.status)?.[0]}">x</a>`,
+    };
   };
   if (url.pathname === "/api/v2/instance") {
     return answer(200, { configuration: { statuses: { max_characters: 1337, characters_reserved_per_url: 23, max_media_attachments: 4 } } });
@@ -327,6 +330,97 @@ test("a thread with only a title starts on the networks with its first note", as
   const first = { uri: uri(ID.b), cid: "c" };
   assert.equal(recordOf(ID.b)[1].reply, undefined);
   assert.deepEqual(recordOf(ID.c)[1].reply, { root: first, parent: first });
+});
+
+test("a text is split between paragraphs, sentences or words, and nothing of it is lost", () => {
+  const texts = (runs, limit) => split(runs, () => limit).map((part) => part.map((run) => run.text).join(""));
+  assert.deepEqual(texts([{ text: "One two. Three four.\n\nFive six." }], 25), ["One two. Three four.", "Five six."]);
+  assert.deepEqual(texts([{ text: "One two. Three four five" }], 14), ["One two.", "Three four", "five"]);
+  assert.deepEqual(texts([{ text: "abcdefghij" }], 4), ["abcd", "efgh", "ij"]);
+  assert.deepEqual(texts([], 4), [""]);
+  assert.deepEqual(texts([{ text: "See https", href: undefined }, { text: " " }, { text: "https://a.example/long", href: "https://a.example/long" }, { text: " now" }], 10), ["See https", "https://a…", "now"]);
+  const linked = split([{ text: "Read " }, { text: "a long label here", href: "https://a.example/" }], () => 12);
+  assert.deepEqual(linked, [[{ text: "Read " }, { text: "a long", href: "https://a.example/" }], [{ text: "label here", href: "https://a.example/" }]]);
+});
+
+const essay = (sentences) => Array.from({ length: sentences }, (_, i) => `Sentence ${i} has a [link](https://a.example/${i}) and some words after it.${i % 6 === 5 ? "\n\n" : ""}`).join(" ");
+const long = (sentences, more) => post({ content_md: essay(sentences), asThread: true, ...more });
+const said = (item) => spoken(item).replace(/\s+/g, "");
+/** The posts of a thread in order, following the answers. */
+function chain(posts, parentOf) {
+  const list = [...posts].map(([id, value]) => ({ id, value, parent: parentOf(value) }));
+  const ordered = [];
+  for (let next = list.find(({ parent }) => !parent); next; next = list.find(({ parent }) => parent === next.id)) ordered.push(next);
+  assert.equal(ordered.length, list.length);
+  return ordered;
+}
+const onBluesky = () => chain(network.records, (record) => record.reply?.parent.uri.split("/").at(-1));
+const onMastodon = () => chain(network.statuses, (status) => status.in_reply_to_id);
+
+test("a long note sent as a thread is there in full, with the link in the first part", async () => {
+  const { run, copies } = await setup();
+  const item = long(40);
+  assert.deepEqual((await run(item)).map((r) => [r.network, r.action, r.ok]), [["bluesky", "create", true], ["mastodon", "create", true]]);
+  const parts = onBluesky().map(({ value }) => value);
+  assert.ok(parts.length > 5 && parts.every(({ text }) => graphemes(text).length <= 300 && !/^\s|\s$|…/.test(text)));
+  assert.equal(parts.map(({ text }) => text).join("").replace(/\s+/g, ""), said(item));
+  assert.deepEqual(parts.map(({ embed }) => embed?.external.uri), [page, ...parts.slice(1).map(() => undefined)]);
+  for (const { text, facets } of parts) for (const { index } of facets) assert.equal(Buffer.from(text).subarray(index.byteStart, index.byteEnd).toString(), "link");
+  assert.ok(parts.slice(1).every(({ reply }) => reply.root.uri.endsWith(onBluesky()[0].id)));
+  const statuses = onMastodon().map(({ value }) => value.status);
+  assert.ok(statuses.length > 1 && statuses[0].endsWith(`\n\n${page}`) && !statuses[1].includes(page));
+  assert.equal(syndicationOf(item, await copies()).length, 2);
+  assert.deepEqual(await run(item), []);
+  await run(post({ version: 2, kind: "withdrawn", content_md: "" }));
+  assert.equal(network.records.size + network.statuses.size, 0);
+});
+
+test("a short note sent as a thread is one post", async () => {
+  const { run, copies } = await setup();
+  await run(post({ asThread: true }));
+  assert.equal(network.records.size + network.statuses.size, 2);
+  assert.equal((await copies()).bluesky.parts, undefined);
+});
+
+test("a thread that stops half way goes on where it stopped", async () => {
+  for (const [name, when] of LOST) for (const how of [503, "lost"]) for (const later of [HOUR / 2, 5 * HOUR]) {
+    Object.assign(network, { records: new Map(), statuses: new Map(), keys: new Map(), log: [], nextId: 1 });
+    const { store, run, copies } = await setup();
+    const item = long(40);
+    const place = name === "bluesky" ? "GET /xrpc/com.atproto.repo.getRecord" : "GET /api/v1/statuses/1";
+    network.fail = { when: place, how: 503 };
+    assert.equal((await run(item, { networks: [name], now: NOW - HOUR }))[0].ok, false);
+    const only = (await copies())[name];
+    assert.equal(only.status, "posted");
+    network.fail = { when, how };
+    assert.equal((await run(item, { networks: [name], now: NOW }))[0].ok, false);
+    if (later > HOUR) network.keys.clear();
+    assert.equal((await run(item, { networks: [name], now: NOW + later }))[0].ok, true);
+    const parts = name === "bluesky" ? onBluesky().map(({ value }) => value.text) : onMastodon().map(({ value }) => value.status.replace(page, ""));
+    if (name === "bluesky") assert.equal(parts.join("").replace(/\s+/g, ""), said(item));
+    assert.equal(parts.length, (await store.read("copies", {}))[ID.a][name].parts.length + 1);
+    assert.equal((await copies())[name].unfinished, undefined);
+  }
+});
+
+test("a thread on Mastodon grows and shrinks with a new version", async () => {
+  const { run } = await setup();
+  const only = { networks: ["mastodon"] };
+  await run(long(40), only);
+  const before = network.statuses.size;
+  await run(long(90, { version: 2 }), only);
+  assert.ok(onMastodon().length > before);
+  await run(long(1, { version: 3 }), only);
+  assert.equal(network.statuses.size, 1);
+  await run(long(40, { version: 4 }), only);
+  assert.equal(onMastodon().length, before);
+});
+
+test("the next note of a thread answers the last part of the one before", async () => {
+  const { run } = await series();
+  await run([ID.b, ID.c], { networks: (id) => (id === ID.a ? [] : ["bluesky", "mastodon"]), change: (id) => (id === ID.b ? { content_md: essay(40), asThread: true } : {}) });
+  assert.match(onBluesky().at(-1).value.text, new RegExp(ID.c));
+  assert.match(onMastodon().at(-1).value.status, new RegExp(ID.c));
 });
 
 test("changing the opening of a thread still edits its copy on Mastodon", async () => {

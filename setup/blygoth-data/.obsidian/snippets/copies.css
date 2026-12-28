@@ -1,0 +1,9 @@
+/* The choices for a post that is too long for a network, beside the line `copies`. */
+.metadata-property[data-property-key="copies"]::after {
+  content: "cut, thread or link";
+  align-self: center;
+  padding-inline: 8px;
+  color: var(--text-faint);
+  font-size: var(--font-ui-smaller);
+  white-space: nowrap;
+}

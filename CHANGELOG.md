@@ -12,6 +12,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Copies on Discord, in the server and channel that you choose for each post
 - Copies on Nostr
 - `copies: link` to send only the title and the link of a post to the networks
+- `copies: thread` to send a long post in full, as a thread on Bluesky and Mastodon
+- The choice for long posts in the Obsidian templates
 - Adding a note to a thread by the thread's title
 - `pin: now` to keep the current version of a post online for good
 - Pinning of older versions, by their number

@@ -2,7 +2,7 @@
 // that key afterwards tells whether an interrupted attempt went through.
 import { randomInt } from "node:crypto";
 import { NetworkError, call } from "./http.js";
-import { shorten, titleOf, wordsFor } from "./text.js";
+import { graphemes, shorten, split, titleOf, wordsFor } from "./text.js";
 
 const TEXT_LIMIT = 300;
 const TEXT_BYTES = 3000;
@@ -46,17 +46,27 @@ export function richText(runs) {
   return { text, ...(facets.length ? { facets } : {}) };
 }
 
-export function composeForBluesky(item, page, { withImages }) {
+// Both limits at once: a character counts for more when it takes over ten bytes.
+const weight = ({ text }) => Math.max(graphemes(text).length, Buffer.byteLength(text) * TEXT_LIMIT / TEXT_BYTES);
+
+/** The post as one text, or that `part` of it if it is sent as a thread. */
+export function composeForBluesky(item, page, { withImages, part = 0 }) {
   const words = wordsFor(item);
   // With pictures there is no room for a link card, so the link goes in the text.
   const link = withImages ? [{ text: "\n\n" }, { text: new URL(page).host, href: page }] : [];
   const room = TEXT_LIMIT - link.reduce((sum, run) => sum + run.text.length, 0);
+  if (item.asThread) {
+    const parts = split(words.runs, (index) => (index ? TEXT_LIMIT : room), weight);
+    return { ...richText([...parts[part], ...(part ? [] : link)]), title: titleOf(words.paragraphs) || new URL(page).host, count: parts.length };
+  }
   let { runs } = shorten(words.runs, room);
   for (let limit = room; Buffer.byteLength(richText([...runs, ...link]).text) > TEXT_BYTES; limit -= 20) {
     ({ runs } = shorten(words.runs, limit));
   }
   return { ...richText([...runs, ...link]), title: titleOf(words.paragraphs) || new URL(page).host };
 }
+
+const fittingOf = (images) => images.filter((image) => image.bytes.length <= IMAGE_BYTES).slice(0, IMAGE_COUNT);
 
 export function bluesky({ handle, appPassword, service = "https://bsky.social", fetchImpl }) {
   let session = null;
@@ -110,31 +120,39 @@ export function bluesky({ handle, appPassword, service = "https://bsky.social", 
       return { root: found.value.reply?.root ?? parent, parent };
     },
 
-    async create({ item, page, images, attempt, replyTo }) {
+    /** How many posts a post sent as a thread takes. */
+    async countParts({ item, page, images }) {
+      return composeForBluesky(item, page, { withImages: fittingOf(images).length > 0 }).count;
+    },
+
+    /** The first part has the link and the pictures; the others are only text. */
+    async create({ item, page, images, attempt, replyTo, part = 0 }) {
       const { did } = await signIn();
-      const fitting = images.filter((image) => image.bytes.length <= IMAGE_BYTES).slice(0, IMAGE_COUNT);
+      const fitting = fittingOf(images);
       const uploaded = [];
-      for (const image of fitting) {
+      for (const image of part ? [] : fitting) {
         const { data } = await authorised("com.atproto.repo.uploadBlob", {
           method: "POST", headers: { "content-type": image.mime }, body: image.bytes,
         });
         uploaded.push({ alt: image.alt, image: data.blob });
       }
-      const { title, ...words } = composeForBluesky(item, page, { withImages: uploaded.length > 0 });
+      const { title, count, ...words } = composeForBluesky(item, page, { withImages: fitting.length > 0, part });
       const record = {
         $type: COLLECTION, ...words, createdAt: new Date().toISOString(),
         ...(item.language ? { langs: [item.language] } : {}),
         ...(replyTo ? { reply: replyTo } : {}),
-        embed: uploaded.length
-          ? { $type: "app.bsky.embed.images", images: uploaded }
-          : { $type: "app.bsky.embed.external", external: { uri: page, title, description: "" } },
+        ...(part ? {} : {
+          embed: uploaded.length
+            ? { $type: "app.bsky.embed.images", images: uploaded }
+            : { $type: "app.bsky.embed.external", external: { uri: page, title, description: "" } },
+        }),
       };
       await authorised("com.atproto.repo.createRecord", {
         method: "POST", json: { repo: did, collection: COLLECTION, rkey: attempt.key, record },
       });
       return {
         ...locate(did, attempt.key),
-        ...(uploaded.length < images.length ? { note: `${images.length - uploaded.length} pictures were too large or too many` } : {}),
+        ...(!part && uploaded.length < images.length ? { note: `${images.length - uploaded.length} pictures were too large or too many` } : {}),
       };
     },
 

@@ -61,9 +61,10 @@ export async function share({ documents, posts, settings, clients, store, fetchU
     .map((doc) => {
       const post = posts.get(doc.id);
       const thread = post?.thread && documents.get(post.thread);
+      // Other networks have no place for the label of a text by AI, so they get the link to it.
+      const copies = doc.generated ? "link" : post?.copies ?? settings.copies;
       return {
-        // Other networks have no place for the label of a text by AI, so they get the link to it.
-        item: { ...doc, language: post?.language ?? settings.language, asLink: Boolean(doc.generated) || (post?.copies ?? settings.copies) === "link" },
+        item: { ...doc, language: post?.language ?? settings.language, asLink: copies === "link", asThread: copies === "thread" },
         // A post whose file is gone is left alone.
         networks: post ? [...post.networks.filter((name) => name !== "discord"), ...chosenChannels(post, ledger[doc.id], clients)] : [],
         follows: thread ? chainOf(thread, doc.id) : [],
@@ -72,7 +73,7 @@ export async function share({ documents, posts, settings, clients, store, fetchU
   const channels = clients.some((client) => client.name.startsWith("discord:"))
     ? list.flatMap(({ item, networks }) => [...networks, ...Object.keys(ledger[item.id] ?? {})]).filter((name) => name.startsWith("discord:")) : [];
   const unknown = [...new Set(channels)].filter((name) => !clients.some((client) => client.name === name));
-  const copies = await crosspost({ posts: list, clients: [...clients, ...unknown.map((name) => unknownChannel(name, clients))], store, isLive, fetchUrl, now });
+  const results = await crosspost({ posts: list, clients: [...clients, ...unknown.map((name) => unknownChannel(name, clients))], store, isLive, fetchUrl, now });
 
   const mentioning = [];
   const told = await store.read("sent", {});
@@ -82,5 +83,5 @@ export async function share({ documents, posts, settings, clients, store, fetchU
     if ((remote || told[doc.id]) && await isLive(doc)) mentioning.push(doc);
   }
   const mentions = await sendMentions({ items: mentioning, held: await heldItems(store), store, fetchUrl, now });
-  return { copies, mentions };
+  return { copies: results, mentions };
 }

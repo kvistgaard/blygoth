@@ -25,11 +25,12 @@ test("a post sent as a link gives its title and address on every network", () =>
 
 test("the post decides between text and link, and else the settings", async () => {
   assert.equal(parsePost(null, "---\ncopies: Link\n---\nx").copies, "link");
-  assert.throws(() => parsePost(null, "---\ncopies: short\n---\nx"), /Write text or link/);
+  assert.deepEqual(["thread", "Cut", "text", ""].map((value) => parsePost(null, `---\ncopies: ${value}\n---\nx`).copies), ["thread", "cut", "cut", null]);
+  assert.throws(() => parsePost(null, "---\ncopies: short\n---\nx"), /Write cut, thread or link/);
   const sent = {};
   const client = {
     name: "bluesky", canEdit: true, prepare: () => ({}), findEarlier: async () => null, place: async ({ remoteId }) => remoteId,
-    async create({ item, images, replyTo }) { sent[item.id] = [item.asLink, images.length, replyTo ?? null]; return { remoteId: item.id, url: "https://bsky.app/x" }; },
+    async create({ item, images, replyTo }) { sent[item.id] = [item.asLink ? "link" : item.asThread ? "thread" : "cut", images.length, replyTo ?? null]; return { remoteId: item.id, url: "https://bsky.app/x" }; },
     async edit() { throw new Error("the title is the same"); },
   };
   const web = fakeWeb({ [`${ME}media/a.png`]: "picture" });
@@ -39,12 +40,13 @@ test("the post decides between text and link, and else the settings", async () =
       [ID.a, { ...thread, version, content_md: `${thread.content_md}${version}`, transclusions: [{ id: ID.b, version: 1 }] }],
       [ID.b, makeItem(ID.b, { origin: ME, created: "2027-01-01T10:00:00Z" })],
       [ID.c, makeItem(ID.c, { origin: ME, created: "2027-01-02T10:00:00Z", generated: [{ sources: [] }] })],
+      [ID.d, makeItem(ID.d, { origin: ME, created: "2027-01-03T10:00:00Z" })],
     ]),
-    posts: new Map([[ID.a, { networks: ["bluesky"], copies: "link" }], [ID.b, { networks: ["bluesky"], copies: null, thread: ID.a }], [ID.c, { networks: ["bluesky"], copies: "text" }]]),
+    posts: new Map([[ID.a, { networks: ["bluesky"], copies: "link" }], [ID.b, { networks: ["bluesky"], copies: null, thread: ID.a }], [ID.c, { networks: ["bluesky"], copies: "thread" }], [ID.d, { networks: ["bluesky"], copies: "thread" }]]),
     settings, clients: [client], store, fetchUrl: web, isLive: async () => true,
   });
   await run({ language: "en" });
-  assert.deepEqual(sent, { [ID.a]: [true, 0, null], [ID.b]: [false, 0, ID.a], [ID.c]: [true, 0, null] },
+  assert.deepEqual(sent, { [ID.a]: ["link", 0, null], [ID.b]: ["cut", 0, ID.a], [ID.c]: ["link", 0, null], [ID.d]: ["thread", 0, null] },
     "a note keeps its own words and answers the link; words by AI are only linked to");
   assert.equal((await run({ language: "en" }, 2)).copies.length, 0, "a new text under the same title leaves the copy alone");
 });

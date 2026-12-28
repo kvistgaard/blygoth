@@ -15,7 +15,8 @@ const CONFIRM_FOR = 24 * 60 * MINUTE;
 const PICTURES = new Set(["image/jpeg", "image/png", "image/webp", "image/gif"]);
 
 /**
- * What one copy needs: "create", "edit", "remove", "confirm" or null.
+ * What one copy needs: "create", "edit", "remove", "confirm", "continue" (a
+ * thread of which some parts are still missing) or null.
  * `selected` is the owner's choice for this post and network.
  */
 export function nextAction(item, copy, { selected, canEdit }) {
@@ -26,6 +27,7 @@ export function nextAction(item, copy, { selected, canEdit }) {
   if (!exists) return selected || pending ? "create" : null;
   if (copy.unconfirmed) return "confirm";
   if (canEdit && selected && item.version > Math.max(copy.version, copy.sameUntil ?? 0)) return "edit";
+  if (copy.unfinished && (selected || pending)) return "continue";
   return null;
 }
 
@@ -85,7 +87,7 @@ export async function crosspost({ posts: all, clients, store, isLive, fetchUrl, 
           version: item.version, message: error.message, tries, nextAt: now + wait, final: !retry || tries >= TRIES,
         };
         // A clear refusal means nothing was posted, so there is nothing to look for.
-        if (action === "create" && error instanceof NetworkError && !error.unsure && !error.retry) delete record.attempt;
+        if (action !== "remove" && error instanceof NetworkError && !error.unsure && !error.retry) delete record.attempt;
         results.push({ id: item.id, network: client.name, action, ok: false, message: error.message, final: record.failure.final });
       }
       await save();
@@ -98,14 +100,52 @@ export async function crosspost({ posts: all, clients, store, isLive, fetchUrl, 
 async function perform(action, { item, client, record, before, save, fetchUrl, now }) {
   const page = pageOf(item);
   const post = async () => ({ item, page, images: item.asLink ? [] : await picturesOf(item, fetchUrl) });
+  const count = async (content) => (item.asThread && client.countParts ? client.countParts(content) : 1);
+
+  /** The parts of a thread that are not there yet, each as an answer to the one before. */
+  async function sendRest(content) {
+    const parts = await count(content);
+    while (record.parts.length + 1 < parts) {
+      const after = lastOf(record);
+      const replyTo = await client.place({ remoteId: after });
+      if (!replyTo) break; // deleted on the network itself
+      const willRepeat = record.attempt?.version === item.version;
+      let posted = record.attempt ? await client.findEarlier(record.attempt, { page, now, willRepeat, after }) : null;
+      if (!posted) {
+        if (!willRepeat) record.attempt = { ...client.prepare(), version: item.version, startedAt: now };
+        await save();
+        posted = await client.create({ ...content, part: record.parts.length + 1, attempt: record.attempt, replyTo });
+      }
+      record.parts.push(posted.remoteId);
+      delete record.attempt;
+      await save();
+    }
+    delete record.unfinished;
+    if (!record.parts.length) delete record.parts;
+  }
+
+  /** Takes away parts from the end until `keep` are left, the first one included. */
+  async function removeParts(keep) {
+    while ((record.parts?.length ?? 0) + 1 > keep && record.parts?.length) {
+      await client.remove({ remoteId: record.parts.at(-1), url: null });
+      record.parts.pop();
+      await save();
+    }
+  }
 
   if (action === "remove") {
     if (record.attempt) {
-      const earlier = await client.findEarlier(record.attempt, { page, now, willRepeat: false });
-      if (earlier) Object.assign(record, earlier);
+      const isPart = record.status === "posted";
+      const earlier = await client.findEarlier(record.attempt, { page, now, willRepeat: false, ...(isPart && { after: lastOf(record) }) });
+      if (earlier && !isPart) Object.assign(record, earlier);
+      if (isPart) {
+        if (earlier) record.parts.push(earlier.remoteId);
+        delete record.attempt;
+      }
     }
+    await removeParts(1);
     const left = record.remoteId ? await client.remove({ remoteId: record.remoteId, url: record.url ?? null }) : null;
-    for (const key of ["attempt", "url", "unconfirmed", "postedAt"]) delete record[key];
+    for (const key of ["attempt", "url", "unconfirmed", "postedAt", "unfinished", "parts"]) delete record[key];
     Object.assign(record, { status: "removed" });
     return left ?? {};
   }
@@ -114,10 +154,23 @@ async function perform(action, { item, client, record, before, save, fetchUrl, n
     const wording = wordingOf(item);
     if (wording === record.wording) {
       record.sameUntil = item.version;
-      return null;
+      if (!record.unfinished) return null;
+      await sendRest(await post());
+      return {};
     }
-    Object.assign(record, await client.edit({ ...await post(), remoteId: record.remoteId }), { version: item.version, wording });
+    const content = await post();
+    const parts = await count(content);
+    const first = await client.edit({ ...content, remoteId: record.remoteId });
+    for (const [i, remoteId] of (record.parts ?? []).slice(0, parts - 1).entries()) await client.edit({ ...content, part: i + 1, remoteId });
+    await removeParts(parts);
+    if (parts > 1 || record.attempt) Object.assign(record, { parts: record.parts ?? [], unfinished: true });
+    Object.assign(record, first, { version: item.version, wording });
     delete record.sameUntil;
+    if (record.unfinished) await sendRest(content);
+    return {};
+  }
+  if (action === "continue") {
+    await sendRest(await post());
     return {};
   }
   if (action === "confirm") {
@@ -130,8 +183,9 @@ async function perform(action, { item, client, record, before, save, fetchUrl, n
   const willRepeat = record.attempt?.version === item.version;
   let posted = record.attempt ? await client.findEarlier(record.attempt, { page, now, willRepeat }) : null;
   let version = posted ? record.attempt.version : item.version;
+  let content = null;
   if (!posted) {
-    const content = await post();
+    content = await post();
     const target = await targetAmong(before, client);
     // The same key must always carry the same words, so a new version gets a new one.
     if (!willRepeat) {
@@ -147,8 +201,16 @@ async function perform(action, { item, client, record, before, save, fetchUrl, n
   delete record.attempt;
   if (record.unconfirmed) record.postedAt = now;
   else settled(record);
+  if (item.asThread && client.countParts) {
+    Object.assign(record, { parts: [], unfinished: true });
+    await save();
+    await sendRest(content ?? await post());
+  }
   return posted.note ? { note: posted.note } : {};
 }
+
+/** The end of a copy, which what follows it answers. */
+const lastOf = (copy) => copy.parts?.at(-1) ?? copy.remoteId;
 
 /** What comes before the note `id` in a thread: the thread itself, then its own earlier notes. */
 export function chainOf(thread, id) {
@@ -162,7 +224,9 @@ function earlierCopies(follows, { ledger, network, chosen }) {
   const found = [];
   for (const id of [...follows].reverse()) {
     const copy = ledger[id]?.[network];
-    if (copy?.status === "posted") found.push({ id, remoteId: copy.remoteId });
+    const isGrowing = copy?.unfinished && !copy.failure?.final && chosen.get(id)?.includes(network);
+    if (!found.length && isGrowing) return null;
+    if (copy?.status === "posted") found.push(...[...new Set([lastOf(copy), copy.remoteId])].map((remoteId) => ({ id, remoteId })));
     else if (copy?.status === "removed" || copy?.failure?.final) continue;
     else if (!found.length && (copy?.attempt || chosen.get(id)?.includes(network))) return null;
   }
@@ -186,7 +250,7 @@ function onlyTitle(item) {
 /** Everything of a post that a copy is made from. */
 function wordingOf(item) {
   const { runs } = wordsFor(item);
-  return createHash("sha256").update(JSON.stringify([runs, (!item.asLink && item.media) || [], pageOf(item), item.language ?? null])).digest("hex").slice(0, 16);
+  return createHash("sha256").update(JSON.stringify([runs, (!item.asLink && item.media) || [], pageOf(item), item.language ?? null, ...(item.asThread ? ["thread"] : [])])).digest("hex").slice(0, 16);
 }
 
 function settled(record) {

@@ -119,6 +119,58 @@ export function shorten(runs, limit, measure = (run) => graphemes(run.text).leng
   return { runs: [...kept, { text: "…" }], cut: true };
 }
 
+/**
+ * Runs in as many parts as they need, each no longer than `limitOf(part)`:
+ * cut between paragraphs where that leaves no short part, else between
+ * sentences, else between words. `split(runs, …)[0]` always exists.
+ */
+export function split(runs, limitOf, measure = (run) => graphemes(run.text).length) {
+  // An address stays in one piece; everything else is cut anywhere.
+  const pieces = runs.flatMap((run) => (run.href === run.text ? [run] : graphemes(run.text).map((text) => ({ ...run, text }))));
+  const costs = pieces.map((piece) => measure(piece));
+  const isSpace = (piece) => piece !== undefined && !piece.text.trim();
+  const kindOf = (at, from) => {
+    if (pieces[at].text === "\n" && pieces[at + 1]?.text === "\n") return "paragraph";
+    const before = pieces.slice(Math.max(from, at - 3), at).map(({ text }) => text).join("");
+    return /(?:\D\.|[!?…])["'”’)\]]?$/.test(before) ? "sentence" : "word";
+  };
+  const parts = [];
+  for (let from = 0; from < pieces.length || !parts.length;) {
+    while (isSpace(pieces[from])) from++;
+    const limit = limitOf(parts.length);
+    const best = {};
+    let size = 0;
+    let at = from;
+    for (; at < pieces.length; at++) {
+      if (isSpace(pieces[at]) && !isSpace(pieces[at - 1])) best[kindOf(at, from)] = { at, size };
+      if (size + costs[at] > limit) break;
+      size += costs[at];
+    }
+    let end = at;
+    if (at < pieces.length) {
+      const { paragraph, sentence, word } = best;
+      const last = Math.max(...[paragraph, sentence, word].map((cut) => cut?.at ?? 0));
+      end = [paragraph, sentence].find((cut) => cut?.size > limit / 2)?.at ?? (last || at);
+      if (end === from) { // one address, longer than a whole part
+        parts.push([{ ...pieces[from], text: `${graphemes(pieces[from].text).slice(0, limit - 1).join("")}…` }]);
+        from++;
+        continue;
+      }
+    }
+    const part = [];
+    let until = end;
+    while (until > from && isSpace(pieces[until - 1])) until--;
+    for (const piece of pieces.slice(from, until)) {
+      if (part.length && part.at(-1).href === piece.href && piece.href !== piece.text) part.at(-1).text += piece.text;
+      else part.push({ ...piece });
+    }
+    parts.push(part);
+    from = end;
+    while (isSpace(pieces[from])) from++;
+  }
+  return parts;
+}
+
 /** For networks without labelled links: a label followed by its address. */
 export function spellLinks(runs) {
   return runs.flatMap((run) => (run.href && run.href !== run.text
@@ -131,12 +183,17 @@ export function titleOf(paragraphs, limit = 100) {
   return paragraphs.length ? plain(shorten(paragraphs[0].map(({ text }) => ({ text })), limit).runs) : "";
 }
 
-/** What to say: a fragment in full, a thread by its opening, and of a post sent as a link only its title or first words. */
+/**
+ * What to say: a fragment in full, a thread by its opening, and of a post sent
+ * as a link only its title or first words. A post sent as a thread is there in
+ * full, whatever it is on the blyg.
+ */
 export function wordsFor(item) {
   const paragraphs = paragraphsOf(item.content_md, item.origin);
   if (item.asLink) return { runs: [{ text: titleOf(paragraphs) }], paragraphs, whole: true };
   if (item.kind !== "thread") return { runs: joinParagraphs(paragraphs), paragraphs, whole: true };
   // The title of a thread stays on the blyg: elsewhere it starts like any other thread.
   const text = /^\s{0,3}#{1,6}\s/.test(item.content_md) ? paragraphs.slice(1) : paragraphs;
+  if (item.asThread) return { runs: joinParagraphs(text), paragraphs: text, whole: true };
   return { runs: joinParagraphs(text.slice(0, 1)), paragraphs: text, whole: false };
 }

@@ -125,7 +125,7 @@ export async function publish({ folder, output, store, trial = false, now = Date
         ...(post.state !== "draft" && !isWrong.has(id) && { alias: called(id), formerAlias: formerAliases.get(id) }),
       });
     }
-    await keepTemplates(folder, posts);
+    await keepTemplates(folder, posts, settings.copies);
   }
   let written = 0;
   // A blyg goes online with its first post, not empty.
