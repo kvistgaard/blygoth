@@ -1,9 +1,18 @@
-/* The choices for a post that is too long for a network, beside the line `copies`. */
+/* What each choice for `copies` sends to the networks, below that line. */
+.metadata-property[data-property-key="copies"] {
+  flex-wrap: wrap;
+}
+.metadata-property[data-property-key="copies"] .metadata-property-value {
+  flex: 1 1 0;
+}
 .metadata-property[data-property-key="copies"]::after {
-  content: "cut, thread or link";
-  align-self: center;
-  padding-inline: 8px;
+  content: "cut: what fits, and a link\a thread: the whole text, in several posts\a link: only the title, and a link";
+  flex: 0 0 100%;
+  box-sizing: border-box;
+  /* In line with the value: the width of a label is in em, and these words are smaller. */
+  padding: 0 8px 6px calc(var(--metadata-label-width) * 4 / 3 + 8px);
   color: var(--text-faint);
   font-size: var(--font-ui-smaller);
-  white-space: nowrap;
+  line-height: 1.5;
+  white-space: pre-line;
 }
