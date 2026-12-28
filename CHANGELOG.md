@@ -43,6 +43,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - A link to an address with brackets in it is cross-posted without a stray bracket
 - A drawing in ink is light in the dark theme however the PNG was saved
+- Saved posts also go when their author withdraws them after you stopped following
 
 ## [0.2.0] – 2026-12-29
 

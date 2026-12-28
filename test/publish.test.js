@@ -227,6 +227,25 @@ test("quotes, links and answers of posts from another blyg", async () => {
   assert.match((await site.run()).problems[0].message, /are not in it/);
 });
 
+test("a circle is looked for in the version that was quoted", async () => {
+  const quoted = async (first, second) => {
+    const site = await blyg();
+    await site.write(ID.c, "kind: thread", "Three");
+    await site.write(ID.b, "kind: thread\npin: 1", first);
+    await site.run();
+    await site.write(ID.a, "kind: thread", `![[${ID.b}]]\n> Two`);
+    await site.run();
+    await site.write(ID.b, "kind: thread", second);
+    await site.run();
+    assert.equal((await site.item(ID.a)).transclusions[0].version, 1);
+    await site.write(ID.c, "kind: thread", `![[${ID.a}]]`);
+    return (await site.run()).problems.map(({ message }) => message);
+  };
+  const withQuote = `Two\n\n![[${ID.c}]]`;
+  assert.deepEqual(await quoted("Two", withQuote), []);
+  assert.match((await quoted(withQuote, "Two"))[0], /which quotes this post/);
+});
+
 test("posts cannot quote each other in a circle", async () => {
   const site = await blyg();
   await site.write(ID.a, "kind: thread", "One");

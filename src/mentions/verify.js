@@ -17,7 +17,14 @@ export function describeOwnBlyg(origin, items, manifest = {}) {
     for (const address of [pageOf(item), surface.item(item.id), defaultItemUrl(origin, item.id)]) {
       if (address) addresses.set(address, item.id);
     }
-    for (const entry of item.changelog ?? []) if (entry.pinned) pins.add(`${item.id}/${entry.version}`);
+    for (const { version, pinned } of item.changelog ?? []) {
+      if (!pinned) continue;
+      pins.add(`${item.id}/${version}`);
+      // A pinned version has a document and a page of its own (§15.3).
+      for (const address of [surface.pin(item.id, version), resolveUrl(`v${version}/`, pageOf(item) ?? undefined)]) {
+        if (address) addresses.set(address, item.id);
+      }
+    }
   }
   return {
     origin,

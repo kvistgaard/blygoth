@@ -194,14 +194,16 @@ export function render(markdown, { origin, kind, find, passages = 0 }) {
 
 /**
  * Does this item contain the item `id` of the same blyg, at any depth, in the
- * versions that were baked into it? `docOf` finds this blyg's own documents.
+ * versions that were baked into it? `htmlOf(id, version)` finds the HTML of
+ * this blyg's own posts.
  */
-export function contains(html, id, docOf) {
-  return bakesOf(html).some((bake) => {
-    if (bake.origin) return false;
+export async function contains(html, id, htmlOf) {
+  for (const bake of bakesOf(html)) {
+    if (bake.origin) continue;
     if (bake.id === id) return true;
-    // A partial quote shows no quotes of its own, so ask the document.
-    const inside = bake.partial ? docOf(bake.id)?.content_html ?? "" : html.slice(bake.innerStart, bake.innerEnd);
-    return contains(inside, id, docOf);
-  });
+    // A partial quote shows no quotes of its own, so ask the version it was taken from.
+    const inside = bake.partial ? await htmlOf(bake.id, bake.version) : html.slice(bake.innerStart, bake.innerEnd);
+    if (await contains(inside, id, htmlOf)) return true;
+  }
+  return false;
 }

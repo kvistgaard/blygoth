@@ -192,3 +192,11 @@ test("an answer that also quotes the post is known to quote it", () => {
   assert.deepEqual(found({ transclusions: [{ origin: ME, id: ID.a, version: 2 }] }), [["stub", true, 2]]);
   assert.deepEqual(found({ transclusions: [{ origin: OTHER, id: ID.a, version: 1 }] }), [["stub", false, 1]]);
 });
+
+test("a mention may name a pinned version, by its document or its page", () => {
+  const own = describeOwnBlyg(ME, [makeItem(ID.a, { origin: ME, version: 2, changelog: [{ version: 1, pinned: true }, { version: 2 }] })]);
+  assert.equal(own.itemAt(`${ME}items/${ID.a}/v1.json`), ID.a);
+  assert.equal(own.itemAt(`${ME}f/${ID.a}/v1/`), ID.a);
+  assert.equal(own.itemAt(`${ME}items/${ID.a}/v2.json`), null);
+  assert.equal(own.itemAt(`${ME}f/${ID.a}/v2/`), null);
+});

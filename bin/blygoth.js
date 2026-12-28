@@ -107,7 +107,7 @@ async function shareNow({ store, fetchUrl, env }) {
 async function check({ store, fetchUrl, env }) {
   const changes = await checkAll({ store, fetchUrl });
   const timeline = await writeTimeline({ store });
-  await refreshSaved({ store });
+  await refreshSaved({ store, fetchUrl });
   console.log(`${changes.length} changed posts, ${timeline.length} in the timeline`);
   const followed = await subscriptions(store);
   for (const { title, problem } of followed) if (problem) console.error(`${title}: ${problem}`);

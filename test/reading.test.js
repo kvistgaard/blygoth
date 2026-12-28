@@ -111,15 +111,46 @@ test("saved posts stay after unfollowing, follow changes, and go when withdrawn"
     makeItem(ID.b, { version: 2, kind: "withdrawn", content_md: "", content_html: "" }), makeItem(ID.c),
   ]);
   await checkAll({ store, fetchUrl: web });
-  await refreshSaved({ store });
+  await refreshSaved({ store, fetchUrl: web });
   assert.deepEqual((await readSaved(store)).map(({ id, html }) => [id, html]), [[ID.a, "<p>Newer</p>"]]);
   assert.equal(await store.read(`saved/${b}`), null);
 
   await unfollow(key, { store });
-  await refreshSaved({ store });
+  await refreshSaved({ store, fetchUrl: web });
   assert.deepEqual(await ids(), [ID.a]);
   // It can still be quoted.
   assert.deepEqual((await heldItems(store)).get(ID.a).map(({ version, source }) => [version, source]), [[2, "Other blyg"]]);
+
+  // Its author is still asked, once a day, and no answer changes nothing.
+  const day = 24 * 60 * 60 * 1000;
+  const address = `${OTHER}items/${ID.a}.json`;
+  delete web.pages[address];
+  await refreshSaved({ store, fetchUrl: web, now: Date.now() + day });
+  assert.deepEqual(await ids(), [ID.a]);
+  web.pages[address] = JSON.stringify(makeItem(ID.a, { version: 3, kind: "withdrawn", content_md: "", content_html: "" }));
+  await refreshSaved({ store, fetchUrl: web, now: Date.now() + day });
+  assert.deepEqual(await ids(), [ID.a]);
+  await refreshSaved({ store, fetchUrl: web, now: Date.now() + 3 * day });
+  assert.deepEqual(await ids(), []);
+  assert.equal(await store.read(`saved/${a}`), null);
+});
+
+test("a saved post is looked for where its blyg keeps its documents", async () => {
+  const web = fakeWeb();
+  const item = makeItem(ID.a, { page: undefined });
+  onWeb(web, OTHER, [item], { manifest: { item: "api/{id}" } });
+  web.pages[`${OTHER}api/${ID.a}`] = JSON.stringify(item);
+  const store = await tempStore();
+  const { key } = await follow(OTHER, { store, fetchUrl: web });
+  await checkAll({ store, fetchUrl: web });
+  const page = async () => (await heldItems(store)).get(ID.a)[0].page;
+  assert.equal(await page(), `${OTHER}api/${ID.a}`);
+  await changeSaved({ store, save: [`${key}/${ID.a}`] });
+  await unfollow(key, { store });
+  assert.equal(await page(), `${OTHER}api/${ID.a}`);
+  web.pages[`${OTHER}api/${ID.a}`] = JSON.stringify(makeItem(ID.a, { version: 2, kind: "withdrawn", content_md: "", content_html: "" }));
+  await refreshSaved({ store, fetchUrl: web });
+  assert.deepEqual(await readSaved(store), []);
 });
 
 /** A passkey, and a browser whose key it approves. The options tamper with that. */

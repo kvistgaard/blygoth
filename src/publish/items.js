@@ -2,7 +2,7 @@
 // Everything already published is read back from the published files, so they
 // are the only record of versions.
 import { contentHash, pageOf } from "../blyg/item.js";
-import { ITEM_ID, canonicalOrigin } from "../blyg/origin.js";
+import { ITEM_ID, canonicalOrigin, defaultItemUrl, surfaceOf } from "../blyg/origin.js";
 import { fillGaps, withoutPlaces } from "./gaps.js";
 import { captionOf, picturesIn } from "./html.js";
 import { readSaved, savedName } from "../reader/saved.js";
@@ -15,26 +15,28 @@ const FOLDER = { fragment: "f", thread: "t" };
 /** Posts of others that the reader holds or its owner saved, by id. */
 export async function heldItems(store) {
   const held = new Map();
-  const hold = (item, source) => {
+  // A post without a page is linked to by its document, wherever its blyg keeps it (§10.1).
+  const hold = (item, source, address) => {
     const origin = canonicalOrigin(item.origin);
     held.set(item.id, [...held.get(item.id) ?? [], {
       id: item.id, version: item.version, origin, html: item.content_html,
-      page: pageOf(item) ?? new URL(`items/${item.id}.json`, origin).href,
+      page: pageOf(item) ?? address ?? defaultItemUrl(origin, item.id),
       source, author: typeof item.author?.name === "string" ? item.author.name : null,
     }]);
   };
   for (const name of await store.list("following")) {
     const subscription = await store.read(name);
     if (subscription.type !== "blyg") continue;
+    const surface = surfaceOf(subscription.origin, subscription.manifest ?? {});
     for (const itemName of await store.list(`items/${subscription.key}`)) {
       if (!ITEM_ID.test(itemName.split("/").at(-1))) continue;
       const item = await store.read(itemName);
-      if (canonicalOrigin(item.origin) === subscription.origin) hold(item, subscription.title);
+      if (canonicalOrigin(item.origin) === subscription.origin) hold(item, subscription.title, surface.item(item.id));
     }
   }
-  for (const { subscription, id, kind, source } of await readSaved(store)) {
+  for (const { subscription, id, kind, source, address } of await readSaved(store)) {
     const item = kind !== "entry" && await store.read(savedName(`${subscription}/${id}`));
-    if (item && !held.get(id)?.some(({ origin }) => origin === canonicalOrigin(item.origin))) hold(item, source);
+    if (item && !held.get(id)?.some(({ origin }) => origin === canonicalOrigin(item.origin))) hold(item, source, address);
   }
   return held;
 }
@@ -73,6 +75,16 @@ export async function publishPosts({ posts, documents, pins, held, settings, fol
       excerpt: captionOf(target.html, 160), url: target.page, retrieved: at,
     };
     return { ...target, cited };
+  }
+
+  /** The HTML of a version of a post here, to look for quotes in it. Only threads have any. */
+  async function htmlOf(id, version) {
+    const doc = documents.get(id);
+    if (!doc?.transclusions) return "";
+    if (doc.version === version) return doc.content_html;
+    const entry = doc.changelog.find((known) => known.version === version);
+    const then = pins.get(`${id}/v${version}`) ?? (entry && await history.version(doc, entry));
+    return (then ?? doc).content_html;
   }
 
   /** Published notes of a thread whose files are gone or cannot be read: they stay online, so they stay in it. */
@@ -184,7 +196,7 @@ export async function publishPosts({ posts, documents, pins, held, settings, fol
     if (answers && post.kind !== "thread") throw new PostError("Only a thread can answer another post");
     const { html, transclusions, links } = render(marked, { origin, kind: post.kind, find, passages: passages.length });
     for (const { id, origin: from } of transclusions) {
-      if (!from && (id === post.id || contains(documents.get(id).content_html, post.id, (other) => documents.get(other)))) {
+      if (!from && (id === post.id || await contains(documents.get(id).content_html, post.id, htmlOf))) {
         throw new PostError(`It quotes ${id}, which quotes this post`);
       }
     }

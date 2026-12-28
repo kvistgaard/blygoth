@@ -48,6 +48,7 @@ export function surfaceOf(origin, manifest = {}) {
     feed: resolveUrl(text(manifest.feed, "feed.xml"), origin),
     index: resolveUrl(text(manifest.items, "items/index.json"), origin),
     item: (id) => resolveUrl(expand(text(manifest.item, "items/{id}.json"), { id }), origin),
+    pin: (id, n) => resolveUrl(expand(text(manifest.pin, "items/{id}/v{n}.json"), { id, n }), origin),
   };
 }
 
