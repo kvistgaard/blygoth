@@ -159,24 +159,26 @@ ${body.replaceAll(`src="${escapeHtml(origin)}media/`, `src="${up}media/`)}
   /** Where a note stands on the page of its thread. */
   const placeOf = (id) => `note-${id}`;
 
-  /** The notes added to a thread that can still be read, and the newest of them. */
+  /** The notes of a thread that can still be read, and the newest one added to it. */
   function notesIn(doc) {
     const own = bakesOf(doc.content_html).filter((bake) => isOwnNote(bake, doc.id));
     const readable = own.filter(({ id }) => documents.has(id) && documents.get(id).kind !== "withdrawn");
     const newest = readable.reduce((a, b) => (a && documents.get(a.id).created > documents.get(b.id).created ? a : b), null);
-    return { first: own[0], readable, added: readable.length, newest };
+    // The opening is a note too, for those who read it, unless it is only a title.
+    const isNote = own[0] && /\n/.test(textContent(doc.content_html.slice(0, own[0].start), { describePictures: true }));
+    return { first: own[0], readable, count: readable.length + (isNote ? 1 : 0), newest };
   }
 
   /** What the stream shows of a post: all of it, or of a thread with notes how it opens and its newest note. */
-  function inShort(doc, { first, newest }) {
+  function inShort(doc, { first, newest, count }) {
     if (!first) return withSources(doc);
     const opening = doc.content_html.slice(0, first.start);
     const start = withSources({ ...doc, content_html: newest ? firstBlocks(opening, OPENING) : opening });
     if (!newest) return start;
     const note = documents.get(newest.id);
     const line = [link(`${pageOf(doc)}#${placeOf(newest.id)}`, date(note.created)), changed(newest), alsoOn(newest.id, "Also on")].filter(Boolean).join(" · ");
-    return `${start}<p class="whole-thread">${link(pageOf(doc), "Read the whole thread")}</p>
-${doc.content_html.slice(newest.start, newest.innerEnd)}<p class="provenance">${line}</p>
+    const more = count > 1 ? `<p class="whole-thread">${link(pageOf(doc), "Read the whole thread")}</p>\n` : "";
+    return `${start}${more}${doc.content_html.slice(newest.start, newest.innerEnd)}<p class="provenance">${line}</p>
 </blockquote>
 `;
   }
@@ -198,8 +200,7 @@ ${versionLine(doc, version)}</article>`;
         (words.includes("<a ") ? whole : `${start}<a class="item-title" href="${escapeHtml(address)}">${words}</a>${end}`));
     }
     const latest = doc.updated !== doc.created;
-    // The opening is a note too, for those who read it, unless it is only a title.
-    const count = notes.added + (notes.first && /\n/.test(textContent(doc.content_html.slice(0, notes.first.start), { describePictures: true })) ? 1 : 0);
+    const { count } = notes;
     const added = notes.newest && date(documents.get(notes.newest.id).created);
     const chip = inStream && top ? "Kept at top" : inStream && doc.kind === "thread" ? "Thread" : null;
     const alsoResponded = responded && ` · ${responded}`;

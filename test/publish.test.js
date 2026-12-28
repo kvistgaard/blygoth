@@ -155,6 +155,19 @@ test("a thread grows with its notes and follows their changes", async () => {
   await assertConformant(site);
 });
 
+test("a thread with one note has no link to the whole of it", async () => {
+  const site = await blyg();
+  await site.write(ID.a, "", "# Only a title");
+  await site.write(ID.b, `thread: ${ID.a}`, "First note");
+  await site.run();
+  const home = await site.read("index.html");
+  assert.match(home, /First note[^]*1 note<\/a>/);
+  assert.doesNotMatch(home, /Read the whole thread/);
+  await site.write(ID.c, `thread: ${ID.a}`, "Second note");
+  await site.run();
+  assert.match(await site.read("index.html"), /Read the whole thread<\/a><\/p>\n<blockquote[^>]*>\s*<p>Second note/);
+});
+
 test("the start of a long opening is cut between blocks", () => {
   const list = "<ul>\n<li>one</li>\n<li>two</li>\n</ul>\n";
   assert.equal(firstBlocks(`<h1>T</h1>\n<p>Start<br>here</p>\n${list}<h2>Next</h2>\n<p>More</p>\n`, 500), `<h1>T</h1>\n<p>Start<br>here</p>\n${list}`);
