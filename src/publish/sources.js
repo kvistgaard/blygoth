@@ -153,6 +153,7 @@ function threadTitled(words, posts) {
 }
 
 const plainName = (name) => name.trim().replace(/\.md$/i, "").normalize("NFC").toLowerCase();
+// Obsidian adds the heading after a # when a post was chosen by its title, with [[##.
 const REFERENCE = /(!?\[\[)([^\]|\n]+?)(\s*(?:\|[^\]\n]*)?\]\])/g;
 
 /**
@@ -192,7 +193,7 @@ export async function readPosts(folder) {
       const answers = post.answers && (/^https?:\/\/\S+$/.test(post.answers) ? post.answers : target(post.answers));
       if (post.answers && !answers) throw new PostError(`“answers: ${post.answers}” is neither an address nor the name of a file`);
       const body = post.body.replace(REFERENCE, (whole, start, name, end) => {
-        const id = target(name);
+        const id = target(name) ?? target(name.replace(/#.*$/, ""));
         return id ? `${start}${id}${end}` : whole;
       });
       posts.set(post.id, { ...post, thread, threadFile: titled?.name ?? null, answers, body });

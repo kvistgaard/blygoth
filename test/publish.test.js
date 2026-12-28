@@ -592,7 +592,7 @@ test("a post can be found by its title or first words in Obsidian", async () => 
   const read = (name) => readFile(file(name), "utf8");
   const put = (name, text) => writeFile(file(name), text);
   await put("one.md", "---\nstate: publish\naliases:\n  - My own name\n---\n# Why [blygoth](https://example.org) | \"a tool\"?\n\nx");
-  await put("two.md", "---\nstate: publish\n---\nSee [[one|Why]] and [[posts/one|this]].");
+  await put("two.md", "---\nstate: publish\n---\nSee [[one#Why blygoth|Why]] and [[posts/one|this]].");
   await put("hand.md", "---\nstate: publish\naliases: [mine]\n---\nBy hand");
   await put("draft.md", "---\nstate: draft\n---\nNot yet");
   await publish({ folder: site.folder, output: path.join(site.folder, "trial"), store: site.store, trial: true });

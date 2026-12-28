@@ -19,6 +19,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Pinning of older versions, by their number
 - Previews of links to your own posts, which now have a dashed underline
 - Linking to posts in Obsidian by title or first words
+- Linking to a new thread in Obsidian by its title, with `[[##`
 - Only posts in Obsidian's list of links
 - Obsidian templates for pinning and for adding a note to each thread
 - Obsidian settings in the template repository
