@@ -1,0 +1,34 @@
+# The menu on the left, in the order in which the guide is read.
+- name: Start
+  pages:
+    - { title: What blygoth does, file: index }
+    - { title: Set up your blyg, file: setup }
+    - { title: Your first post, file: first-post }
+- name: Where you write
+  pages:
+    - { title: On GitHub, file: github }
+    - { title: In Obsidian, file: obsidian }
+    - { title: In the app, file: app, note: forthcoming }
+- name: What you write
+  pages:
+    - { title: Notes and threads, file: notes-and-threads }
+    - { title: Hoppers, file: hoppers }
+    - { title: Links and quotes, file: links-and-quotes }
+    - { title: Pictures, file: pictures }
+    - { title: "Change, pin, withdraw", file: change }
+    - { title: Let AI fill a gap, file: ai }
+- name: Social networks
+  pages:
+    - { title: Connect your accounts, file: networks }
+    - { title: Choose what is sent, file: copies }
+- name: Other people's posts
+  pages:
+    - { title: Follow and read, file: reading }
+    - { title: Responses to you, file: responses }
+- name: Look it up
+  pages:
+    - { title: Settings of a post, file: post-settings }
+    - { title: Settings of your blyg, file: blyg-settings }
+    - { title: Metadata, file: metadata }
+    - { title: On a computer, file: computer }
+    - { title: If something goes wrong, file: help }

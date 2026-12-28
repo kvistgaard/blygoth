@@ -1,0 +1,58 @@
+{%- assign file = page.name | remove: ".md" -%}
+{%- assign groups = site.data.navigation -%}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{% if file != "index" %}{{ page.title }} – {% endif %}{{ site.title }} user guide</title>
+<meta name="description" content="{{ site.description }}">
+<link rel="canonical" href="{{ page.url | absolute_url }}">
+<link rel="stylesheet" href="{{ '/assets/style.css' | relative_url }}">
+<link rel="stylesheet" href="{{ '/assets/guide.css' | relative_url }}">
+<script src="{{ '/assets/theme.js' | relative_url }}"></script>
+<script src="{{ '/assets/preview.js' | relative_url }}" defer></script>
+</head>
+<body>
+<div class="blyg">
+<header class="blyg-header"><a class="guide-name" href="{{ '/' | relative_url }}">blygoth</a><a class="github" href="https://github.com/kvistgaard/blygoth" title="GitHub" aria-label="blygoth on GitHub">{% include github.svg %}</a></header>
+<div class="guide">
+<details class="menu" open>
+<summary>Contents</summary>
+<nav aria-label="Guide">
+{%- for group in groups %}
+<h2>{{ group.name }}</h2>
+<ul>
+{%- for entry in group.pages %}
+<li><a href="{% if entry.file == 'index' %}{{ '/' | relative_url }}{% else %}{{ entry.file | prepend: '/' | append: '.html' | relative_url }}{% endif %}"{% if entry.file == file %} aria-current="page"{% endif %}>{{ entry.title }}</a>{% if entry.note %} <span class="soon">{{ entry.note }}</span>{% endif %}</li>
+{%- endfor %}
+</ul>
+{%- endfor %}
+</nav>
+</details>
+<script>
+// On a phone the menu starts closed. Without scripts it is open.
+{
+  const menu = document.querySelector(".menu");
+  const narrow = matchMedia("(max-width: 900px)");
+  const fit = () => { menu.open = !narrow.matches; };
+  fit();
+  narrow.addEventListener("change", fit);
+}
+</script>
+<main>
+<div class="item-content">
+{{ content }}
+</div>
+{%- assign found = false -%}
+{%- assign next = nil -%}
+{%- for group in groups -%}{%- for entry in group.pages -%}
+{%- if found and next == nil -%}{%- assign next = entry -%}{%- endif -%}
+{%- if entry.file == file -%}{%- assign found = true -%}{%- endif -%}
+{%- endfor -%}{%- endfor %}
+{% if next %}<p class="next">Next: <a href="{{ next.file | prepend: '/' | append: '.html' | relative_url }}">{{ next.title }}</a></p>{% endif %}
+</main>
+</div>
+</div>
+</body>
+</html>

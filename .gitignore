@@ -2,5 +2,10 @@ node_modules/
 data/
 .env
 
+# Copied from src/site when the guide is built
+docs/assets/style.css
+docs/assets/theme.js
+docs/assets/preview.js
+
 # Working notes, kept private
 decision-log.md

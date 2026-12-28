@@ -1,0 +1,7 @@
+# The user guide. .github/workflows/guide.yml checks it, gives it the look of a
+# blyg and puts it online (Settings → Pages: source "GitHub Actions"). Each page is a Markdown file that starts with
+# its title; its place in the menu is in _data/navigation.yml.
+title: blygoth
+description: A user guide to blygoth, for notes and threads on your own site
+url: https://kvistgaard.github.io
+baseurl: /blygoth

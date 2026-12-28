@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- A user guide, step by step
 - Copies on Discord, in the server and channel that you choose for each post
 - Copies on Nostr
 - `copies: link` to send only the title and the link of a post to the networks
