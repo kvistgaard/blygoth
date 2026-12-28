@@ -306,11 +306,12 @@ test("copies on other networks are named without a new version", async () => {
   const site = await blyg();
   await site.write(ID.a, "networks: bluesky, x", "Hello");
   await site.run();
-  await site.store.write("copies", { [ID.a]: { bluesky: { status: "posted", version: 1, url: "https://bsky.app/1" }, x: { attempt: {} } } });
+  await site.store.write("copies", { [ID.a]: { bluesky: { status: "posted", version: 1, url: "https://bsky.app/1" }, x: { attempt: {} }, "discord:pkm/general": { status: "posted", version: 1, url: "https://discord.com/channels/3/2/1" } } });
   const { events } = await site.run();
   assert.equal(events.length, 0);
   assert.deepEqual((await site.item(ID.a)).syndication, [{ url: "https://bsky.app/1", version: 1 }]);
   assert.match(await site.read("index.html"), /Also on <a href="https:\/\/bsky\.app\/1">Bluesky<\/a><\/p>/);
+  assert.doesNotMatch(await site.read(`f/${ID.a}/index.html`), /discord/i, "only members of a server can open a message there");
   await assertConformant(site);
 });
 

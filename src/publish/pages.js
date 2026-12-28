@@ -3,7 +3,7 @@
 import MarkdownIt from "../vendor/markdown-it.js";
 import { pageOf, referencesOf } from "../blyg/item.js";
 import { COUNTED, wordFor } from "../mentions/shown.js";
-import { NETWORK_NAMES } from "../crosspost/names.js";
+import { NETWORK_NAMES, publicCopies } from "../crosspost/names.js";
 import { labeller } from "./gaps.js";
 import { bakesOf, captionOf, escapeHtml, firstBlocks, headingOf, listed, markLinks, textContent } from "./html.js";
 import { GENERATOR, HOME, citation, newestItems } from "./feed.js";
@@ -89,14 +89,7 @@ ${body.replaceAll(`src="${escapeHtml(origin)}media/`, `src="${up}media/`)}
   }
 
   function alsoOn(id, words) {
-    const named = Object.entries(copies(id))
-      .filter(([, copy]) => copy.status === "posted" && copy.url?.startsWith("https://"))
-      .map(([key, copy], _, all) => {
-        // A network can have several channels: "discord:server/channel".
-        const [network, channel] = key.split(/:(.*)/s);
-        const several = channel && all.filter(([other]) => other.startsWith(`${network}:`)).length > 1;
-        return link(copy.url, escapeHtml(`${NETWORK_NAMES[network] ?? network}${several ? ` (${channel})` : ""}`));
-      });
+    const named = publicCopies(copies(id)).map(([network, copy]) => link(copy.url, escapeHtml(NETWORK_NAMES[network] ?? network)));
     return named.length ? `${words} ${listed(named)}` : "";
   }
 

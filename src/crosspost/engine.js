@@ -5,6 +5,7 @@ import { createHash } from "node:crypto";
 import { pageOf } from "../blyg/item.js";
 import { resolveUrl } from "../blyg/origin.js";
 import { NetworkError } from "./http.js";
+import { publicCopies } from "./names.js";
 import { wordsFor } from "./text.js";
 
 const MINUTE = 60_000;
@@ -275,8 +276,8 @@ async function picturesOf(item, fetchUrl) {
 /** The `syndication` member of an item document (§5.10), or null when there is nothing to name. */
 export function syndicationOf(item, copies = {}) {
   if (item.kind === "withdrawn") return null;
-  const entries = Object.values(copies)
-    .filter((copy) => copy.status === "posted" && copy.url?.startsWith("https://") && copy.version <= item.version)
-    .map(({ url, version }) => ({ url, version }));
+  const entries = publicCopies(copies)
+    .filter(([, copy]) => copy.version <= item.version)
+    .map(([, { url, version }]) => ({ url, version }));
   return entries.length ? entries : null;
 }
