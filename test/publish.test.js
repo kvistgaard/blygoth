@@ -7,6 +7,7 @@ import path from "node:path";
 import test from "node:test";
 import { contentHash } from "../src/blyg/item.js";
 import { keyOf } from "../src/reader/sync.js";
+import { fillGaps, labeller, withoutPlaces } from "../src/publish/gaps.js";
 import { firstBlocks, sanitize, textContent } from "../src/publish/html.js";
 import { withoutPrivateData } from "../src/publish/pictures.js";
 import { publish } from "../src/publish/publish.js";
@@ -686,4 +687,85 @@ test("a post that quotes both a thread and its note counts once, also under a no
   await site.run();
   const front = await site.read("index.html");
   assert.deepEqual([...front.matchAll(/#first-\w+">([^<]+)</g)].map(([, words]) => words).sort(), ["quoted 3 times", "quoted twice"]);
+});
+
+// Gaps for AI
+
+const [ONE, TWO, POST, NOTE] = ["1", "2", "3", "4"].map((n) => n.repeat(26));
+const gap = (answer = "") => `# RSS today\n\nBefore.\n\n[TK]\nSum up [[${ONE}]] and [[${TWO}|two]] secretly\n${answer}[/TK]\n\nAfter.`;
+const FILLED = gap("[= claude-opus-5-6, 2026-12-22T12:00:00Z]\nIt **sums** up.\n\n- a\n- b\n");
+
+async function withSources() {
+  const site = await blyg();
+  await site.write(ONE, "", "Feeds need no server");
+  await site.write(TWO, "", "Feeds are old");
+  await site.run();
+  return site;
+}
+
+test("a gap is not published until it is filled, and what was asked for never is", async () => {
+  const site = await withSources();
+  await site.write(POST, "", gap());
+  const waiting = await site.run();
+  assert.match(waiting.problems[0].message, /A gap is not filled yet: “Sum up/);
+
+  await site.write(POST, "", FILLED);
+  assert.deepEqual((await site.run()).problems, []);
+  const item = await site.item(POST);
+  assert.equal(item.content_md, "# RSS today\n\nBefore.\n\nIt **sums** up.\n\n- a\n- b\n\nAfter.");
+  assert.match(item.content_html, /<div class="blyg-tk-gen">\n<p>It <strong>sums<\/strong> up\.<\/p>\n<ul>[\s\S]*<\/ul>\n<\/div>\n<p>After/);
+  assert.deepEqual(item.generated, [{ sources: [{ id: ONE, version: 1 }, { id: TWO, version: 1 }], model: "claude-opus-5-6", at: "2026-12-22T12:00:00Z" }]);
+  const page = await site.read(`t/${POST}/index.html`);
+  assert.match(page, /Written with AI from <a [^>]*>Feeds need no server<\/a> and <a [^>]*>Feeds are old<\/a>, as stated by the author/);
+  for (const name of [`t/${POST}/index.html`, "index.html", "feed.xml", `items/${POST}.json`]) {
+    const text = await site.read(name);
+    assert.ok(!/secretly|\[TK\]|\uE004|\uE005/.test(text), name);
+    assert.equal(text.includes("Written with AI"), !name.endsWith(".json"), name);
+  }
+  await assertConformant(site);
+});
+
+test("a source that changes later is reported, and the version it had stays on record", async () => {
+  const site = await withSources();
+  await site.write(POST, "", FILLED);
+  await site.run();
+  await site.write(ONE, "", "Feeds need no server at all");
+  const run = await site.run();
+  assert.match(run.warnings.map(({ message }) => message).join(), /“Feeds need no server at all” was changed after AI wrote about it/);
+  assert.equal((await site.item(POST)).version, 1);
+  // Written again after the change.
+  await site.write(POST, "", FILLED.replace("2026-12-22", "2026-12-27").replace("sums", "adds"));
+  await site.run();
+  const { generated, version } = await site.item(POST);
+  assert.equal(version, 2);
+  assert.deepEqual(generated[0].sources, [{ id: ONE, version: 2 }, { id: TWO, version: 1 }]);
+  assert.deepEqual((await site.run()).warnings, []);
+});
+
+test("a note with a passage keeps its label inside a thread and in a pinned version", async () => {
+  const site = await withSources();
+  await site.write(POST, "", "# A thread\n\nOpening");
+  await site.write(NOTE, `thread: ${POST}\npin: now`, `[TK]Sum up [[${ONE}]][= claude-opus-5-6, 2026-12-22T12:00:00Z]Summed up.[/TK]`);
+  await site.run();
+  assert.equal((await site.read(`t/${POST}/index.html`)).match(/Written with AI from <a [^>]*>Feeds need no server/g).length, 1);
+  assert.match(await site.read(`f/${NOTE}/v1/index.html`), /Written with AI from/);
+  assert.equal((await site.item(`${NOTE}/v1`)).generated.length, 1);
+  await assertConformant(site);
+});
+
+test("marks that cannot be read say what to do", async () => {
+  assert.throws(() => fillGaps(`[TK]a[=]![[${ONE}]][/TK]`), /cannot be inside/);
+  assert.throws(() => fillGaps("[TK]a[= x, yesterday]b[/TK]"), /should name the AI model/);
+  const shown = "```\n[TK]a[/TK]\n```";
+  assert.deepEqual(fillGaps(shown), { text: shown, passages: [] });
+  assert.equal(withoutPlaces(fillGaps("a\n[TK]b[=]c[/TK]\n\n    code").text), "a\n\nc\n\n    code");
+  const site = await withSources();
+  await site.write(POST, "", "# T\n\n[TK]a[=]\n```\nopen\n[/TK]\n\nAfter");
+  await site.write(NOTE, "", "A [TK]gap[=]in[/TK] a line");
+  assert.deepEqual((await site.run()).problems.map(({ message }) => /around the whole|\[TK\] mark in it/.test(message)), [true, true]);
+});
+
+test("a passage in someone else's quoted post has a label without sources", () => {
+  const html = `<blockquote class="blyg-transclusion" data-blyg-id="${ONE}" data-blyg-version="1" data-blyg-origin="https://other.example/">\n<div class="blyg-tk-gen">\n<p>x</p>\n</div>\n</blockquote>`;
+  assert.match(labeller(new Map())(html), /<p>x<\/p>\n<p class="ai-label">Written with AI, as stated/);
 });

@@ -38,11 +38,13 @@ test("the post decides between text and link, and else the settings", async () =
     documents: new Map([
       [ID.a, { ...thread, version, content_md: `${thread.content_md}${version}`, transclusions: [{ id: ID.b, version: 1 }] }],
       [ID.b, makeItem(ID.b, { origin: ME, created: "2027-01-01T10:00:00Z" })],
+      [ID.c, makeItem(ID.c, { origin: ME, created: "2027-01-02T10:00:00Z", generated: [{ sources: [] }] })],
     ]),
-    posts: new Map([[ID.a, { networks: ["bluesky"], copies: "link" }], [ID.b, { networks: ["bluesky"], copies: null, thread: ID.a }]]),
+    posts: new Map([[ID.a, { networks: ["bluesky"], copies: "link" }], [ID.b, { networks: ["bluesky"], copies: null, thread: ID.a }], [ID.c, { networks: ["bluesky"], copies: "text" }]]),
     settings, clients: [client], store, fetchUrl: web, isLive: async () => true,
   });
   await run({ language: "en" });
-  assert.deepEqual(sent, { [ID.a]: [true, 0, null], [ID.b]: [false, 0, ID.a] }, "a note keeps its own words and answers the link");
+  assert.deepEqual(sent, { [ID.a]: [true, 0, null], [ID.b]: [false, 0, ID.a], [ID.c]: [true, 0, null] },
+    "a note keeps its own words and answers the link; words by AI are only linked to");
   assert.equal((await run({ language: "en" }, 2)).copies.length, 0, "a new text under the same title leaves the copy alone");
 });

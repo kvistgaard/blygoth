@@ -62,7 +62,8 @@ export async function share({ documents, posts, settings, clients, store, fetchU
       const post = posts.get(doc.id);
       const thread = post?.thread && documents.get(post.thread);
       return {
-        item: { ...doc, language: post?.language ?? settings.language, asLink: (post?.copies ?? settings.copies) === "link" },
+        // Other networks have no place for the label of a text by AI, so they get the link to it.
+        item: { ...doc, language: post?.language ?? settings.language, asLink: Boolean(doc.generated) || (post?.copies ?? settings.copies) === "link" },
         // A post whose file is gone is left alone.
         networks: post ? [...post.networks.filter((name) => name !== "discord"), ...chosenChannels(post, ledger[doc.id], clients)] : [],
         follows: thread ? chainOf(thread, doc.id) : [],
@@ -76,7 +77,8 @@ export async function share({ documents, posts, settings, clients, store, fetchU
   const mentioning = [];
   const told = await store.read("sent", {});
   for (const doc of documents.values()) {
-    const remote = doc.stub_of || doc.links?.some((l) => l.origin) || doc.transclusions?.some((t) => t.origin);
+    const remote = doc.stub_of || doc.links?.some((l) => l.origin) || doc.transclusions?.some((t) => t.origin)
+      || doc.generated?.some(({ sources }) => sources.some((s) => s.origin));
     if ((remote || told[doc.id]) && await isLive(doc)) mentioning.push(doc);
   }
   const mentions = await sendMentions({ items: mentioning, held: await heldItems(store), store, fetchUrl, now });

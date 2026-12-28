@@ -2,6 +2,8 @@
 // bracket forms (§10.1): a line `![[id]]` quotes an item, `[[id]]` links to one.
 import MarkdownIt from "../vendor/markdown-it.js";
 import { resolveUrl } from "../blyg/origin.js";
+import { PostError } from "./error.js";
+import { CLOSE, OPEN } from "./gaps.js";
 import { bakesOf, captionOf, escapeHtml, sanitize, textContent } from "./html.js";
 
 const ID = "[0-9a-hjkmnp-tv-z]{26}";
@@ -11,13 +13,7 @@ const FIXED_VERSION = new RegExp(`^\\s*!\\[\\[${ID}@v\\d+${LABEL}\\]\\]\\s*$`);
 const LINK = new RegExp(`\\[\\[(${ID})${LABEL}\\]\\]`, "y");
 const AROUND = 32;
 
-/** Something the author has to change before this post can be published. */
-export class PostError extends Error {
-  constructor(message) {
-    super(message);
-    this.name = "PostError";
-  }
-}
+export { PostError };
 
 const labelOf = (text) => text?.trim() || null;
 
@@ -51,6 +47,16 @@ parser.block.ruler.before("fence", "blyg_directive", (state, line, _end, silent)
   return true;
 }, { alt: ["paragraph", "reference", "blockquote", "list"] });
 
+// Where a passage that was written by AI begins and ends (§5.7).
+parser.block.ruler.before("fence", "blyg_passage", (state, line, _end, silent) => {
+  const text = state.src.slice(state.bMarks[line], state.eMarks[line]);
+  if (text !== OPEN && text !== CLOSE) return false;
+  if (silent) return true;
+  state.line = line + 1;
+  state.push(text === OPEN ? "blyg_passage_open" : "blyg_passage_close", "", 0).map = [line, line + 1];
+  return true;
+}, { alt: ["paragraph", "reference", "blockquote", "list"] });
+
 parser.inline.ruler.before("link", "blyg_link", (state, silent) => {
   LINK.lastIndex = state.pos;
   if (state.src[state.pos - 1] === "!") return false; // `![[id]]` within a line is ordinary text
@@ -65,6 +71,8 @@ parser.inline.ruler.before("link", "blyg_link", (state, silent) => {
 });
 
 parser.renderer.rules.blyg_directive = (tokens, index) => tokens[index].content;
+parser.renderer.rules.blyg_passage_open = () => '<div class="blyg-tk-gen">\n';
+parser.renderer.rules.blyg_passage_close = () => "</div>\n";
 parser.renderer.rules.blyg_link = (tokens, index) => {
   const { href, text } = tokens[index].meta;
   return `<a href="${escapeHtml(href)}">${escapeHtml(text)}</a>`;
@@ -132,10 +140,13 @@ const DRAFT_MARK = /\[\/?TK\]/;
 
 /**
  * `find(id)` gives what an id stands for, as `{ id, version, origin, html,
- * page, cited }`, or throws a PostError.
+ * page, cited }`, or throws a PostError. `passages` is how many passages
+ * written by AI are marked in the text.
  */
-export function render(markdown, { origin, kind, find }) {
+export function render(markdown, { origin, kind, find, passages = 0 }) {
   const { tokens, lines } = parse(markdown);
+  const places = tokens.filter(({ type, level }) => level === 0 && type.startsWith("blyg_passage")).length;
+  if (places !== 2 * passages) throw new PostError("A list, a quotation or code goes on across a [TK] or [/TK]. Put the marks around the whole of it");
   const transclusions = [];
   const links = [];
 

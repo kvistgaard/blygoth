@@ -3,6 +3,7 @@
 // are the only record of versions.
 import { contentHash, pageOf } from "../blyg/item.js";
 import { ITEM_ID, canonicalOrigin } from "../blyg/origin.js";
+import { fillGaps, withoutPlaces } from "./gaps.js";
 import { captionOf, picturesIn } from "./html.js";
 import { readSaved, savedName } from "../reader/saved.js";
 import { PostError, contains, render } from "./markdown.js";
@@ -102,6 +103,29 @@ export async function publishPosts({ posts, documents, pins, held, settings, fol
     return quoted ? { ...reference, version: Math.max(quoted.version, known?.version ?? 0) } : reference;
   }
 
+  /**
+   * What readers are told of a passage written by AI (§5.7): the model, the
+   * time, and the version of each source as it was then. An entry that was
+   * published keeps its sources, however they change later.
+   */
+  function disclosureOf({ sources, model, at: written }, before) {
+    const known = (before?.generated ?? []).filter((entry) => entry.at === written).flatMap((entry) => entry.sources);
+    return {
+      sources: sources.map((id) => {
+        const same = written && known.find((source) => source.id === id);
+        if (same) return same;
+        const { version, origin: from, cited } = find(id);
+        const then = !from && written ? documents.get(id).changelog.findLast((entry) => entry.at <= written)?.version : null;
+        return { ...(from && { origin: from }), id, version: then ?? version, ...(cited && { cited }) };
+      }),
+      ...(model && { model }), ...(written && { at: written }),
+    };
+  }
+
+  /** The sources of a post that say something else by now. */
+  const outdated = (generated) => [...new Set(generated.flatMap(({ sources }) => sources)
+    .filter(({ id, origin: from, version }) => !from && isShown(id) && documents.get(id).version > version).map(({ id }) => id))];
+
   function commit(post, before, members, note) {
     const version = (before?.version ?? 0) + 1;
     // Never earlier than the version before it, even if a clock is wrong.
@@ -135,20 +159,27 @@ export async function publishPosts({ posts, documents, pins, held, settings, fol
 
     const authored = before?.page.startsWith("t/") ? "thread" : before ? "fragment" : post.kind;
     if (authored !== post.kind) throw new PostError(`This was published as a ${authored === "thread" ? "thread" : "note"} and stays one`);
-    const placed = await placePictures(post.body, folder);
-    const content_md = post.kind === "thread" ? withNotes(post, placed.markdown) : placed.markdown;
+    const { text, passages } = fillGaps(post.body);
+    const placed = await placePictures(text, folder);
+    const marked = post.kind === "thread" ? withNotes(post, placed.markdown) : placed.markdown;
+    const content_md = withoutPlaces(marked);
     if (!content_md) throw new PostError("There is no text yet");
 
+    const generated = passages.map((passage) => disclosureOf(passage, before));
+    for (const id of outdated(generated)) {
+      warnings.push({ id: post.id, message: `“${captionOf(documents.get(id).content_html, 60)}” was changed after AI wrote about it here. To have the passage written again, ask for it` });
+    }
     const ownNotesChanged = () => before.transclusions?.some((t) =>
       !t.origin && posts.get(t.id)?.thread === post.id && isShown(t.id) && documents.get(t.id).version > t.version);
     const answered = before?.stub_of ? before.stub_of.id ?? before.stub_of.url : null;
     const answers = post.answers && !ITEM_ID.test(post.answers) ? new URL(post.answers).href : post.answers;
     const changed = !before || before.kind === "withdrawn" || before.content_md !== content_md
-      || answered !== answers || ownNotesChanged();
+      || answered !== answers || ownNotesChanged()
+      || JSON.stringify(before.generated ?? []) !== JSON.stringify(generated);
     if (!changed) return;
 
     if (answers && post.kind !== "thread") throw new PostError("Only a thread can answer another post");
-    const { html, transclusions, links } = render(content_md, { origin, kind: post.kind, find });
+    const { html, transclusions, links } = render(marked, { origin, kind: post.kind, find, passages: passages.length });
     for (const { id, origin: from } of transclusions) {
       if (!from && (id === post.id || contains(documents.get(id).content_html, post.id, (other) => documents.get(other)))) {
         throw new PostError(`It quotes ${id}, which quotes this post`);
@@ -170,6 +201,7 @@ export async function publishPosts({ posts, documents, pins, held, settings, fol
     commit(post, before, {
       kind: post.kind, content_md, content_html: html, content_hash: contentHash(content_md), media: [...media.values()],
       ...(post.kind === "thread" && { transclusions }),
+      ...(generated.length && { generated }),
       ...(links.length && { links }),
       ...(stub && { stub_of: stub }),
     }, note);
@@ -203,12 +235,12 @@ export async function publishPosts({ posts, documents, pins, held, settings, fol
       }
       if (entry.pinned) continue;
       if (doc.version === wanted && doc.kind === "withdrawn") throw new PostError("A withdrawn version cannot be pinned");
-      const { blyg, id, kind, author, content_md, content_html, content_hash, transclusions, links, stub_of } =
+      const { blyg, id, kind, author, content_md, content_html, content_hash, transclusions, generated, links, stub_of } =
         doc.version === wanted ? doc : await recall(doc, entry);
       pins.set(`${id}/v${wanted}`, {
         blyg, id, kind, version: wanted, at: entry.at, note: entry.note, pinned: true, origin, ...(author && { author }),
         content_md, content_html, content_hash,
-        ...(transclusions && { transclusions }), ...(links && { links }), ...(stub_of && { stub_of }),
+        ...(transclusions && { transclusions }), ...(generated && { generated }), ...(links && { links }), ...(stub_of && { stub_of }),
       });
       entry.pinned = true;
       pinned.push({ id, version: wanted });

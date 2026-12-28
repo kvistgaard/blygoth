@@ -1,5 +1,6 @@
 // feed.xml (§7), items/index.json (§6.2) and blyg.json (§6.1).
 import { pageOf } from "../blyg/item.js";
+import { labeller } from "./gaps.js";
 import { captionOf, escapeHtml } from "./html.js";
 
 export const GENERATOR = "blygoth/0.1.0";
@@ -49,6 +50,7 @@ export function buildFeed(settings, documents, { description }) {
     return entries.map(({ version, at, note }) => ({ doc, version, at, note, kind: doc.kind, id: doc.id }));
   }).sort((a, b) => newestFirst(a, b) || b.version - a.version);
 
+  const withLabels = labeller(documents);
   const items = [];
   let bytes = 0;
   for (const { doc, version, at, note } of events.slice(0, ENTRIES)) {
@@ -58,7 +60,7 @@ export function buildFeed(settings, documents, { description }) {
 <guid isPermaLink="false">blyg:${doc.id}:v${version}</guid>
 <link>${escapeHtml(pageOf(doc))}</link>
 <title>${escapeHtml(gone ? "withdrawn" : [note, words].filter(Boolean).join(" – ") || title)}</title>
-<description>${gone ? "" : cdata(citation(doc) + doc.content_html)}</description>
+<description>${gone ? "" : cdata(citation(doc) + withLabels(doc.content_html, doc.generated))}</description>
 <pubDate>${rfc822(at)}</pubDate>${doc.author?.name ? `\n<dc:creator>${escapeHtml(doc.author.name)}</dc:creator>` : ""}
 <blyg:id>${doc.id}</blyg:id>
 <blyg:kind>${doc.kind}</blyg:kind>

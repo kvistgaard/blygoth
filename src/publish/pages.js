@@ -4,7 +4,8 @@ import MarkdownIt from "../vendor/markdown-it.js";
 import { pageOf, referencesOf } from "../blyg/item.js";
 import { COUNTED, wordFor } from "../mentions/shown.js";
 import { NETWORK_NAMES } from "../crosspost/names.js";
-import { bakesOf, captionOf, escapeHtml, firstBlocks, headingOf, markLinks, textContent } from "./html.js";
+import { labeller } from "./gaps.js";
+import { bakesOf, captionOf, escapeHtml, firstBlocks, headingOf, listed, markLinks, textContent } from "./html.js";
 import { GENERATOR, HOME, citation, newestItems } from "./feed.js";
 import { FILE as METADATA_FILE, blockFor } from "./metadata.js";
 
@@ -21,8 +22,6 @@ const inline = new MarkdownIt({ html: false });
 /** The line under the title may hold links: `Notes by [me](https://…)`. */
 export const subtitleHtml = (settings) => inline.renderInline(settings.subtitle ?? "");
 export const subtitleText = (settings) => textContent(subtitleHtml(settings));
-
-const listed = (parts) => (parts.length < 2 ? parts.join("") : `${parts.slice(0, -1).join(", ")} and ${parts.at(-1)}`);
 
 /**
  * `about(id)` gives what is not in the published files: `{ language, top,
@@ -47,6 +46,7 @@ export function buildPages({ settings, documents, pins, about, copies, responses
   const date = (at) => `<time datetime="${at}" data-local>${moment(at)}</time>`;
   const subtitle = subtitleHtml(settings);
   const pages = new Map();
+  const withLabels = labeller(documents);
   const link = (href, html) => `<a href="${escapeHtml(href)}">${html}</a>`;
 
   // Pictures get relative addresses, so that a page also works from a folder on a computer.
@@ -182,7 +182,7 @@ ${doc.content_html.slice(newest.start, newest.innerEnd)}<p class="provenance">${
   }
 
   function article(published, { inStream, version = null, under, count: responded = "" }) {
-    const doc = { ...published, content_html: markLinks(published.content_html, preview) };
+    const doc = { ...published, content_html: markLinks(withLabels(published.content_html, published.generated), preview) };
     const { language, top } = about(doc.id);
     const address = pageOf(doc);
     if (doc.kind === "withdrawn") {

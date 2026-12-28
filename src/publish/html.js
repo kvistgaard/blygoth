@@ -9,6 +9,9 @@ export const escapeHtml = utils.escapeHtml;
 // The library decodes entities and backslash escapes together, so double the backslashes first.
 export const decodeEntities = (text) => utils.unescapeAll(text.replace(/\\/g, "\\\\"));
 
+/** "a, b and c" */
+export const listed = (parts) => (parts.length < 2 ? parts.join("") : `${parts.slice(0, -1).join(", ")} and ${parts.at(-1)}`);
+
 const TOKEN = /<!--[\s\S]*?(?:-->|$)|<(\/?)([a-z][a-z0-9-]*)((?:"[^"]*"|'[^']*'|[^"'>])*)>|[^<]+|</giy;
 const ATTRIBUTE = /([^\s"'<>/=]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+)))?/g;
 
