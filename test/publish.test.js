@@ -618,6 +618,16 @@ test("a post can be found by its title or first words in Obsidian", async () => 
   assert.doesNotMatch(await read("two.md"), /aliases/);
 });
 
+test("the subtitle can have several lines, and the first describes the blyg", async () => {
+  const site = await blyg({ subtitle: ["Notes by [me](https://me.example/)", "Essays at [A & B](https://ab.example/)"] });
+  await site.write(ID.a, "", "One");
+  await site.run();
+  const home = await site.read("index.html");
+  assert.ok(home.includes('<p class="author-bio">Notes by <a href="https://me.example/">me</a><br>\nEssays at <a href="https://ab.example/">A &amp; B</a></p>'));
+  assert.ok(home.includes('<meta name="description" content="Notes by me">'));
+  assert.match(await site.read("feed.xml"), /<description>Notes by me<\/description>/);
+});
+
 test("dates have a time, in the time zone of the settings", async () => {
   const site = await blyg({ timezone: "Europe/Paris" });
   await writeFile(path.join(site.folder, "posts", "one.md"), "---\nstate: publish\n---\nOne");

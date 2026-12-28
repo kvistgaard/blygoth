@@ -19,9 +19,11 @@ const often = (count) => ["once", "twice"][count - 1] ?? `${count} times`;
 
 const inline = new MarkdownIt({ html: false });
 
-/** The line under the title may hold links: `Notes by [me](https://…)`. */
-export const subtitleHtml = (settings) => inline.renderInline(settings.subtitle ?? "");
-export const subtitleText = (settings) => textContent(subtitleHtml(settings));
+/** The lines under the title, one or a list. They may hold links: `Notes by [me](https://…)`. */
+const subtitleLines = (settings) => [settings.subtitle ?? []].flat().map((line) => inline.renderInline(line));
+export const subtitleHtml = (settings) => subtitleLines(settings).join("<br>\n");
+/** What the blyg is, in words only: the first line. */
+export const subtitleText = (settings) => textContent(subtitleLines(settings)[0] ?? "");
 
 /**
  * `about(id)` gives what is not in the published files: `{ language, top,

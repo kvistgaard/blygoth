@@ -27,6 +27,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A list of responses from other blygs under a post, if you switch it on
 - The number of quotes and mentions of a post on the front page
 - A permalink for each note in a thread
+- A subtitle with several lines, written as a list in `settings.json`
 - A private page for reading what you follow, on your phone and computer
 - Following a site with one click in the browser, or with Share on Android
 - An icon on the reading page that starts a response to a post
@@ -42,6 +43,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Changed notes in a thread say when they were changed
 - Copies of a thread start with its opening text, and its title stays on your blyg
 - Dates of posts are shorter and have the time, in the reader's own time zone
+- The subtitle is no longer in italics
 
 ### Fixed
 

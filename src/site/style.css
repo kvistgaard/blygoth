@@ -55,7 +55,7 @@ body { margin: 0; background: var(--page); color: var(--ink); font-family: var(-
 .masthead { margin: 4rem 0 1rem; }
 .site-name { margin: 0 0 1rem; font-weight: 400; font-size: clamp(2.4rem, 1.9rem + 2.4vw, 3.2rem); line-height: 1; }
 .site-name a { text-decoration: none; }
-.author-bio { max-width: 34em; margin: 0; font-size: 1.25rem; line-height: 2rem; font-style: italic; }
+.author-bio { max-width: 34em; margin: 0; font-size: 1.25rem; line-height: 2rem; }
 .avatar { width: 5rem; height: auto; }
 .blyg h2.section, .blogroll h2 {
   margin: 2.1rem 0 1.4rem; font-weight: 500; font-size: 1.5rem; line-height: 1.2;
