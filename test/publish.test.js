@@ -142,12 +142,12 @@ test("a thread grows with its notes and follows their changes", async () => {
   const page = await site.read(`t/${ID.a}/index.html`);
   assert.match(page, new RegExp(`<blockquote id="note-${ID.c}" class="blyg-transclusion`));
   assert.ok(page.indexOf("First note") < page.indexOf("Second note"));
-  assert.match(page, new RegExp(`<p class="provenance"><a href="${ME}f/${ID.b}/"><time[^·]*</a> · <a href="${ME}f/${ID.b}/">changed <time[^·]*</a> · <a class="permalink" href="${ME}f/${ID.b}/">Permalink</a></p>`));
-  assert.equal(page.match(/>changed </g).length, 1, "only the changed note says so");
-  assert.doesNotMatch(home, />changed </);
+  assert.match(page, new RegExp(`<p class="provenance"><time[^·]*</time> · changed <time[^·]*</time> · <a class="permalink" href="${ME}f/${ID.b}/">Permalink</a></p>`));
+  assert.equal(page.match(/· changed </g).length, 1, "only the changed note says so");
+  assert.doesNotMatch(home, /· changed </);
   await site.write(ID.c, `thread: ${ID.a}`, "Second note, changed");
   await site.run();
-  assert.match(await site.read("index.html"), new RegExp(`#note-${ID.c}"><time[^·]*</a> · <a href="${ME}f/${ID.c}/">changed <time`));
+  assert.match(await site.read("index.html"), new RegExp(`#note-${ID.c}"><time[^·]*</a> · changed <time`));
 
   await site.write(ID.b, `thread: ${ID.a}\nstate: withdrawn`, "First note");
   await site.run();

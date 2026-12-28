@@ -122,7 +122,7 @@ ${body.replaceAll(`src="${escapeHtml(origin)}media/`, `src="${up}media/`)}
   /** Says that a note in a thread is not as it was added, if the thread shows its current version. */
   function changed({ id, version }) {
     const note = documents.get(id);
-    return note.version === version && note.updated !== note.created ? link(pageOf(note), `changed ${date(note.updated)}`) : "";
+    return note.version === version && note.updated !== note.created ? `changed ${date(note.updated)}` : "";
   }
 
   /**
@@ -145,7 +145,9 @@ ${body.replaceAll(`src="${escapeHtml(origin)}media/`, `src="${up}media/`)}
         const source = documents.get(id);
         if (!source) continue;
         const words = label ? escapeHtml(label) : date(source.created);
-        line = [source.kind === "withdrawn" ? words : link(pageOf(source), words), isOwnNote(bakes[i], doc.id) && changed(bakes[i]), alsoOn(id, "Also on"), isOwnNote(bakes[i], doc.id) && permalink(source)].filter(Boolean).join(" · ");
+        const isOwn = isOwnNote(bakes[i], doc.id);
+        // A note of the thread has its permalink at the end of the line.
+        line = [isOwn || source.kind === "withdrawn" ? words : link(pageOf(source), words), isOwn && changed(bakes[i]), alsoOn(id, "Also on"), isOwn && permalink(source)].filter(Boolean).join(" · ");
       }
       html = `${html.slice(0, innerEnd)}<p class="provenance">${line}</p>\n${(isOwnNote(bakes[i], doc.id) && under.get(id)) || ""}${html.slice(innerEnd)}`;
       if (isOwnNote(bakes[i], doc.id)) html = `${html.slice(0, start)}<blockquote id="${placeOf(id)}"${html.slice(start + "<blockquote".length)}`;
