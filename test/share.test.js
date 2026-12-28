@@ -79,3 +79,18 @@ test("a site that takes no mentions is not asked again", async () => {
   assert.equal((await run(item)).length, 0);
   assert.equal((await run(mine(ID.a))).length, 0);
 });
+
+test("a link without words of its own gets those of its post in a copy", async () => {
+  const sent = [];
+  const client = {
+    name: "bluesky", canEdit: true, prepare: () => ({}), findEarlier: async () => null,
+    async create({ item }) { sent.push(item.content_md); return { remoteId: "1", url: "https://bsky.app/x" }; },
+  };
+  const documents = new Map([
+    [ID.a, mine(ID.a, { content_md: `See [[${ID.b}]], [[${ID.b}|this]] and [[${ID.c}]].` })],
+    [ID.b, mine(ID.b, { content_html: "<h1>My [first] thread</h1>\n" })],
+  ]);
+  const posts = new Map([[ID.a, { networks: ["bluesky"], thread: null, language: null }]]);
+  await share({ documents, posts, settings: { language: "en" }, clients: [client], store: await tempStore(), fetchUrl: fakeWeb({}), isLive: async () => true, now: Date.parse("2026-12-05T10:00:00Z") });
+  assert.deepEqual(sent, [`See [[${ID.b}|My first thread]], [[${ID.b}|this]] and [[${ID.c}]].`]);
+});

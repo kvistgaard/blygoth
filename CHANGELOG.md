@@ -45,6 +45,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - The regular check also starts when GitHub's own timer does not
+- Links to posts without words of their own no longer vanish from copies
 
 ## [0.1.0] – 2026-12-26
 

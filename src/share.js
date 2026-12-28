@@ -9,8 +9,10 @@ import { chosenChannels, discordChannels, unknownChannel } from "./crosspost/dis
 import { mastodon } from "./crosspost/mastodon.js";
 import { nostr } from "./crosspost/nostr.js";
 import { sendMentions } from "./mentions/send.js";
+import { captionOf } from "./publish/html.js";
 import { heldItems } from "./publish/items.js";
 
+const BARE_LINK = /(?<!!)\[\[([0-9a-hjkmnp-tv-z]{26})\]\]/g;
 const LOOK_AGAIN = 10_000;
 const VIA_BUFFER = ["substack", "x", "linkedin"];
 
@@ -52,6 +54,15 @@ export function liveCheck({ fetchUrl, waitMs = 0, wait = sleep, now = () => Date
   };
 }
 
+/** The text with words for each link that has none, as on the blyg: the title or first words of its post. */
+function withLinkWords(content, documents) {
+  return content.replace(BARE_LINK, (link, id) => {
+    const target = documents.get(id);
+    const words = target?.content_html && captionOf(target.content_html, 60).replace(/[|[\]\s]+/g, " ").trim();
+    return words ? `[[${id}|${words}]]` : link;
+  });
+}
+
 /** `documents` is what is published and `posts` what was written, both by id. */
 export async function share({ documents, posts, settings, clients, store, fetchUrl, isLive, now = Date.now() }) {
   const ledger = await store.read("copies", {});
@@ -64,7 +75,7 @@ export async function share({ documents, posts, settings, clients, store, fetchU
       // Other networks have no place for the label of a text by AI, so they get the link to it.
       const copies = doc.generated ? "link" : post?.copies ?? settings.copies;
       return {
-        item: { ...doc, language: post?.language ?? settings.language, asLink: copies === "link", asThread: copies === "thread" },
+        item: { ...doc, content_md: withLinkWords(doc.content_md, documents), language: post?.language ?? settings.language, asLink: copies === "link", asThread: copies === "thread" },
         // A post whose file is gone is left alone.
         networks: post ? [...post.networks.filter((name) => name !== "discord"), ...chosenChannels(post, ledger[doc.id], clients)] : [],
         follows: thread ? chainOf(thread, doc.id) : [],
