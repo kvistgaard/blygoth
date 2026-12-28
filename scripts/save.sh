@@ -17,6 +17,7 @@ git commit --quiet -m "$3"
 for attempt in 1 2 3; do
   if git push --quiet; then exit 0; fi
   sleep "$attempt"
-  git pull --quiet --rebase
+  # Other files of this run are saved later; without autostash they stop the pull.
+  git pull --quiet --rebase --autostash
 done
 git push --quiet
