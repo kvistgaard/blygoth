@@ -98,8 +98,6 @@ article > .stub-cite { grid-column: 1; margin-bottom: .8rem; }
 .item-content :is(td, th) { padding: .2rem 1rem .2rem 0; vertical-align: top; }
 .item-content :is(td, th):not([align]) { text-align: left; }
 .item-content blockquote { margin: 0 0 1.1rem; padding-left: 1.4rem; border-left: 1px solid var(--rule); }
-/* Words quoted from another item. */
-.item-content blockquote.blyg-transclusion { border-left: 2px solid var(--pencil); }
 /* The blyg's own notes in a thread: ordinary text, one after another. The line below each one links to the note. */
 .item-content blockquote.blyg-transclusion:not([data-blyg-origin], .blyg-partial) { margin: 1.8rem 0 0; padding: 1.8rem 0 0; border: 0; position: relative; }
 .item-content blockquote.blyg-transclusion:not([data-blyg-origin], .blyg-partial)::before { content: ""; position: absolute; top: 0; left: 0; width: 5rem; border-top: 1px solid var(--rule); }

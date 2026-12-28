@@ -142,7 +142,7 @@ ${body.replaceAll(`src="${escapeHtml(origin)}media/`, `src="${up}media/`)}
       let line;
       if (from) {
         const address = cited?.url ?? new URL(`items/${id}.json`, from).href;
-        line = link(address, escapeHtml(label ?? (listed([cited?.author, cited?.source].filter(Boolean)) || address)));
+        line = `${link(address, "Quoting")} ${link(from, `<bdi>${escapeHtml(label ?? cited?.author ?? cited?.source ?? new URL(from).host)}</bdi>`)}`;
       } else {
         const source = documents.get(id);
         if (!source) continue;

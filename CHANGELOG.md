@@ -27,6 +27,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Following a site with one click in the browser, or with Share on Android
 - An icon on the reading page that starts a response to a post
 - Saving posts in a private list on the reading page
+- "Quoting" and the author's name under a post quoted from another blyg
 - A report in `data/published.json` with the version or the problem of each post
 - Gaps in a post for AI to fill from posts that you name, with a label for readers
 - Lines that begin with `x-` at the top of a post, for other clients
