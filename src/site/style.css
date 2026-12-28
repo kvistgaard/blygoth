@@ -52,10 +52,11 @@ body { margin: 0; background: var(--page); color: var(--ink); font-family: var(-
 .theme:hover { color: var(--ink); }
 .theme svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
 
-.masthead { margin: 4rem 0 1rem; }
-.site-name { margin: 0 0 1rem; font-weight: 400; font-size: clamp(2.4rem, 1.9rem + 2.4vw, 3.2rem); line-height: 1; }
+.masthead { --title: clamp(2.4rem, 1.9rem + 2.4vw, 3.2rem); margin: 4rem 0 1rem; }
+.site-name { margin: 0 0 1rem; font-weight: 400; font-size: var(--title); line-height: 1; }
 .site-name a { text-decoration: none; }
-.author-bio { max-width: 34em; margin: 0; font-size: 1.25rem; line-height: 2rem; }
+/* In the style of the margin, and in proportion to the title. */
+.author-bio { max-width: 34em; margin: 0; font-size: calc(var(--title) * .35); line-height: 1.6; color: var(--ink-soft); }
 .avatar { width: 5rem; height: auto; }
 .blyg h2.section, .blogroll h2 {
   margin: 2.1rem 0 1.4rem; font-weight: 500; font-size: 1.5rem; line-height: 1.2;
@@ -141,7 +142,7 @@ footer.older { margin-top: 2.2rem; font-size: 1.25rem; }
 @media (max-width: 760px) {
   html { font-size: clamp(13.5px, 12px + .55vw, 15px); }
   :root { --apparatus: 14px/1.6 var(--sans); }
-  .masthead { margin-top: 2.6rem; }
+  .masthead { --title: 3rem; margin-top: 2.6rem; }
   article.fragment, article.thread { grid-template-columns: minmax(0, 1fr); }
   article > *, article > .item-content { grid-column: 1; grid-row: auto; }
   .responses { max-width: none; }
