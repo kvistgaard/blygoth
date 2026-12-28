@@ -1,0 +1,24 @@
+name: blygoth save
+description: Keep posts from the reader in the private list of saved posts, or take them off it
+inputs:
+  save:
+    description: Posts to save, as key/id with spaces between them
+    default: ""
+  remove:
+    description: Posts to take off the list, written the same way
+    default: ""
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      env:
+        BLYG_DATA: ${{ github.workspace }}/data
+        SAVE: ${{ inputs.save }}
+        REMOVE: ${{ inputs.remove }}
+      run: |
+        set -f # the names are split at spaces, and nothing else is done with them
+        blygoth() { node "$GITHUB_ACTION_PATH/../bin/blygoth.js" "$@"; }
+        if [ -n "$SAVE" ]; then blygoth save $SAVE; fi
+        if [ -n "$REMOVE" ]; then blygoth unsave $REMOVE; fi
+    - shell: bash
+      run: bash "$GITHUB_ACTION_PATH/../scripts/save.sh" . data "Change the saved posts"

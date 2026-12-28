@@ -1,0 +1,28 @@
+name: Save
+# Keeps posts in your private list. The reading page starts it.
+on:
+  workflow_dispatch:
+    inputs:
+      save:
+        description: Posts to save, as key/id with spaces between them
+      remove:
+        description: Posts to take off the list, written the same way
+
+permissions:
+  contents: write # to save the list
+
+# Not in the queue of the other workflows, where it would push out a waiting Publish.
+concurrency: blygoth-save
+
+jobs:
+  save:
+    runs-on: ubuntu-slim
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: main
+      - uses: kvistgaard/blygoth/save@main
+        with:
+          save: ${{ inputs.save }}
+          remove: ${{ inputs.remove }}

@@ -13,8 +13,13 @@ const $ = (id) => document.getElementById(id);
 const { repository: REPOSITORY } = document.querySelector("main").dataset;
 const KEY = `blygoth-key:${REPOSITORY}`;
 const JOBS = `blygoth-jobs:${REPOSITORY}`;
+const WISHES = `blygoth-saves:${REPOSITORY}`;
+/** The most posts that one run saves; what GitHub takes as input has a limit. */
+const SAVED_AT_ONCE = 100;
 
 let timeline = null;
+let saved = null;
+let onlySaved = false;
 let count = PER_PAGE;
 let asked = null;
 
@@ -26,6 +31,13 @@ function saveJobs(jobs) {
 }
 const changeJob = (id, change) => saveJobs(readJobs().map((job) => (job.id === id ? { ...job, ...change } : job)));
 const removeJob = (id) => saveJobs(readJobs().filter((job) => job.id !== id));
+
+/** Posts to save (true) or to take off the list (false) that GitHub has not done yet, by `subscription/id`. */
+const readWishes = () => JSON.parse(localStorage.getItem(WISHES) ?? "{}");
+function saveWishes(wishes) {
+  localStorage.setItem(WISHES, JSON.stringify(wishes));
+  showSaved();
+}
 
 class Refused extends Error {
   constructor(status) {
@@ -104,19 +116,99 @@ function responseTo(post) {
 }
 
 const SVG = "http://www.w3.org/2000/svg";
+function icon(shape) {
+  const element = document.createElementNS(SVG, "svg");
+  element.setAttribute("viewBox", "0 0 24 24");
+  element.setAttribute("aria-hidden", "true");
+  const path = document.createElementNS(SVG, "path");
+  path.setAttribute("d", shape);
+  element.append(path);
+  return element;
+}
+
 function respondIcon(address) {
-  const icon = document.createElementNS(SVG, "svg");
-  icon.setAttribute("viewBox", "0 0 24 24");
-  icon.setAttribute("aria-hidden", "true");
-  const arrow = document.createElementNS(SVG, "path");
-  arrow.setAttribute("d", "M9 6 4 11l5 5M4 11h10a6 6 0 0 1 6 6v2");
-  icon.append(arrow);
-  const element = link(address, icon);
-  element.className = "respond";
+  const element = link(address, icon("M9 6 4 11l5 5M4 11h10a6 6 0 0 1 6 6v2"));
+  element.className = "icon";
   element.title = "Respond";
   element.setAttribute("aria-label", "Respond");
   return element;
 }
+
+// Saved posts. The Save workflow keeps the list, so the key need not write.
+
+const referenceOf = ({ subscription, id }) => `${subscription}/${id}`;
+const isStored = (reference) => saved.some((entry) => referenceOf(entry) === reference);
+
+function saveIcon(reference) {
+  const element = make("button", "icon save", icon("M7 4h10v16l-5-4-5 4z"));
+  element.type = "button";
+  element.dataset.reference = reference;
+  element.setAttribute("aria-label", "Save");
+  element.addEventListener("click", () => {
+    const wishes = readWishes();
+    const wanted = !(wishes[reference] ?? isStored(reference));
+    delete wishes[reference]; // the last one saved comes last
+    saveWishes({ ...wishes, [reference]: wanted });
+    sendWishes();
+  });
+  return element;
+}
+
+/** Each icon as things stand, with what is still on its way. */
+function showSaved() {
+  if (!saved) return;
+  const wishes = readWishes();
+  for (const element of document.querySelectorAll(".save")) {
+    const { reference } = element.dataset;
+    const isSaved = wishes[reference] ?? isStored(reference);
+    element.setAttribute("aria-pressed", isSaved);
+    element.title = isSaved ? "Saved. Click to remove" : "Save";
+  }
+}
+
+/** What the page lists now; a post that was just saved is there at once. */
+function listed() {
+  if (!onlySaved) return timeline.entries;
+  const wishes = readWishes();
+  const coming = timeline.entries.filter((entry) => wishes[referenceOf(entry)] && !isStored(referenceOf(entry)));
+  return [...coming, ...saved.filter((entry) => wishes[referenceOf(entry)] !== false)];
+}
+
+const loadSaved = async () => {
+  try {
+    saved = (await stored("saved")).entries;
+  } catch (error) {
+    if (error.status !== 404) throw error;
+    saved = []; // nothing was ever saved
+  }
+};
+
+const sendWishes = () => navigator.locks.request(`${WISHES}:work`, async () => {
+  let tries = 0;
+  for (let sent; key() && (sent = Object.entries(readWishes()).slice(0, SAVED_AT_ONCE)).length;) {
+    const named = (wanted) => sent.filter(([, wish]) => wish === wanted).map(([reference]) => reference).join(" ");
+    let problem = "";
+    try {
+      const conclusion = await outcomeOf(await startWorkflow("save", { save: named(true), remove: named(false) }));
+      if (conclusion === "cancelled" && ++tries < TRIES) continue;
+      if (conclusion !== "success") problem = "The change to your saved posts did not work. Please try again later.";
+      await loadSaved();
+      if (!problem && sent.some(([reference, wish]) => wish && !isStored(reference))) problem = "A post could not be saved, because it is no longer in your reader.";
+    } catch (error) {
+      // Without a connection or a key, the wishes wait until the page is opened again.
+      if (error.status === 401 || !error.status) return fail(error);
+      problem = {
+        403: "The key may not start workflows, so nothing was saved. On GitHub, set its permission Actions to “Read and write”.",
+        404: `${REPOSITORY} has no workflow “save.yml” yet, so nothing was saved.`,
+      }[error.status] ?? `Nothing was saved: ${error.message}.`;
+    }
+    tries = 0;
+    // A click during the run counts as a new wish.
+    const done = new Map(sent);
+    saveWishes(Object.fromEntries(Object.entries(readWishes()).filter(([reference, wish]) => done.get(reference) !== wish)));
+    if (problem) tell(problem);
+  }
+});
 
 function article(entry) {
   // An address from a feed can be anything.
@@ -134,7 +226,7 @@ function article(entry) {
       } else {
         toggle.disabled = true;
         try {
-          whole ??= content(post, await stored(`items/${post.subscription}/${post.id}`));
+          whole ??= content(post, await stored(`${onlySaved && isStored(referenceOf(post)) ? "saved" : "items"}/${referenceOf(post)}`));
           short.replaceWith(whole);
           toggle.textContent = "Show less";
         } catch (error) {
@@ -152,15 +244,24 @@ function article(entry) {
   element.append(make("p", null, time(post.at)));
   if (post.link) element.append(make("p", null, link(post.link, "Open the original")));
   const response = responseTo(post);
-  if (response) element.append(make("p", null, respondIcon(response)));
+  element.append(make("p", "icons", ...(response ? [respondIcon(response)] : []), saveIcon(referenceOf(post))));
   return element;
 }
 
 function showPosts() {
-  const { entries } = timeline;
+  const entries = listed();
   $("posts").replaceChildren(...entries.slice(0, count).map(article));
-  if (!entries.length) $("posts").append(make("p", null, "There are no posts yet."));
+  if (!entries.length) $("posts").append(make("p", null, onlySaved ? "You have not saved any posts yet." : "There are no posts yet."));
   $("older").hidden = entries.length <= count;
+  $("all").setAttribute("aria-pressed", !onlySaved);
+  $("saved").setAttribute("aria-pressed", onlySaved);
+  showSaved();
+}
+
+function choose(which) {
+  onlySaved = which;
+  count = PER_PAGE;
+  showPosts();
 }
 
 function showFollowed() {
@@ -185,14 +286,14 @@ function showFollowed() {
 }
 
 async function load() {
-  const newest = await stored("timeline");
+  const [newest] = await Promise.all([stored("timeline"), loadSaved()]);
   const isSame = JSON.stringify(newest) === JSON.stringify(timeline);
   timeline = newest;
   tell("");
   $("key").hidden = true;
   $("reading").hidden = false;
   // Drawing the page again would close the post that is being read.
-  if (isSame) return;
+  if (isSame) return showSaved();
   showPosts();
   showFollowed();
 }
@@ -208,6 +309,7 @@ function askForKey(words) {
   $("posts").replaceChildren();
   $("followed").replaceChildren();
   timeline = null;
+  saved = null;
   $("key").hidden = false;
 }
 
@@ -244,18 +346,30 @@ function showJobs() {
 
 const pause = (ms) => new Promise((done) => { setTimeout(done, ms); });
 
+async function startWorkflow(name, inputs) {
+  const { workflow_run_id: run } = await github(`actions/workflows/${name}.yml/dispatches`, { body: { ref: "main", inputs, return_run_details: true } });
+  return run;
+}
+
+/** Waits for the end of a run. */
+async function outcomeOf(run) {
+  for (;;) {
+    const { status, conclusion } = await github(`actions/runs/${run}`);
+    if (status === "completed") return conclusion;
+    await pause(POLL);
+  }
+}
+
 async function carryOut(job) {
   let { run, tries } = job;
   const before = new Set(timeline?.following?.map((followed) => followed.key));
   for (;;) {
     if (!run) {
-      const inputs = job.unfollow ? { unfollow: job.unfollow } : { address: job.address };
-      ({ workflow_run_id: run } = await github("actions/workflows/follow.yml/dispatches", { body: { ref: "main", inputs, return_run_details: true } }));
+      run = await startWorkflow("follow", job.unfollow ? { unfollow: job.unfollow } : { address: job.address });
       changeJob(job.id, { run });
     }
-    const { status, conclusion } = await github(`actions/runs/${run}`);
-    if (status !== "completed") await pause(POLL);
-    else if (conclusion === "success") {
+    const conclusion = await outcomeOf(run);
+    if (conclusion === "success") {
       await load();
       const added = timeline.following?.find((followed) => !before.has(followed.key));
       return { state: "done", ...(added && !job.unfollow && { name: added.title }) };
@@ -334,7 +448,7 @@ async function start() {
   if (!key()) return;
   try {
     await load();
-    await work();
+    await Promise.all([work(), sendWishes()]);
   } catch (error) {
     fail(error);
   }
@@ -354,7 +468,7 @@ $("key-form").addEventListener("submit", async (event) => {
   try {
     await load();
     ask();
-    await work();
+    await Promise.all([work(), sendWishes()]);
   } catch (error) {
     if (!timeline) localStorage.removeItem(KEY);
     fail(error);
@@ -370,14 +484,19 @@ $("follow-form").addEventListener("submit", (event) => {
 });
 $("yes").addEventListener("click", () => answered(true));
 $("no").addEventListener("click", () => answered(false));
+$("all").addEventListener("click", () => choose(false));
+$("saved").addEventListener("click", () => choose(true));
 $("older").addEventListener("click", () => {
-  $("posts").append(...timeline.entries.slice(count, count + PER_PAGE).map(article));
+  const entries = listed();
+  $("posts").append(...entries.slice(count, count + PER_PAGE).map(article));
   count += PER_PAGE;
-  $("older").hidden = timeline.entries.length <= count;
+  $("older").hidden = entries.length <= count;
+  showSaved();
 });
 $("forget").addEventListener("click", () => {
   localStorage.removeItem(KEY);
   localStorage.removeItem(JOBS);
+  localStorage.removeItem(WISHES);
   showJobs();
   askForKey("The key is gone from this browser. To make it useless everywhere, delete it on GitHub too.");
 });
@@ -393,13 +512,14 @@ addEventListener("storage", (event) => {
     showJobs();
     if (timeline) load().catch(fail);
   }
+  if (event.key === WISHES && timeline) loadSaved().then(showSaved).catch(fail);
   if (event.key === KEY && !event.newValue) askForKey("");
 });
 // An app on a phone stays open for days.
 let left = Date.now();
 document.addEventListener("visibilitychange", () => {
   if (document.visibilityState === "hidden") left = Date.now();
-  else if (timeline && Date.now() - left > 10 * 60 * 1000) load().then(work).catch(fail);
+  else if (timeline && Date.now() - left > 10 * 60 * 1000) load().then(() => Promise.all([work(), sendWishes()])).catch(fail);
 });
 
 // Inside another page, a click could be meant for something else.

@@ -15,6 +15,7 @@ import { createFetcher } from "../src/net/fetch.js";
 import { publish, readPublished } from "../src/publish/publish.js";
 import { annotations, consoleLines, stateOfPosts, summary } from "../src/publish/report.js";
 import { readPosts, readSettings, startPost } from "../src/publish/sources.js";
+import { changeSaved, refreshSaved } from "../src/reader/saved.js";
 import { checkAll, follow, subscriptions, unfollow, writeTimeline } from "../src/reader/sync.js";
 import { clientsFrom, liveCheck, share } from "../src/share.js";
 import { createStore } from "../src/store.js";
@@ -26,6 +27,8 @@ const USAGE = `Usage:
   blygoth follow <address>   follow a blyg, one of its public lists, or an RSS or Atom feed
   blygoth unfollow <key>     stop following, and delete the stored posts
   blygoth list               show what is followed
+  blygoth save <post>...     keep posts from the reader, named as <key>/<id>
+  blygoth unsave <post>...   take posts off the list of saved ones
   blygoth check              fetch new posts and look for mentions of your own
   blygoth keys               make a key pair for phone alerts
   blygoth new [thread]       start a note, or a note that belongs to a thread
@@ -94,6 +97,7 @@ async function shareNow({ store, fetchUrl, env }) {
 async function check({ store, fetchUrl, env }) {
   const changes = await checkAll({ store, fetchUrl });
   const timeline = await writeTimeline({ store });
+  await refreshSaved({ store });
   console.log(`${changes.length} changed posts, ${timeline.length} in the timeline`);
   const followed = await subscriptions(store);
   for (const { title, problem } of followed) if (problem) console.error(`${title}: ${problem}`);
@@ -133,7 +137,8 @@ async function check({ store, fetchUrl, env }) {
   for (const problem of problems) console.error(`Alert not sent: ${problem}`);
 }
 
-async function main([command, argument], env) {
+async function main([command, ...names], env) {
+  const [argument] = names;
   const context = { store: createStore(env.BLYG_DATA ?? "data"), fetchUrl: createFetcher(), env };
   if (command === "follow" && argument) {
     const { key, type, title } = await follow(argument, context);
@@ -143,6 +148,10 @@ async function main([command, argument], env) {
     await unfollow(argument, context);
   } else if (command === "list") {
     for (const { key, type, title } of await subscriptions(context.store)) console.log(`${key}  ${type}  ${title}`);
+  } else if (command === "save" && argument) {
+    for (const missing of await changeSaved({ store: context.store, save: names })) console.error(`${missing} is not in the reader`);
+  } else if (command === "unsave" && argument) {
+    await changeSaved({ store: context.store, remove: names });
   } else if (command === "keys") {
     const { publicKey, privateKey } = createKeys();
     console.log(`PUSH_PUBLIC_KEY=${publicKey}\nPUSH_PRIVATE_KEY=${privateKey}`);

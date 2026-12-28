@@ -23,7 +23,7 @@ const shortHash = (text, length) => createHash("sha256").update(text).digest("he
 export const keyOf = ({ type, origin, feedUrl }) => shortHash([type, origin ?? "", feedUrl ?? ""].join("|"), 16);
 
 const stateName = (key) => `following/${key}`;
-const itemName = (key, id) => `items/${key}/${id}`;
+export const itemName = (key, id) => `items/${key}/${id}`;
 
 /** Follow an address. Following the same thing twice changes nothing. */
 export async function follow(address, { store, fetchUrl, now = Date.now() }) {
@@ -294,6 +294,13 @@ function openingOf({ kind, title, content_html: html }) {
   return { title: isEntry ? title : heading, text: shortened(text.slice(0, 4 * FIRST_WORDS), FIRST_WORDS) };
 }
 
+/** A post as the reading page lists it. */
+export const entryOf = (state, id, item, document) => ({
+  subscription: state.key, source: state.title, id, version: item.version, kind: item.kind,
+  at: item.at, quiet: item.quiet, link: item.kind === "entry" ? document.link : pageOf(document),
+  author: (item.kind === "entry" ? document.author : document.author?.name) ?? null, ...openingOf(document),
+});
+
 /** The newest posts of everything followed, and what that is, for the reading page and the app. */
 export async function writeTimeline({ store, limit = 500 }) {
   const states = await subscriptions(store);
@@ -306,12 +313,7 @@ export async function writeTimeline({ store, limit = 500 }) {
   const entries = [];
   for (const { state, id, item } of newest) {
     const document = await store.read(itemName(state.key, id));
-    if (!document) continue;
-    entries.push({
-      subscription: state.key, source: state.title, id, version: item.version, kind: item.kind,
-      at: item.at, quiet: item.quiet, link: item.kind === "entry" ? document.link : pageOf(document),
-      author: (item.kind === "entry" ? document.author : document.author?.name) ?? null, ...openingOf(document),
-    });
+    if (document) entries.push(entryOf(state, id, item, document));
   }
   // The stored HTML is as its author sent it. Whatever shows it must clean it first.
   const following = states

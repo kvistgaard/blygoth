@@ -23,9 +23,15 @@
 .action:disabled { opacity: .5; cursor: default; }
 .action.main { border-color: var(--ink); background: var(--ink); color: var(--page); }
 .blyg a.bookmark { display: inline-block; padding: .3rem .8rem; border: 1px dashed var(--ink-soft); border-radius: 3px; text-decoration: none; cursor: grab; }
-.respond { display: inline-grid; place-items: center; width: 44px; height: 44px; margin-left: -11px; }
-.respond:hover { color: var(--ink); }
-.respond svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+.icons { display: flex; margin-left: -11px; }
+.icon { display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 0; background: none; color: var(--ink-soft); cursor: pointer; }
+.icon:hover { color: var(--ink); }
+.icon svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+.icon[aria-pressed="true"] { color: var(--ink); }
+.icon[aria-pressed="true"] svg { fill: currentColor; }
+.views { display: flex; gap: 1.4rem; margin: .6rem 0 0; font: var(--apparatus); }
+.views button { min-height: 44px; padding: 0; border: 0; background: none; color: var(--ink-soft); font: inherit; cursor: pointer; }
+.views button[aria-pressed="true"] { color: var(--ink); text-decoration: underline 1px; text-underline-offset: .3rem; }
 article > .source { color: var(--ink); }
 .reading-tools :is(.action, input), form .action { min-height: 44px; }
 @media (max-width: 760px) { .action { min-height: 44px; } }

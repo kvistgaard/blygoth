@@ -88,6 +88,7 @@ function html(settings) {
 <p><button id="forget" type="button" class="action">Remove the key from this browser</button></p>
 <p class="small">You can delete it for good in <a href="https://github.com/settings/personal-access-tokens" target="_blank" rel="noopener">your settings on GitHub</a>.</p>
 </details>
+<p class="views"><button id="all" type="button">All posts</button><button id="saved" type="button">Saved</button></p>
 <div id="posts"></div>
 <p><button id="older" type="button" class="action" hidden>Older posts</button></p>
 </div>

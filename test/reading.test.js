@@ -8,7 +8,9 @@ import path from "node:path";
 import test from "node:test";
 import { publish } from "../src/publish/publish.js";
 import { parsePost, readSettings } from "../src/publish/sources.js";
-import { checkAll, follow, writeTimeline } from "../src/reader/sync.js";
+import { changeSaved, readSaved, refreshSaved } from "../src/reader/saved.js";
+import { heldItems } from "../src/publish/items.js";
+import { checkAll, follow, unfollow, writeTimeline } from "../src/reader/sync.js";
 import { createStore } from "../src/store.js";
 import { ID, ME, OTHER, fakeWeb, makeItem, publish as onWeb, tempStore } from "./helpers.js";
 
@@ -66,6 +68,36 @@ test("the timeline says what is followed and how each post opens", async () => {
   assert.deepEqual(following.map(({ title, address, problem }) => ({ title, address, problem })), [{ title: "Other blyg", address: OTHER, problem: null }]);
 });
 
+test("saved posts stay after unfollowing, follow changes, and go when withdrawn", async () => {
+  const web = fakeWeb();
+  onWeb(web, OTHER, [makeItem(ID.a), makeItem(ID.b), makeItem(ID.c)]);
+  const store = await tempStore();
+  const { key } = await follow(OTHER, { store, fetchUrl: web });
+  await checkAll({ store, fetchUrl: web });
+  const [a, b, c] = [ID.a, ID.b, ID.c].map((id) => `${key}/${id}`);
+  await assert.rejects(changeSaved({ store, save: ["../posts/x"] }), /does not name a post/);
+  assert.deepEqual(await changeSaved({ store, save: [a, b, c, `${key}/${ID.d}`] }), [`${key}/${ID.d}`]);
+  await changeSaved({ store, save: [a], remove: [c] });
+  const ids = async () => (await readSaved(store)).map(({ id }) => id);
+  assert.deepEqual(await ids(), [ID.b, ID.a]);
+  assert.equal(await store.read(`saved/${c}`), null);
+
+  onWeb(web, OTHER, [
+    makeItem(ID.a, { version: 2, content_md: "Newer" }),
+    makeItem(ID.b, { version: 2, kind: "withdrawn", content_md: "", content_html: "" }), makeItem(ID.c),
+  ]);
+  await checkAll({ store, fetchUrl: web });
+  await refreshSaved({ store });
+  assert.deepEqual((await readSaved(store)).map(({ id, html }) => [id, html]), [[ID.a, "<p>Newer</p>"]]);
+  assert.equal(await store.read(`saved/${b}`), null);
+
+  await unfollow(key, { store });
+  await refreshSaved({ store });
+  assert.deepEqual(await ids(), [ID.a]);
+  // It can still be quoted.
+  assert.deepEqual((await heldItems(store)).get(ID.a).map(({ version, source }) => [version, source]), [[2, "Other blyg"]]);
+});
+
 // In a browser, where there is one: `npm install playwright`, or a global one.
 const { chromium } = (() => {
   try { return createRequire(import.meta.url)("playwright"); } catch { return {}; }
@@ -92,7 +124,7 @@ test("the reading page in a browser", { skip: !chromium && "Playwright is not in
 
   const context = await browser.newContext();
   const github = {
-    dispatched: [], outcomes: [], runs: 0, dispatchStatus: 200,
+    dispatched: [], outcomes: [], runs: 0, saves: [], saved: null, dispatchStatus: 200,
     timeline: {
       following: [{ key: "k1", type: "feed", title: "News", address: "https://news.example/rss", problem: null }],
       entries: [
@@ -118,6 +150,16 @@ test("the reading page in a browser", { skip: !chromium && "Playwright is not in
       github.dispatched.push(request.postDataJSON().inputs);
       return json({ workflow_run_id: ++github.runs });
     }
+    if (name === "contents/data/saved.json" && github.saved) return json({ entries: github.saved });
+    if (name === "contents/data/saved/k1/feed-2.json") return json({ content_html: "<p>The saved text</p>" });
+    if (name === "actions/workflows/save.yml/dispatches") {
+      const { save, remove } = request.postDataJSON().inputs;
+      github.saves.push({ save, remove });
+      const isIn = (list, entry) => list.split(" ").includes(`${entry.subscription}/${entry.id}`);
+      if (github.saves.length > 1) github.saved = [...github.timeline.entries.filter((entry) => isIn(save, entry)), ...(github.saved ?? []).filter((entry) => !isIn(remove, entry))];
+      return json({ workflow_run_id: "save" });
+    }
+    if (name === "actions/runs/save") return json({ status: "completed", conclusion: github.saves.length === 1 ? "cancelled" : "success" });
     if (name.startsWith("actions/runs/")) {
       const conclusion = github.outcomes.shift() ?? "success";
       if (conclusion === "success") github.timeline.following.push({ key: `new${github.runs}`, title: "New site", address: "https://new.example/" });
@@ -153,7 +195,7 @@ test("the reading page in a browser", { skip: !chromium && "Playwright is not in
     await page.locator("article").first().waitFor();
     const first = page.locator("article").first();
     assert.equal(await first.locator("h2").textContent(), "<b>Hostile</b>");
-    assert.equal(await first.locator("form, input, button, script, .item-content svg, iframe, [onclick], [style], [id], img[width]").count(), 0);
+    assert.equal(await first.locator(".item-content").locator("form, input, button, script, svg, iframe, [onclick], [style], [id], img[width]").count(), 0);
     assert.deepEqual(await first.locator(".item-content a[href]").evaluateAll((all) => all.map((a) => a.getAttribute("href"))),
       ["https://news.example/1", "https://news.example/more", "https://video.example/1"]);
     const second = page.locator("article").nth(1);
@@ -175,6 +217,29 @@ test("the reading page in a browser", { skip: !chromium && "Playwright is not in
     assert.deepEqual([parsed.state, parsed.kind, parsed.answers, parsed.body], ["draft", "thread", ID.a, `![[${ID.a}]]\n\nWrite here.`]);
     const other = parsePost(null, entry.searchParams.get("value"));
     assert.deepEqual([other.kind, other.answers, other.body], ["thread", "https://news.example/1", "Write here."]);
+  });
+
+  await t.test("saves a post, lists it, and takes it off again", async () => {
+    const save = page.locator("article").nth(1).locator(".save");
+    assert.equal(await save.getAttribute("aria-pressed"), "false");
+    await save.click();
+    assert.equal(await save.getAttribute("title"), "Saved. Click to remove");
+    await page.waitForFunction(() => localStorage.getItem(Object.keys(localStorage).find((name) => name.includes("saves"))) === "{}");
+    // GitHub dropped the first run.
+    assert.deepEqual(github.saves, Array(2).fill({ save: "k1/feed-2", remove: "" }));
+    await page.click("#saved");
+    assert.equal(await page.locator("article").count(), 1);
+    await page.getByText("Read on").click();
+    await page.getByText("The saved text").waitFor();
+    await page.locator(".save").click();
+    await page.waitForFunction(() => localStorage.getItem(Object.keys(localStorage).find((name) => name.includes("saves"))) === "{}");
+    assert.deepEqual(github.saves.at(-1), { save: "", remove: "k1/feed-2" });
+    await page.click("#all");
+    await page.click("#saved");
+    await page.getByText("You have not saved any posts yet.").waitFor();
+    await page.click("#all");
+    assert.equal(await page.locator('.save[aria-pressed="true"]').count(), 0);
+    await clean();
   });
 
   await t.test("follows only after a click, and starts again when GitHub dropped the run", async () => {

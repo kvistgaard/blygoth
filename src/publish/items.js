@@ -4,30 +4,36 @@
 import { contentHash, pageOf } from "../blyg/item.js";
 import { ITEM_ID, canonicalOrigin } from "../blyg/origin.js";
 import { captionOf, picturesIn } from "./html.js";
+import { readSaved, savedName } from "../reader/saved.js";
 import { PostError, contains, render } from "./markdown.js";
 import { MIME, placePictures } from "./pictures.js";
 
 const NOTE_LIMIT = 2000;
 const FOLDER = { fragment: "f", thread: "t" };
 
-/** Posts of others that the reader holds, by id. */
+/** Posts of others that the reader holds or its owner saved, by id. */
 export async function heldItems(store) {
   const held = new Map();
+  const hold = (item, source) => {
+    const origin = canonicalOrigin(item.origin);
+    held.set(item.id, [...held.get(item.id) ?? [], {
+      id: item.id, version: item.version, origin, html: item.content_html,
+      page: pageOf(item) ?? new URL(`items/${item.id}.json`, origin).href,
+      source, author: typeof item.author?.name === "string" ? item.author.name : null,
+    }]);
+  };
   for (const name of await store.list("following")) {
     const subscription = await store.read(name);
     if (subscription.type !== "blyg") continue;
     for (const itemName of await store.list(`items/${subscription.key}`)) {
       if (!ITEM_ID.test(itemName.split("/").at(-1))) continue;
       const item = await store.read(itemName);
-      const origin = canonicalOrigin(item.origin);
-      if (origin !== subscription.origin) continue;
-      const found = {
-        id: item.id, version: item.version, origin, html: item.content_html,
-        page: pageOf(item) ?? new URL(`items/${item.id}.json`, origin).href,
-        source: subscription.title, author: typeof item.author?.name === "string" ? item.author.name : null,
-      };
-      held.set(item.id, [...held.get(item.id) ?? [], found]);
+      if (canonicalOrigin(item.origin) === subscription.origin) hold(item, subscription.title);
     }
+  }
+  for (const { subscription, id, kind, source } of await readSaved(store)) {
+    const item = kind !== "entry" && await store.read(savedName(`${subscription}/${id}`));
+    if (item && !held.get(id)?.some(({ origin }) => origin === canonicalOrigin(item.origin))) hold(item, source);
   }
   return held;
 }
