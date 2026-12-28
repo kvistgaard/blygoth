@@ -6,6 +6,7 @@
   --paper-sunk: light-dark(#f4f4ea, #202020);
   --ink: light-dark(#111, #ddd);
   --ink-soft: light-dark(rgb(110, 110, 110), rgb(160, 160, 160));
+  --ink-quote: light-dark(#555, #adadad);
   --rule: rgba(145, 145, 145, .4);
   --pencil: light-dark(#c8c3c8, #665566);
   --dash: light-dark(#8f8a8f, #8a7a8a);
@@ -98,9 +99,9 @@ article > .stub-cite { grid-column: 1; margin-bottom: .8rem; }
 .item-content pre { padding: .8rem 1rem; line-height: 1.6rem; }
 .item-content :is(td, th) { padding: .2rem 1rem .2rem 0; vertical-align: top; }
 .item-content :is(td, th):not([align]) { text-align: left; }
-.item-content blockquote { margin: 0 0 1.1rem; padding-left: 1.4rem; border-left: 1px solid var(--rule); }
+.item-content blockquote { margin: 0 0 1.1rem; padding-left: calc(1.4rem - 1px); border-left: 2px solid var(--rule); color: var(--ink-quote); }
 /* The blyg's own notes in a thread: ordinary text, one after another. The line below each one links to the note. */
-.item-content blockquote.blyg-transclusion:not([data-blyg-origin], .blyg-partial) { margin: 1.8rem 0 0; padding: 1.8rem 0 0; border: 0; position: relative; }
+.item-content blockquote.blyg-transclusion:not([data-blyg-origin], .blyg-partial) { margin: 1.8rem 0 0; padding: 1.8rem 0 0; border: 0; color: inherit; position: relative; }
 .item-content blockquote.blyg-transclusion:not([data-blyg-origin], .blyg-partial)::before { content: ""; position: absolute; top: 0; left: 0; width: 5rem; border-top: 1px solid var(--rule); }
 /* A passage written by AI. The words that say so stand in the margin, beside it. */
 .item-content .blyg-tk-gen { margin: 0 0 1.1rem; }

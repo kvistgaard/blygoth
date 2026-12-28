@@ -44,6 +44,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Copies of a thread start with its opening text, and its title stays on your blyg
 - Dates of posts are shorter and have the time, in the reader's own time zone
 - The subtitle is in the style of the margin, no longer in italics
+- Quotes are in dark grey, with a thicker line beside them
 
 ### Fixed
 
