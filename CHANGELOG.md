@@ -45,6 +45,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Dates of posts are shorter and have the time, in the reader's own time zone
 - The subtitle is in the style of the margin, no longer in italics
 - Quotes are in dark grey, with a thicker line beside them
+- The theme switch always changes the look at the first press, and says what the next press brings
 
 ### Fixed
 
