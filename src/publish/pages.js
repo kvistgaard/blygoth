@@ -111,6 +111,9 @@ ${body.replaceAll(`src="${escapeHtml(origin)}media/`, `src="${up}media/`)}
     };
   }
 
+  /** The address of a post itself; a note in a thread has one too. */
+  const permalink = (doc) => (doc.kind === "withdrawn" ? "" : `<a class="permalink" href="${escapeHtml(pageOf(doc))}">Permalink</a>`);
+
   /** Does this quote show one of the notes written for this thread? */
   const isOwnNote = (bake, thread) => !bake.origin && !bake.partial && about(bake.id).thread === thread;
 
@@ -140,7 +143,7 @@ ${body.replaceAll(`src="${escapeHtml(origin)}media/`, `src="${up}media/`)}
         const source = documents.get(id);
         if (!source) continue;
         const words = label ? escapeHtml(label) : date(source.created);
-        line = [source.kind === "withdrawn" ? words : link(pageOf(source), words), isOwnNote(bakes[i], doc.id) && changed(bakes[i]), alsoOn(id, "Also on")].filter(Boolean).join(" · ");
+        line = [source.kind === "withdrawn" ? words : link(pageOf(source), words), isOwnNote(bakes[i], doc.id) && changed(bakes[i]), alsoOn(id, "Also on"), isOwnNote(bakes[i], doc.id) && permalink(source)].filter(Boolean).join(" · ");
       }
       html = `${html.slice(0, innerEnd)}<p class="provenance">${line}</p>\n${(isOwnNote(bakes[i], doc.id) && under.get(id)) || ""}${html.slice(innerEnd)}`;
       if (isOwnNote(bakes[i], doc.id)) html = `${html.slice(0, start)}<blockquote id="${placeOf(id)}"${html.slice(start + "<blockquote".length)}`;
@@ -169,7 +172,7 @@ ${body.replaceAll(`src="${escapeHtml(origin)}media/`, `src="${up}media/`)}
     const start = withSources({ ...doc, content_html: newest ? firstBlocks(opening, OPENING) : opening });
     if (!newest) return start;
     const note = documents.get(newest.id);
-    const line = [link(`${pageOf(doc)}#${placeOf(newest.id)}`, date(note.created)), changed(newest), alsoOn(newest.id, "Also on")].filter(Boolean).join(" · ");
+    const line = [link(`${pageOf(doc)}#${placeOf(newest.id)}`, date(note.created)), changed(newest), alsoOn(newest.id, "Also on"), permalink(note)].filter(Boolean).join(" · ");
     const more = count > 1 ? `<p class="whole-thread">${link(pageOf(doc), "Read the whole thread")}</p>\n` : "";
     return `${start}${more}${doc.content_html.slice(newest.start, newest.innerEnd)}<p class="provenance">${line}</p>
 </blockquote>
@@ -206,7 +209,7 @@ ${versionLine(doc, version)}</article>`;
 ${citation(doc)}<div class="item-content">
 ${html}</div>
 ${chip ? `<span class="kind-chip">${chip}</span>\n` : ""}<p class="timestamps">${when}</p>
-${notes.newest ? "" : versionLine(doc, version)}${elsewhere ? `<p class="also-on">${elsewhere}</p>\n` : ""}<p><a class="permalink" href="${escapeHtml(address)}">Permalink</a></p>
+${notes.newest ? "" : versionLine(doc, version)}${elsewhere ? `<p class="also-on">${elsewhere}</p>\n` : ""}<p>${permalink(doc)}</p>
 </article>`;
   }
 
