@@ -195,6 +195,9 @@ test("quotes, links and answers of posts from another blyg", async () => {
   assert.match(item.content_html, /<a href="https:\/\/other\.example\/blyg\/f\/[^"]+">a \*link\*<\/a>/);
   assert.doesNotMatch(item.content_html, /script|onclick|onerror|javascript/);
   assert.equal(item.media.length, 0);
+  const page = await site.read(`t/${ID.a}/index.html`);
+  assert.match(page, /<blockquote[^>]*>\n<p class="provenance"><a [^>]*><bdi>their &quot;note&quot;<\/bdi><\/a><\/p>/);
+  assert.match(page, /<blockquote[^>]*blyg-partial[^>]*>\n<p class="provenance">From a post by <a [^>]*><bdi>Other &lt;b&gt;<\/bdi><\/a><\/p>/);
   await assertConformant(site);
 
   await site.write(ID.b, "kind: thread", `![[${REMOTE}]]\n> never said this`);

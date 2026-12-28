@@ -128,21 +128,25 @@ ${body.replaceAll(`src="${escapeHtml(origin)}media/`, `src="${up}media/`)}
   }
 
   /**
-   * The post with a line under each quote that says where it comes from, and
-   * with what is to be shown `under` the opening and the notes of a thread.
+   * The post with a line at each quote that says where it comes from: above a
+   * quote from another blyg, below one of the blyg's own posts. And with what
+   * is to be shown `under` the opening and the notes of a thread.
    */
   function withSources(doc, under = new Map()) {
     let html = doc.content_html;
     const bakes = bakesOf(html);
     const firstNote = bakes.findIndex((bake) => isOwnNote(bake, doc.id));
     for (let i = bakes.length - 1; i >= 0; i--) {
-      const { id, label, start, innerEnd } = bakes[i];
+      const { id, label, start, innerStart, innerEnd, partial } = bakes[i];
       const cited = doc.transclusions?.[i]?.cited;
       const from = doc.transclusions?.[i]?.origin;
       let line;
       if (from) {
         const address = cited?.url ?? new URL(`items/${id}.json`, from).href;
-        line = link(address, escapeHtml(label ?? (listed([cited?.author, cited?.source].filter(Boolean)) || address)));
+        const name = link(address, `<bdi>${escapeHtml(label ?? cited?.author ?? cited?.source ?? address)}</bdi>`);
+        const post = `${partial ? "From a post" : "Post"} ${cited?.author ? "by" : "on"}`;
+        html = `${html.slice(0, innerStart)}\n<p class="provenance">${label ? name : `${post} ${name}`}</p>${html.slice(innerStart)}`;
+        continue;
       } else {
         const source = documents.get(id);
         if (!source) continue;
