@@ -24,15 +24,12 @@
 <summary>Contents</summary>
 <nav aria-label="Guide">
 {%- for group in groups %}
-{%- assign here = group.pages | where: "file", file %}
-<details name="section"{% if here.size > 0 %} open{% endif %}>
-<summary><h2>{{ group.name }}</h2></summary>
+<h2>{{ group.name }}</h2>
 <ul>
 {%- for entry in group.pages %}
 <li><a href="{% if entry.file == 'index' %}{{ '/' | relative_url }}{% else %}{{ entry.file | prepend: '/' | append: '.html' | relative_url }}{% endif %}"{% if entry.file == file %} aria-current="page"{% endif %}>{{ entry.title }}</a>{% if entry.note %} <span class="soon">{{ entry.note }}</span>{% endif %}</li>
 {%- endfor %}
 </ul>
-</details>
 {%- endfor %}
 </nav>
 </details>
@@ -44,6 +41,8 @@
   const fit = () => { menu.open = !narrow.matches; };
   fit();
   narrow.addEventListener("change", fit);
+  // The style needs the height of the menu to know where it stays.
+  new ResizeObserver(() => menu.style.setProperty("--menu-height", `${menu.offsetHeight}px`)).observe(menu);
 }
 </script>
 <main>
