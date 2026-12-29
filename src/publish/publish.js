@@ -9,6 +9,7 @@ import { syndicationOf } from "../crosspost/engine.js";
 import { shownResponses } from "../mentions/shown.js";
 import { buildFeed, buildIndex, buildManifest } from "./feed.js";
 import { historyOf } from "./history.js";
+import { buildHopperFeed, fillHoppers, keepHoppers, listedHoppers, readHoppers } from "./hoppers.js";
 import { heldItems, publishPosts } from "./items.js";
 import { FILE as METADATA_FILE, buildMetadata, combined } from "./metadata.js";
 import { metadataProblems } from "./metadata-check.js";
@@ -98,17 +99,24 @@ export async function publish({ folder, output, store, trial = false, now = Date
     const node = saidBefore?.["@graph"].find((entry) => entry["@id"] === address);
     return node?.["dcterms:subject"]?.map((topic) => topic["@id"]) ?? [];
   };
+  const isWrong = new Set(problems.map(({ id }) => id));
+  const { hoppers, problems: wrongHoppers } = await readHoppers(folder);
+  const filled = fillHoppers({
+    hoppers, posts, documents, record: await store.read("hoppers", {}), isWrong: (id) => isWrong.has(id), now,
+    wasPublic: (slug) => (before?.hoppers ?? []).some(({ page }) => page === encodeURI(`h/${slug}/`)),
+  });
   const metadata = buildMetadata({ settings, documents, held, topicsOf });
   const files = new Map(pictures);
   for (const name of ["style.css", "theme.js", "times.js", "preview.js"]) files.set(name, await readFile(path.join(SITE, name)));
   const responses = settings.responses ? shownResponses((await store.read("mentions"))?.mentions) : new Map();
-  for (const [name, html] of buildPages({ settings, documents, pins, about, copies: (id) => ledger[id] ?? {}, responses, metadata })) files.set(name, html);
+  for (const [name, html] of buildPages({ settings, documents, pins, about, copies: (id) => ledger[id] ?? {}, responses, metadata, hoppers: filled.shown })) files.set(name, html);
   for (const [name, pin] of pins) files.set(`items/${name}.json`, json(pin));
   for (const [id, doc] of documents) files.set(`items/${id}.json`, json(doc));
   for (const [name, content] of await readingFiles(settings)) files.set(name, content);
   files.set("items/index.json", json(buildIndex(documents)));
   files.set("feed.xml", buildFeed(settings, documents, { description: subtitleText(settings) }));
-  files.set("blyg.json", json(buildManifest(settings, documents, before, now)));
+  files.set("blyg.json", json(buildManifest(settings, documents, before, now, listedHoppers(filled.shown))));
+  for (const hopper of filled.shown) files.set(`${hopper.page}feed.xml`, buildHopperFeed(settings, hopper));
 
   files.set(METADATA_FILE, json(combined(metadata)));
   const faults = metadataProblems({ metadata, before: saidBefore, files, documents });
@@ -116,7 +124,6 @@ export async function publish({ folder, output, store, trial = false, now = Date
 
   if (!trial) {
     const isPublished = new Set(events.map(({ id }) => id));
-    const isWrong = new Set(problems.map(({ id }) => id));
     for (const post of posts.values()) {
       const { id, file, isNew, threadFile, isSettled } = post;
       await keepRecord(folder, {
@@ -126,6 +133,8 @@ export async function publish({ folder, output, store, trial = false, now = Date
       });
     }
     await keepTemplates(folder, posts, settings.copies);
+    await keepHoppers(folder, { hoppers, ...filled });
+    await store.write("hoppers", filled.members);
   }
   let written = 0;
   // A blyg goes online with its first post, not empty.
@@ -134,6 +143,10 @@ export async function publish({ folder, output, store, trial = false, now = Date
   for (const number of await namesIn(path.join(output, "page"))) {
     if (!files.has(`page/${number}/index.html`)) await rm(path.join(output, "page", number), { recursive: true });
   }
+  // A hopper that is private or empty is no longer online.
+  for (const slug of await namesIn(path.join(output, "h"))) {
+    if (!files.has(`h/${slug}/index.html`)) await rm(path.join(output, "h", slug), { recursive: true });
+  }
   if (!settings.reading_page) await rm(path.join(output, READING), { recursive: true, force: true });
   if (events.some(({ kind }) => kind === "withdrawn")) await removeUnusedPictures(output, documents, pins);
   // Authors know their posts by the names of the files.
@@ -141,7 +154,9 @@ export async function publish({ folder, output, store, trial = false, now = Date
     id: posts.get(id)?.name ?? id,
     message: [...posts.values()].reduce((text, post) => text.replaceAll(post.id, post.name), message),
   });
-  return { events, pinned, problems: [...unreadable, ...problems.map(named)], warnings: [...warnings, ...metadata.warnings].map(named), written, documents, posts, settings };
+  return { events, pinned, problems: [...unreadable, ...problems.map(named), ...wrongHoppers], warnings: [...warnings, ...metadata.warnings].map(named), written, documents, posts, settings,
+    newHoppers: [...filled.made.values()],
+  };
 }
 
 /** Pictures go with a withdrawn post, unless another post or a pinned version shows them. */

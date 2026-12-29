@@ -24,13 +24,14 @@ export function buildIndex(documents) {
 }
 
 /** `updated` moves on only when something in the manifest or an item did. */
-export function buildManifest(settings, documents, before, now) {
+export function buildManifest(settings, documents, before, now, hoppers = []) {
   const manifest = {
     blyg: "0.4", level: 2, generator: GENERATOR, generator_url: HOME,
     site: settings.origin, title: settings.title,
     ...(settings.publisher ?? settings.author ? { author: settings.publisher ?? settings.author } : {}),
     feed: "feed.xml", items: "items/index.json",
     ...(settings.webmention && { webmention: settings.webmention }),
+    ...(hoppers.length && { hoppers }),
   };
   const { updated: last = null, ...rest } = before ?? {};
   const same = JSON.stringify(rest) === JSON.stringify(manifest);
@@ -39,8 +40,8 @@ export function buildManifest(settings, documents, before, now) {
   return { ...manifest, updated: same && last >= newest ? last : newest > time ? newest : time };
 }
 
-const cdata = (text) => `<![CDATA[${text.replaceAll("]]>", "]]]]><![CDATA[>")}]]>`;
-const rfc822 = (at) => new Date(at).toUTCString();
+export const cdata = (text) => `<![CDATA[${text.replaceAll("]]>", "]]]]><![CDATA[>")}]]>`;
+export const rfc822 = (at) => new Date(at).toUTCString();
 
 export function buildFeed(settings, documents, { description }) {
   const { origin, title } = settings;

@@ -36,6 +36,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A report in `data/published.json` with the version or the problem of each post
 - Gaps in a post for AI to fill from posts that you name, with a label for readers
 - Lines that begin with `x-` at the top of a post, for other clients
+- Hoppers: lists of posts on one subject, chosen in each post and private until you make them public
+- A page and a feed for each public hopper
 
 ### Changed
 

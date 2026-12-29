@@ -6,6 +6,7 @@ import path from "node:path";
 import { ITEM_ID, canonicalOrigin } from "../blyg/origin.js";
 import { paragraphsOf } from "../crosspost/text.js";
 import { captionOf } from "./html.js";
+import { slugOf } from "./hoppers.js";
 import { PostError } from "./markdown.js";
 
 export const NETWORKS = ["bluesky", "mastodon", "discord", "nostr", "substack", "x", "linkedin"];
@@ -54,8 +55,11 @@ export async function readSettings(folder) {
 }
 
 const isYes = (value) => /^(?:yes|true)$/i.test(value);
+// Between the values of a list that has one on each line.
+const NEXT = "\u0001";
 const words = (value) => value.split(/[\s,[\]]+/).filter(Boolean);
 
+const HOPPER_NAME = 80;
 const READERS = {
   // Filled in when the post is first published. It keeps the post the same when its file is renamed.
   id: (value) => (ITEM_ID.test(value) ? value : undefined),
@@ -71,6 +75,12 @@ const READERS = {
   copies: (value) => (Object.hasOwn(COPIES, value.toLowerCase()) ? COPIES[value.toLowerCase()] : undefined),
   // Which channels, by the names given to them. Without this line it is the first.
   discord: (value) => words(value.toLowerCase()),
+  // The lists of posts that it belongs to, by name.
+  hoppers: (value) => {
+    const names = value.split(value.includes(NEXT) ? NEXT : ",").map((name) => name.replace(/[[\]]/g, "").trim().replace(/^(["'])(.*)\1$/, "$2").trim().normalize("NFC")).filter(Boolean);
+    if (!names.every((name) => slugOf(name) && [...name].length <= HOPPER_NAME)) return undefined;
+    return names.filter((name, i) => names.findIndex((other) => slugOf(other) === slugOf(name)) === i);
+  },
   // The thread's title or a part of it, the name of its file, or its id.
   thread: (value) => value.replace(/^\[\[(?:.*\/)?(.+?)(?:[|#].*)?\]\]$/, "$1"),
   "keep at top": isYes,
@@ -92,6 +102,7 @@ const READERS = {
   aliases: words,
 };
 const EXPECTED = {
+  hoppers: `Write names with a letter or a digit in them and at most ${HOPPER_NAME} characters`,
   id: "Leave this line out for a new post", kind: "Write note or thread", state: "Write draft, publish or withdrawn",
   networks: `Choose from ${NETWORKS.join(", ")}`, copies: "Write cut, thread or link", pin: "Write now, or version numbers, such as 1",
   language: "Write a language code, such as en or bg", topics: "Write addresses that begin with https://",
@@ -112,9 +123,9 @@ export function parsePost(id, source) {
   if (!match && (SETTING.test(first) || (/^[-–—]+\s*$/.test(first) && SETTING.test(second)))) {
     throw new PostError("The settings at the top need a line with exactly three hyphens (---) above and below them");
   }
-  const post = { id, kind: null, state: "draft", note: null, networks: [], discord: [], copies: null, thread: null, top: false, pin: [], language: null, topics: [], answers: null };
+  const post = { id, kind: null, state: "draft", note: null, networks: [], hoppers: [], discord: [], copies: null, thread: null, top: false, pin: [], language: null, topics: [], answers: null };
   // Obsidian writes a list with one value on each line.
-  const settings = (match?.[1] ?? "").replace(/\n[ \t]*-[ \t]+(["']?)(.*?)\1[ \t]*(?=\n)/g, " $2");
+  const settings = (match?.[1] ?? "").replace(/\n[ \t]*-[ \t]+(["']?)(.*?)\1[ \t]*(?=\n)/g, `${NEXT}$2`);
   for (const line of settings.split("\n")) {
     if (!line.trim() || line.startsWith("#") || OTHER_CLIENTS.test(line)) continue;
     const [, name, given] = /^([a-z ]+?)\s*:\s*(.*?)\s*$/i.exec(line) ?? [];
@@ -122,7 +133,7 @@ export function parsePost(id, source) {
     if (!key || !Object.hasOwn(READERS, key)) throw new PostError(`“${line.trim()}” is not a setting of a post. The settings are ${Object.keys(READERS).slice(1).join(", ")}`);
     const value = given.replace(/^(["'])(.*)\1$/, "$2");
     if (!value) continue;
-    const read = READERS[key](value);
+    const read = READERS[key](key === "hoppers" ? value : value.replaceAll(NEXT, " ").trim());
     if (read === undefined) throw new PostError(`“${line.trim()}” is not a possible value. ${EXPECTED[key]}`);
     post[key === "keep at top" ? "top" : key] = read;
   }
@@ -257,7 +268,7 @@ function withAlias(settings, { alias, formerAlias, line }) {
   return found ? settings.replace(block, () => written) : settings + written;
 }
 
-const TEMPLATE = /^---\r?\nstate: draft\r?\nthread: "\[\[[^\]\n]+\]\]"\r?\nnetworks:\r?\n(?:copies: (\w+)\r?\n)?---\r?\n$/;
+const TEMPLATE = /^---\r?\nstate: draft\r?\nthread: "\[\[[^\]\n]+\]\]"\r?\nnetworks:\r?\n(?:copies: (\w+)\r?\n)?(?:hoppers:\r?\n)?---\r?\n$/;
 
 /**
  * One template for each thread, named after its title: choosing a template in
@@ -274,7 +285,7 @@ export async function keepTemplates(folder, posts, copies = "cut") {
     // Signs that a file name or a link cannot hold on every system.
     const title = [...post.title.replace(/[\\/:*?"<>|#^[\]\p{C}]+/gu, " ").replace(/\s+/g, " ")].slice(0, 80).join("").trim().replace(/\.+$/, "");
     const taken = [...wanted.keys()].some((name) => name.toLowerCase() === `note in ${title}.md`.toLowerCase());
-    wanted.set(`Note in ${title || post.name}${taken ? ` (${post.name})` : ""}.md`, `---\nstate: draft\nthread: "[[${post.name}]]"\nnetworks:\ncopies: ${copies}\n---\n`);
+    wanted.set(`Note in ${title || post.name}${taken ? ` (${post.name})` : ""}.md`, `---\nstate: draft\nthread: "[[${post.name}]]"\nnetworks:\ncopies: ${copies}\nhoppers:\n---\n`);
   }
   for (const name of names.filter((name) => /^Note in .*\.md$/.test(name))) {
     const content = await readFile(path.join(place, name), "utf8");
@@ -290,6 +301,6 @@ export async function keepTemplates(folder, posts, copies = "cut") {
 export async function startPost(folder, { kind = "note", thread = null } = {}) {
   const file = path.join(folder, "posts", `${newId()}.md`);
   await mkdir(path.dirname(file), { recursive: true });
-  await writeFile(file, `---\nkind: ${kind}\nstate: draft\n${thread ? `thread: ${thread}\n` : ""}networks:\ncopies:\n---\n\n`, { flag: "wx" });
+  await writeFile(file, `---\nkind: ${kind}\nstate: draft\n${thread ? `thread: ${thread}\n` : ""}networks:\ncopies:\nhoppers:\n---\n\n`, { flag: "wx" });
   return file;
 }

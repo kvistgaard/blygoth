@@ -124,6 +124,13 @@ article > .stub-cite { grid-column: 1; margin-bottom: .8rem; }
 .whole-thread { font: var(--apparatus); }
 .provenance { font: var(--apparatus); color: var(--ink-soft); }
 
+/* The hoppers on the front page, and the top of a hopper's own page. */
+.hoppers { margin: 1.6rem 0 0; font: var(--apparatus); color: var(--ink-soft); }
+.hopper { max-width: 62%; margin: 2.2rem 0 0; font: var(--apparatus); color: var(--ink-soft); }
+.hopper h1 { margin: 0 0 .6rem; font: 400 2.3rem/1.2 var(--serif); color: var(--ink); }
+.hopper p { margin: 0 0 .6rem; }
+.hopper-about { font: 1.4rem/2rem var(--serif); }
+
 /* Who responded to a post, in the column of the writing. */
 .responses { max-width: 62%; margin-top: 2.2rem; font: var(--apparatus); color: var(--ink-soft); }
 .responses::before { content: ""; display: block; width: 5rem; border-top: 1px solid var(--rule); margin-bottom: 1.6rem; }
@@ -146,6 +153,6 @@ footer.older { margin-top: 2.2rem; font-size: 1.25rem; }
   .masthead { --title: 3rem; margin-top: 2.6rem; }
   article.fragment, article.thread { grid-template-columns: minmax(0, 1fr); }
   article > *, article > .item-content { grid-column: 1; grid-row: auto; }
-  .responses { max-width: none; }
+  .responses, .hopper { max-width: none; }
 }
 @media print { .theme, .preview, footer.older { display: none; } }

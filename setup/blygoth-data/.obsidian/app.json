@@ -5,6 +5,7 @@
     "templates/",
     "pictures/",
     "data/",
+    "hoppers/",
     "README.md"
   ]
 }

@@ -31,7 +31,7 @@ export const subtitleText = (settings) => textContent(subtitleLines(settings)[0]
  * `responses` those from other blygs that may be shown, by post, and
  * `metadata` what the pages say to programs.
  */
-export function buildPages({ settings, documents, pins, about, copies, responses = new Map(), metadata }) {
+export function buildPages({ settings, documents, pins, about, copies, responses = new Map(), metadata, hoppers = [] }) {
   const { origin } = settings;
   const { timezone: timeZone } = settings;
   const days = new Intl.DateTimeFormat("en-GB", { dateStyle: "medium", timeZone });
@@ -95,6 +95,13 @@ ${body.replaceAll(`src="${escapeHtml(origin)}media/`, `src="${up}media/`)}
     return named.length ? `${words} ${listed(named)}` : "";
   }
 
+  /** The public hoppers of a post, but not the one whose page it is shown on. */
+  function inHoppers(id, except) {
+    const named = hoppers.filter((hopper) => hopper !== except && hopper.members.some(({ doc }) => doc.id === id)).map(hopperLink);
+    return named.length ? `In the hopper${named.length > 1 ? "s" : ""} ${listed(named)}` : "";
+  }
+  const hopperLink = ({ page: address, title }) => link(new URL(address, origin).href, escapeHtml(title));
+
   /** For a link to a post of this blyg: what a reader is told before following it. */
   function preview(address) {
     if (!address.startsWith(origin)) return null;
@@ -147,7 +154,7 @@ ${body.replaceAll(`src="${escapeHtml(origin)}media/`, `src="${up}media/`)}
         const words = label ? escapeHtml(label) : date(source.created);
         const isOwn = isOwnNote(bakes[i], doc.id);
         // A note of the thread has its permalink at the end of the line.
-        line = [isOwn || source.kind === "withdrawn" ? words : link(pageOf(source), words), isOwn && changed(bakes[i]), alsoOn(id, "Also on"), isOwn && permalink(source)].filter(Boolean).join(" · ");
+        line = [isOwn || source.kind === "withdrawn" ? words : link(pageOf(source), words), isOwn && changed(bakes[i]), alsoOn(id, "Also on"), isOwn && inHoppers(id), isOwn && permalink(source)].filter(Boolean).join(" · ");
       }
       html = `${html.slice(0, innerEnd)}<p class="provenance">${line}</p>\n${(isOwnNote(bakes[i], doc.id) && under.get(id)) || ""}${html.slice(innerEnd)}`;
       if (isOwnNote(bakes[i], doc.id)) html = `${html.slice(0, start)}<blockquote id="${placeOf(id)}"${html.slice(start + "<blockquote".length)}`;
@@ -183,7 +190,7 @@ ${body.replaceAll(`src="${escapeHtml(origin)}media/`, `src="${up}media/`)}
 `;
   }
 
-  function article(published, { inStream, version = null, under, count: responded = "" }) {
+  function article(published, { inStream, version = null, under, count: responded = "", hopper = null }) {
     const doc = { ...published, content_html: markLinks(withLabels(published.content_html, published.generated), preview) };
     const { language, top } = about(doc.id);
     const address = pageOf(doc);
@@ -202,18 +209,22 @@ ${versionLine(doc, version)}</article>`;
     const latest = doc.updated !== doc.created;
     const { count } = notes;
     const added = notes.newest && date(documents.get(notes.newest.id).created);
-    const chip = inStream && top ? "Kept at top" : inStream && doc.kind === "thread" ? "Thread" : null;
+    const chip = inStream && top && !hopper ? "Kept at top" : inStream && doc.kind === "thread" ? "Thread" : null;
     const alsoResponded = responded && ` · ${responded}`;
     const when = version ? date(version.at)
       : notes.newest && inStream ? `${link(address, count === 1 ? "1 note" : `${count} notes`)}${alsoResponded}<br>Latest added ${added}`
         : notes.newest ? `Started ${date(doc.created)}, latest note ${added}`
           : `${date(doc.created)}${latest ? `, changed ${date(doc.updated)}` : ""}${alsoResponded}`;
     const elsewhere = version ? "" : alsoOn(doc.id, notes.newest ? "Also a thread on" : "Also on");
+    const hopperLine = version ? "" : inHoppers(doc.id, hopper);
+    // Away from its thread, a note says where it comes from.
+    const thread = hopper && documents.get(about(doc.id).thread);
+    const from = thread && isNoteIn(doc, thread) ? `From the thread ${link(`${pageOf(thread)}#${placeOf(doc.id)}`, escapeHtml(titleOf(thread)))}` : "";
     return `<article class="${doc.kind}"${language && language !== settings.language ? ` lang="${escapeHtml(language)}"` : ""}>
 ${citation(doc)}<div class="item-content">
 ${html}</div>
 ${chip ? `<span class="kind-chip">${chip}</span>\n` : ""}<p class="timestamps">${when}</p>
-${notes.newest ? "" : versionLine(doc, version)}${elsewhere ? `<p class="also-on">${elsewhere}</p>\n` : ""}<p>${permalink(doc)}</p>
+${notes.newest ? "" : versionLine(doc, version)}${elsewhere ? `<p class="also-on">${elsewhere}</p>\n` : ""}${from ? `<p class="from-thread">${from}</p>\n` : ""}${hopperLine ? `<p class="in-hoppers">${hopperLine}</p>\n` : ""}<p>${permalink(doc)}</p>
 </article>`;
   }
 
@@ -336,6 +347,21 @@ ${note ? `<p class="version-note">“${escapeHtml(note)}”</p>\n` : ""}`;
     }
   }
 
+  for (const hopper of hoppers) {
+    const { title, description, members } = hopper;
+    const feed = escapeHtml(new URL(`${hopper.page}feed.xml`, origin).href);
+    page(hopper.page, {
+      title: `${title} – ${settings.title}`, description: textContent(description).replaceAll("\n", " ") || title,
+      head: `<link rel="alternate" type="application/rss+xml" title="${escapeHtml(`${title} – ${settings.title}`)}" href="${feed}">\n`,
+      body: `${back}<header class="hopper">
+<h1>${escapeHtml(title)}</h1>
+${description ? `<div class="hopper-about">${description}</div>\n` : ""}<p>${members.length === 1 ? "1 post" : `${members.length} posts`} · <a href="${feed}">RSS</a></p>
+</header>
+${members.map(({ doc }) => article(doc, { inStream: true, count: responsesTo(doc).count, hopper })).join("\n")}`,
+    });
+  }
+  const hopperList = hoppers.length ? `<nav class="hoppers">Hoppers: ${hoppers.map(hopperLink).join(" · ")}</nav>\n` : "";
+
   const shown = newestItems(documents).filter((doc) => {
     if (doc.kind === "withdrawn") return false;
     // A note that has its place in a thread is read there.
@@ -351,7 +377,7 @@ ${note ? `<p class="version-note">“${escapeHtml(note)}”</p>\n` : ""}`;
       title: n === 1 ? settings.title : `${settings.title} – page ${n}`,
       description: subtitleText(settings) || settings.title,
       head: n === 1 ? `<link rel="alternate" type="application/ld+json" href="${METADATA_FILE}">\n${blockFor(metadata.blyg)}` : "",
-      body: (n === 1 ? "" : back) + (part.map((doc) => article(doc, { inStream: true, count: responsesTo(doc).count })).join("\n") || '<p class="withdrawn">Nothing is published yet.</p>') + older,
+      body: (n === 1 ? hopperList : back) + (part.map((doc) => article(doc, { inStream: true, count: responsesTo(doc).count })).join("\n") || '<p class="withdrawn">Nothing is published yet.</p>') + older,
     });
   }
   return pages;

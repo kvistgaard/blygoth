@@ -3,7 +3,7 @@ name: Publish
 on:
   push:
     branches: [main]
-    paths: ["posts/**", "pictures/**", "settings.json"]
+    paths: ["posts/**", "hoppers/**", "pictures/**", "settings.json"]
   workflow_dispatch:
 
 permissions:

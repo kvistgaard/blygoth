@@ -5,10 +5,13 @@ const nameOf = (id, posts) => posts.get(id)?.name ?? id;
 const drafts = ({ posts }) => [...posts.values()].filter((post) => post.state === "draft");
 const sentence = (text) => (/[.!?]$/.test(text) ? text : `${text}.`);
 
-export function consoleLines({ events, pinned, problems, warnings, posts }) {
+const NEW_HOPPER = "private until its file in `hoppers` says `state: public`. If the name is misspelt, correct it in the post";
+
+export function consoleLines({ events, pinned, problems, warnings, posts, newHoppers = [] }) {
   return [
     ...events.map(({ id, version, kind }) => `${kind === "withdrawn" ? "Withdrew" : "Published"} ${nameOf(id, posts)}, version ${version}`),
     ...pinned.map(({ id, version }) => `Pinned ${nameOf(id, posts)}, version ${version}: it stays online for good`),
+    ...newHoppers.map((name) => `New hopper ${name}: ${NEW_HOPPER}`),
     ...warnings.map(({ id, message }) => `Note on ${id}: ${message}`),
     ...problems.map(({ id, message }) => `Not published: ${id}: ${message}`),
   ];
@@ -35,12 +38,12 @@ const escaped = (text) => text.replaceAll("%", "%25").replaceAll("\r", "%0D").re
 /** GitHub shows these beside the run and in the file. */
 export function annotations({ problems, warnings }) {
   const line = (level) => ({ id, message }) =>
-    `::${level} file=posts/${escaped(id).replaceAll(",", "%2C").replaceAll(":", "%3A")}.md::${escaped(sentence(`${id}: ${message}`))}`;
+    `::${level} file=${id.startsWith("hoppers/") ? "" : "posts/"}${escaped(id).replaceAll(",", "%2C").replaceAll(":", "%3A")}.md::${escaped(sentence(`${id}: ${message}`))}`;
   return [...problems.map(line("error")), ...warnings.map(line("warning"))];
 }
 
 export function summary(result, { trial = false } = {}) {
-  const { events, pinned, problems, warnings, posts, documents } = result;
+  const { events, pinned, problems, warnings, posts, documents, newHoppers = [] } = result;
   const list = (title, lines) => (lines.length ? `### ${title}\n\n${lines.map((line) => `- ${line}`).join("\n")}\n\n` : "");
   const page = (id) => (trial ? `**${nameOf(id, posts)}**` : `[${nameOf(id, posts)}](${pageOf(documents.get(id))})`);
   const shown = events.filter(({ kind }) => kind !== "withdrawn");
@@ -51,6 +54,7 @@ export function summary(result, { trial = false } = {}) {
       `${page(id)}, ${kind === "thread" ? "a thread" : "a note"}${version > 1 ? `, version ${version}` : ""}`)),
     list(trial ? "Ready to pin" : "Pinned: online for good, and this can't be taken back", pinned.map(({ id, version }) =>
       (trial ? `**${nameOf(id, posts)}**, version ${version}` : `[${nameOf(id, posts)}, version ${version}](${pageOf(documents.get(id))}v${version}/)`))),
+    list("New hoppers", newHoppers.map((name) => `**${name}**: ${NEW_HOPPER}.`)),
     list("Withdrawn", gone.map(({ id }) => page(id))),
     list("Drafts", drafts(result).map(({ name }) => `**${name}**: write \`state: publish\` at the top when it is ready`)),
     list("Good to know", warnings.map(({ id, message }) => `**${id}**: ${sentence(message)}`)),
