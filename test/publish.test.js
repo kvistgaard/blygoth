@@ -672,6 +672,25 @@ test("the subtitle can have several lines, and the first describes the blyg", as
   assert.match(await site.read("feed.xml"), /<description>Notes by me<\/description>/);
 });
 
+test("a blyg has a favicon only if its author chose one", async () => {
+  const site = await blyg({ favicon: "my icon.png" });
+  await site.write(ID.a, "", "One");
+  await assert.rejects(site.run(), /no file “my icon\.png” in the folder pictures/);
+  await writeFile(path.join(site.folder, "pictures/my icon.png"), PNG);
+  await site.run();
+  assert.ok((await readFile(path.join(site.output, "favicon.png"))).equals(PNG));
+  assert.match(await site.read("index.html"), /<link rel="icon" href="\.\/favicon\.png">/);
+  assert.match(await site.read(`f/${ID.a}/index.html`), /<link rel="icon" href="\.\.\/\.\.\/favicon\.png">/);
+
+  const file = path.join(site.folder, "settings.json");
+  const { favicon, ...others } = JSON.parse(await readFile(file, "utf8"));
+  await writeFile(file, JSON.stringify(others));
+  await site.run();
+  assert.ok(!existsSync(path.join(site.output, "favicon.png")));
+  assert.doesNotMatch(await site.read("index.html"), /rel="icon"/);
+  await assert.rejects((await blyg({ favicon: "../icon.svg" })).run(), /`favicon` must be the name/);
+});
+
 test("dates have a time, in the time zone of the settings", async () => {
   const site = await blyg({ timezone: "Europe/Paris" });
   await writeFile(path.join(site.folder, "posts", "one.md"), "---\nstate: publish\n---\nOne");

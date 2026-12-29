@@ -13,7 +13,7 @@ import { buildHopperFeed, fillHoppers, keepHoppers, listedHoppers, readHoppers }
 import { heldItems, publishPosts } from "./items.js";
 import { FILE as METADATA_FILE, buildMetadata, combined } from "./metadata.js";
 import { metadataProblems } from "./metadata-check.js";
-import { buildPages, subtitleText } from "./pages.js";
+import { buildPages, faviconOf, subtitleText } from "./pages.js";
 import { FOLDER as READING, readingFiles } from "./reading.js";
 import { aliasOf, keepRecord, keepTemplates, readPosts, readSettings } from "./sources.js";
 
@@ -113,6 +113,12 @@ export async function publish({ folder, output, store, trial = false, now = Date
   for (const [name, pin] of pins) files.set(`items/${name}.json`, json(pin));
   for (const [id, doc] of documents) files.set(`items/${id}.json`, json(doc));
   for (const [name, content] of await readingFiles(settings)) files.set(name, content);
+  const favicon = faviconOf(settings);
+  if (favicon) {
+    const picture = await readFile(path.join(folder, "pictures", settings.favicon)).catch(absent);
+    if (!picture) throw new Error(`settings.json: there is no file “${settings.favicon}” in the folder pictures, for \`favicon\``);
+    files.set(favicon, picture);
+  }
   files.set("items/index.json", json(buildIndex(documents)));
   files.set("feed.xml", buildFeed(settings, documents, { description: subtitleText(settings) }));
   files.set("blyg.json", json(buildManifest(settings, documents, before, now, listedHoppers(filled.shown))));
@@ -147,6 +153,7 @@ export async function publish({ folder, output, store, trial = false, now = Date
   for (const slug of await namesIn(path.join(output, "h"))) {
     if (!files.has(`h/${slug}/index.html`)) await rm(path.join(output, "h", slug), { recursive: true });
   }
+  for (const name of ["favicon.svg", "favicon.png"]) if (name !== favicon) await rm(path.join(output, name), { force: true });
   if (!settings.reading_page) await rm(path.join(output, READING), { recursive: true, force: true });
   if (events.some(({ kind }) => kind === "withdrawn")) await removeUnusedPictures(output, documents, pins);
   // Authors know their posts by the names of the files.

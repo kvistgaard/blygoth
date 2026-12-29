@@ -71,6 +71,7 @@ This file has everything in it:
   },
   "language": "en",
   "timezone": "Europe/Paris",
+  "favicon": "favicon.svg",
   "works": [{ "prefix": "https://example.com/essays/" }],
   "copies": { "bluesky": "cut", "linkedin": "no link" },
   "x_limit": 280,
@@ -86,6 +87,7 @@ You need the first ones, up to `timezone`. The others are optional:
 | Setting | What it does |
 |---|---|
 | `subtitle` | For several lines, write a list: `["Notes and threads by me", "Essays on another site"]` |
+| `favicon` | The small picture that browsers show beside the title of your blyg in a tab: the name of an SVG or PNG file in the folder `pictures`. A PNG should be square, such as 192 by 192 pixels. |
 | `works` | The sites with your other works, so that the [metadata](#metadata) knows that links to them are links to you |
 | `copies` | What each network gets of a post, if the post doesn't say it: `cut`, `thread`, `link` or `no link`. See [Choose what is sent](copies.md#to-change-it-for-all-posts). |
 | `x_limit` | How many characters your X account allows in one post, [280 or more](copies.md#x-with-a-paid-account) |

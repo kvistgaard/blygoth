@@ -28,6 +28,9 @@ export const subtitleHtml = (settings) => subtitleLines(settings).join("<br>\n")
 /** What the blyg is, in words only: the first line. */
 export const subtitleText = (settings) => textContent(subtitleLines(settings)[0] ?? "");
 
+/** The name under which the blyg's own icon is published, if it has one. */
+export const faviconOf = ({ favicon }) => (favicon ? `favicon${favicon.slice(-4)}` : null);
+
 /**
  * `about(id)` gives what is not in the published files: `{ language, top,
  * thread }` of a post, `copies(id)` its copies on other networks,
@@ -50,6 +53,7 @@ export function buildPages({ settings, documents, pins, about, copies, responses
   };
   const date = (at) => `<time datetime="${at}" data-local>${moment(at)}</time>`;
   const subtitle = subtitleHtml(settings);
+  const favicon = faviconOf(settings);
   const pages = new Map();
   const withLabels = labeller(documents);
   const link = (href, html) => `<a href="${escapeHtml(href)}">${html}</a>`;
@@ -74,7 +78,7 @@ export function buildPages({ settings, documents, pins, about, copies, responses
 <link rel="canonical" href="${address}">
 ${head}<link rel="blyg" href="${escapeHtml(origin)}blyg.json">
 <link rel="alternate" type="application/rss+xml" title="${escapeHtml(settings.title)}" href="${escapeHtml(origin)}feed.xml">
-${settings.webmention ? `<link rel="webmention" href="${escapeHtml(new URL(settings.webmention, origin).href)}">\n` : ""}<link rel="stylesheet" href="${up}style.css">
+${settings.webmention ? `<link rel="webmention" href="${escapeHtml(new URL(settings.webmention, origin).href)}">\n` : ""}${favicon ? `<link rel="icon" href="${up}${favicon}">\n` : ""}<link rel="stylesheet" href="${up}style.css">
 <script src="${up}theme.js"></script>
 ${/ data-(local|at)\b/.test(body) ? `<script src="${up}times.js" defer></script>\n` : ""}${body.includes(" data-preview=") ? `<script src="${up}preview.js" defer></script>\n` : ""}</head>
 <body>

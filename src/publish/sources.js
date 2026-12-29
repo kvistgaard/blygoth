@@ -52,6 +52,9 @@ export async function readSettings(folder) {
   if (settings.reading_page !== undefined && !/^[\w-]+\/[\w.-]+$/.test(settings.reading_page)) {
     throw new Error("settings.json: `reading_page` must be the repository with your posts, such as “name/my-blyg”");
   }
+  if (settings.favicon !== undefined && !/^[\w-][\w .-]*\.(?:svg|png)$/.test(settings.favicon)) {
+    throw new Error("settings.json: `favicon` must be the name of an SVG or PNG file in the folder pictures, such as “favicon.svg”");
+  }
   try {
     new Intl.DateTimeFormat("en-GB", { timeZone: settings.timezone });
   } catch {
