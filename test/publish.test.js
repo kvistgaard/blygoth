@@ -430,11 +430,12 @@ test("a note finds its thread by title", async () => {
   assert.deepEqual(await templates(), ["Note in Building blygoth why.md", "Note in Building bridges.md", "Note in a thread.md"]);
   const made = await readFile(at("templates", "Note in Building bridges.md"), "utf8");
   assert.equal(parsePost(null, `${made}Text`).thread, "two");
-  assert.match(made, /^networks:\ncopies: cut$/m);
-  const old = made.replace("copies: cut\n", "");
-  await writeFile(at("templates", "Note in Building bridges.md"), old);
-  await site.run();
-  assert.equal(await readFile(at("templates", "Note in Building bridges.md"), "utf8"), made);
+  assert.match(made, /^networks:\ncopies:$/m);
+  for (const old of ["", "copies: cut\n"]) {
+    await writeFile(at("templates", "Note in Building bridges.md"), made.replace("copies:\n", old));
+    await site.run();
+    assert.equal(await readFile(at("templates", "Note in Building bridges.md"), "utf8"), made);
+  }
   await writeFile(at("templates", "Note in Building bridges.md"), made.replace("networks:", "networks: bluesky"));
   await put("one.md", (await readFile(at("posts", "one.md"), "utf8")).replace("Building *blygoth*: why?", "How blygoth is built"));
   await put("b.md", "Only a draft");

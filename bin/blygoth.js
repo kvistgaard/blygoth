@@ -82,9 +82,10 @@ async function publishNow({ store, env }) {
 async function shareNow({ store, fetchUrl, env }) {
   const source = sourceOf(env);
   const { documents } = await readPublished(outputOf(env));
+  const settings = await readSettings(source);
   const { copies, mentions } = await share({
-    documents, posts: (await readPosts(source)).posts, settings: await readSettings(source),
-    clients: clientsFrom(env), store, fetchUrl,
+    documents, posts: (await readPosts(source)).posts, settings,
+    clients: clientsFrom(env, settings), store, fetchUrl,
     isLive: liveCheck({ fetchUrl, waitMs: Number(env.SHARE_WAIT ?? 0) * 1000 }),
   });
   for (const { id, network, action, ok, url, message, final, byHand, note } of copies) {

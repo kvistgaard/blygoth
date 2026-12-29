@@ -1,7 +1,7 @@
 ---
 state: draft
 networks:
-copies: cut
+copies:
 hoppers:
 keep at top: no
 ---

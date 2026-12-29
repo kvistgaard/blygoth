@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { createServer } from "node:http";
 import { after, before, beforeEach, test } from "node:test";
 import { bluesky, composeForBluesky, newKey } from "../src/crosspost/bluesky.js";
-import { chainOf, crosspost, syndicationOf } from "../src/crosspost/engine.js";
+import { asCopy, chainOf, crosspost, syndicationOf } from "../src/crosspost/engine.js";
 import { composeForMastodon, mastodon } from "../src/crosspost/mastodon.js";
 import { graphemes, split, wordsFor } from "../src/crosspost/text.js";
 import { ID, ME, makeItem, tempStore } from "./helpers.js";
@@ -145,6 +145,7 @@ function mastodonAnswer(url, json, request, answer) {
   }
   if (!network.statuses.has(id)) return answer(404, { error: "Record not found" });
   if (request.method === "PUT") { Object.assign(network.statuses.get(id), json); return answer(200, show(id)); }
+  if (url.pathname.endsWith("/source")) return answer(200, { id, text: network.statuses.get(id).status });
   if (request.method === "GET") return answer(200, show(id));
   network.statuses.delete(id);
   return answer(200, {});
@@ -373,6 +374,38 @@ test("a long note sent as a thread is there in full, with the link in the first 
   assert.deepEqual(await run(item), []);
   await run(post({ version: 2, kind: "withdrawn", content_md: "" }));
   assert.equal(network.records.size + network.statuses.size, 0);
+});
+
+test("without a link a copy has all of the text and no address, as a thread if it is long", async () => {
+  const { run } = await setup();
+  const item = asCopy(post({ content_md: essay(40) }), "nolink");
+  await run(item);
+  const parts = onBluesky().map(({ value }) => value);
+  assert.ok(parts.length > 5 && parts.every(({ embed, facets }) => !embed && !facets));
+  assert.equal(parts.map(({ text }) => text).join("").replace(/\s+/g, ""), said(item));
+  const statuses = onMastodon().map(({ value }) => value.status);
+  assert.ok(statuses.length > 1 && statuses.every((status) => !status.includes("https:")));
+  await run(asCopy(post({ version: 2, content_md: "Short [now](https://a.example/)" }), "cut"), { networks: ["mastodon"] });
+  assert.deepEqual(onMastodon().map(({ value }) => value.status), [`Short now (https://a.example/)\n\n${page}`]);
+});
+
+test("a copy without a link is found again after a lost answer", async () => {
+  for (const later of [HOUR / 2, 5 * HOUR]) for (const change of [{}, { version: 2, content_md: "Other words" }]) {
+    Object.assign(network, { records: new Map(), statuses: new Map(), keys: new Map(), log: [], nextId: 1 });
+    const { run } = await setup();
+    network.fail = { when: "POST /api/v1/statuses", how: "lost" };
+    assert.equal((await run(asCopy(post(), "nolink"), { networks: ["mastodon"] }))[0].ok, false);
+    if (later > HOUR) network.keys.clear();
+    const results = await run(asCopy(post(change), "nolink"), { networks: ["mastodon"], now: NOW + later });
+    assert.equal(results[0].ok, true);
+    assert.equal(network.statuses.size, 1);
+  }
+});
+
+test("the link stays where something is missing from the copy", () => {
+  assert.equal(asCopy(post({ quotes: true }), "nolink").noLink, false, "a quote is only on the blyg");
+  assert.equal(asCopy(post({ content_md: "![](a.png)" }), "nolink").noLink, false);
+  assert.equal(asCopy(post(), "nolink").noLink, true);
 });
 
 test("a short note sent as a thread is one post", async () => {

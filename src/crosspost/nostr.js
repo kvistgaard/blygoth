@@ -4,7 +4,8 @@
 import { createHash } from "node:crypto";
 import { schnorr } from "../vendor/noble-secp256k1.js";
 import { NetworkError } from "./http.js";
-import { shorten, spellLinks, wordsFor } from "./text.js";
+import { graphemes, shorten, spellLinks, wordsFor } from "./text.js";
+import { isTraced, traceOf } from "./trace.js";
 
 /** Among those that Primal uses unless told otherwise. */
 export const RELAYS = ["wss://relay.primal.net", "wss://nos.lol", "wss://relay.nostr.net"];
@@ -40,11 +41,13 @@ export function readKey(text) {
 
 /** Nostr shows plain text; a picture is an address in it, which `imeta` describes (NIP-92). */
 export function composeForNostr(item, page, images = []) {
-  const words = wordsFor(item);
+  const isWhole = item.noLink && graphemes(wordsFor(item).runs.map((run) => run.text).join("")).length <= CHARACTERS;
+  // What does not fit is cut, and then the link leads to the rest.
+  const words = wordsFor({ ...item, noLink: isWhole });
   const { runs } = shorten(spellLinks(words.runs), words.whole ? CHARACTERS : THREAD_OPENING);
   const text = runs.map((run) => run.text).join("").replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g, "");
   return {
-    content: [text, images.map(({ url }) => url).join("\n"), page].filter(Boolean).join("\n\n"),
+    content: [text, images.map(({ url }) => url).join("\n"), !isWhole && page].filter(Boolean).join("\n\n"),
     tags: images.map(({ url, mime, alt }) => ["imeta", `url ${url}`, `m ${mime}`, ...(alt ? [`alt ${alt}`] : [])]),
   };
 }
@@ -113,11 +116,11 @@ export function nostr({ privateKey, relays = RELAYS, Socket = globalThis.WebSock
   return {
     name: "nostr",
     canEdit: false,
-    prepare: () => ({ createdAt: seconds() }),
+    prepare: ({ item, page, images }) => ({ createdAt: seconds(), ...traceOf(composeForNostr(item, page, images).content, page) }),
 
-    async findEarlier({ createdAt }, { page }) {
+    async findEarlier({ createdAt, says }, { page }) {
       const found = await find({ kinds: [NOTE], since: createdAt, until: createdAt });
-      const earlier = found.find(({ content }) => content === page || content.endsWith(`\n${page}`));
+      const earlier = found.find(({ content }) => isTraced({ says }, content, page));
       return earlier ? located(earlier.id) : null;
     },
 

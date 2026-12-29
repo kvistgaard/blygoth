@@ -4,6 +4,7 @@ import { randomUUID } from "node:crypto";
 import { setTimeout as sleep } from "node:timers/promises";
 import { NetworkError, call } from "./http.js";
 import { graphemes, shorten, spellLinks, split, wordsFor } from "./text.js";
+import { isTraced, traceOf } from "./trace.js";
 
 const KEY_LIFETIME = 50 * 60 * 1000;
 const THREAD_OPENING = 500;
@@ -12,10 +13,11 @@ const FALLBACK = { characters: 500, perUrl: 23, images: 4 };
 const measureOf = (limits) => (run) => (run.href ? limits.perUrl : graphemes(run.text).length);
 const roomIn = (limits) => limits.characters - limits.perUrl - 2;
 
-/** The texts of a post sent as a thread. The first has the link. */
-function partsForMastodon(item, page, limits) {
-  const parts = split(spellLinks(wordsFor(item).runs), (part) => (part ? limits.characters : roomIn(limits)), measureOf(limits))
+/** The texts of a post sent as a thread. The first has the link, if there is one. */
+export function partsForMastodon(item, page, limits = FALLBACK) {
+  const parts = split(spellLinks(wordsFor(item).runs), (part) => (part || item.noLink ? limits.characters : roomIn(limits)), measureOf(limits))
     .map((runs) => runs.map((run) => run.text).join(""));
+  if (item.noLink) return parts;
   return [parts[0] ? `${parts[0]}\n\n${page}` : page, ...parts.slice(1)];
 }
 
@@ -76,20 +78,29 @@ export function mastodon({ server, token, visibility = "public", fetchImpl, wait
   return {
     name: "mastodon",
     canEdit: true,
-    prepare: () => ({ key: randomUUID() }),
+    async prepare({ item, page, part = 0 }) {
+      return { key: randomUUID(), ...(item.noLink && !part ? traceOf(partsForMastodon(item, page, await readLimits())[0], page) : {}) };
+    },
 
     /** How many posts a post sent as a thread takes. */
     async countParts({ item, page }) {
       return partsForMastodon(item, page, await readLimits()).length;
     },
 
-    /** The first part is known by its link, a later one by the part it answers. */
-    async findEarlier({ startedAt }, { page, now = Date.now(), willRepeat = false, after = null }) {
+    /** The first part is known by its link or its text, a later one by the part it answers. */
+    async findEarlier({ startedAt, says }, { page, now = Date.now(), willRepeat = false, after = null }) {
       if (willRepeat && now - startedAt < KEY_LIFETIME) return null; // sending the same key again is safe
       const { data: account } = await authorised("/api/v1/accounts/verify_credentials");
       const { data: statuses } = await authorised(`/api/v1/accounts/${account.id}/statuses?limit=40&exclude_reblogs=true`);
-      const earlier = statuses.find((status) =>
-        Date.parse(status.created_at) >= startedAt - 60_000 && (after ? status.in_reply_to_id === after : status.content.includes(`href="${page}"`)));
+      const recent = statuses.filter((status) => Date.parse(status.created_at) >= startedAt - 60_000);
+      if (says && !after) {
+        for (const status of recent) {
+          const { data: source } = await authorised(`/api/v1/statuses/${encodeURIComponent(status.id)}/source`);
+          if (isTraced({ says }, source.text, page)) return located(status);
+        }
+        return null;
+      }
+      const earlier = recent.find((status) => (after ? status.in_reply_to_id === after : status.content.includes(`href="${page}"`)));
       return earlier ? located(earlier) : null;
     },
 

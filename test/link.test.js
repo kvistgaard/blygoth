@@ -26,7 +26,7 @@ test("a post sent as a link gives its title and address on every network", () =>
 test("the post decides between text and link, and else the settings", async () => {
   assert.equal(parsePost(null, "---\ncopies: Link\n---\nx").copies, "link");
   assert.deepEqual(["thread", "Cut", "text", ""].map((value) => parsePost(null, `---\ncopies: ${value}\n---\nx`).copies), ["thread", "cut", "cut", null]);
-  assert.throws(() => parsePost(null, "---\ncopies: short\n---\nx"), /Write cut, thread or link/);
+  assert.throws(() => parsePost(null, "---\ncopies: short\n---\nx"), /Write cut, thread, link or no link/);
   const sent = {};
   const client = {
     name: "bluesky", canEdit: true, prepare: () => ({}), findEarlier: async () => null, place: async ({ remoteId }) => remoteId,

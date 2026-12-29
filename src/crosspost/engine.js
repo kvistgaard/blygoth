@@ -33,23 +33,36 @@ export function nextAction(item, copy, { selected, canEdit }) {
 }
 
 /**
- * `posts` is a list of `{ item, networks, follows }`; `isLive(item)` says
+ * A post in the form that one network gets: "cut", "link", "thread" or
+ * "nolink". Without a link nothing may be missing from the copy, so a post
+ * that quotes another one, which stays on the blyg, keeps it.
+ */
+export function asCopy(item, style) {
+  if (!style) return item;
+  const noLink = style === "nolink" && !item.quotes && wordsFor({ ...item, asThread: true }).runs.length > 0;
+  return { ...item, asLink: style === "link", asThread: style === "thread" || noLink, noLink };
+}
+
+/**
+ * `posts` is a list of `{ item, networks, follows, styleOn }`; `isLive(item)` says
  * whether the public page already shows this version. `follows` is for a note
  * in a growing thread: what comes before it, as `chainOf` gives it. Its copy
  * then answers the copy before it, on networks where that is possible.
+ * `styleOn(network)` is the form of the copy there, as `asCopy` takes it.
  */
 export async function crosspost({ posts: all, clients, store, isLive, fetchUrl, now = Date.now() }) {
-  const posts = all.map((post) => (onlyTitle(post.item) ? { ...post, networks: [] } : post));
+  const posts = all.map((post) => ({ ...post, networks: post.networks.filter((name) => !onlyTitle(asCopy(post.item, post.styleOn?.(name)))) }));
   const ledger = await store.read("copies", {});
   const save = () => store.write("copies", ledger);
   const results = [];
   const refused = new Set();
   const chosen = new Map(posts.map(({ item, networks }) => [item.id, item.kind === "withdrawn" ? [] : networks]));
 
-  for (const { item, networks, follows = [] } of posts) {
+  for (const { item: whole, networks, follows = [], styleOn } of posts) {
     let live = null;
     for (const client of clients) {
       if (refused.has(client.name)) continue;
+      const item = asCopy(whole, styleOn?.(client.name));
       const copies = ledger[item.id] ?? {};
       const copy = copies[client.name];
       const action = nextAction(item, copy, { selected: networks.includes(client.name), canEdit: client.canEdit });
@@ -113,7 +126,7 @@ async function perform(action, { item, client, record, before, save, fetchUrl, n
       const willRepeat = record.attempt?.version === item.version;
       let posted = record.attempt ? await client.findEarlier(record.attempt, { page, now, willRepeat, after }) : null;
       if (!posted) {
-        if (!willRepeat) record.attempt = { ...client.prepare(), version: item.version, startedAt: now };
+        if (!willRepeat) record.attempt = { ...await client.prepare({ ...content, part: record.parts.length + 1 }), version: item.version, startedAt: now };
         await save();
         posted = await client.create({ ...content, part: record.parts.length + 1, attempt: record.attempt, replyTo });
       }
@@ -190,7 +203,7 @@ async function perform(action, { item, client, record, before, save, fetchUrl, n
     const target = await targetAmong(before, client);
     // The same key must always carry the same words, so a new version gets a new one.
     if (!willRepeat) {
-      record.attempt = { ...client.prepare(), version: item.version, startedAt: now };
+      record.attempt = { ...await client.prepare(content), version: item.version, startedAt: now };
     }
     await save();
     posted = await client.create({ ...content, attempt: record.attempt, ...(target && { replyTo: target.place }) });
@@ -250,8 +263,8 @@ function onlyTitle(item) {
 
 /** Everything of a post that a copy is made from. */
 function wordingOf(item) {
-  const { runs } = wordsFor(item);
-  return createHash("sha256").update(JSON.stringify([runs, (!item.asLink && item.media) || [], pageOf(item), item.language ?? null, ...(item.asThread ? ["thread"] : [])])).digest("hex").slice(0, 16);
+  const { runs } = wordsFor({ ...item, noLink: false });
+  return createHash("sha256").update(JSON.stringify([runs, (!item.asLink && item.media) || [], pageOf(item), item.language ?? null, ...(item.asThread ? ["thread"] : []), ...(item.noLink ? ["no link"] : [])])).digest("hex").slice(0, 16);
 }
 
 function settled(record) {

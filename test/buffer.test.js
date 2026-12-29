@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { beforeEach, test } from "node:test";
-import { crosspost, syndicationOf } from "../src/crosspost/engine.js";
+import { asCopy, crosspost, syndicationOf } from "../src/crosspost/engine.js";
 import { buffer as connect, composeForBuffer } from "../src/crosspost/buffer.js";
 import { ID, ME, makeItem, tempStore } from "./helpers.js";
 
@@ -209,4 +209,45 @@ test("X takes four pictures at most, and says what was left out", async () => {
   await run(post({ media: [{ url: "media/a.gif", mime: "image/gif", alt: "" }, ...media] }), NOW, ["x"]);
   assert.equal(buffer.inputs[0].assets.length, 4);
   assert.match((await copies()).x.note, /^2 pictures/);
+});
+
+const nolink = (content_md, more) => asCopy(post({ content_md, ...more }), "nolink");
+
+test("without a link LinkedIn gets only the text, unless it is too long", async () => {
+  const { run } = await setup();
+  await run(nolink("Read [this](https://a.example/x)."), NOW, ["linkedin"]);
+  assert.equal(buffer.inputs[0].text, "Read this.");
+  assert.equal(buffer.inputs[0].metadata, undefined);
+  assert.ok(!composeForBuffer("linkedin", nolink("a".repeat(3000)), page).hasLink);
+  const long = composeForBuffer("linkedin", nolink("word ".repeat(700)), page);
+  assert.ok(long.hasLink && long.text.endsWith(`…\n\n${page}`));
+});
+
+test("a long text is a thread on X, with or without a link", async () => {
+  const { run } = await setup();
+  const media = [{ url: "media/a.png", mime: "image/png", alt: "" }];
+  const words = "Some words on a.co and more. ".repeat(40);
+  await run(nolink(words, { media }), NOW, ["x"]);
+  const [{ text, assets, metadata: { twitter: { thread } } }] = buffer.inputs;
+  assert.ok(thread.length > 1 && thread[0].text === text && assets.length === 1);
+  assert.deepEqual(thread.map((part) => part.assets.length), [1, ...thread.slice(1).map(() => 0)]);
+  assert.equal(thread.map((part) => part.text).join(" "), words.trim());
+  for (const part of thread) assert.ok(part.text.replaceAll("a.co", "x".repeat(23)).length <= 280);
+  const linked = composeForBuffer("x", asCopy(post({ content_md: words }), "thread"), page).parts;
+  assert.ok(linked[0].endsWith(`\n\n${page}`) && linked.slice(1).every((part) => !part.includes(page)));
+  assert.ok(composeForBuffer("x", nolink("word ".repeat(2000)), page).hasLink, "more than Buffer takes in one thread");
+});
+
+test("the limit of X depends on the account", () => {
+  const { text, parts, hasLink } = composeForBuffer("x", nolink("word ".repeat(1000)), page, 25_000);
+  assert.deepEqual([text.length, parts, hasLink], [4999, undefined, false]);
+});
+
+test("a copy without a link is not sent twice after a lost answer", async () => {
+  const { run } = await setup();
+  buffer.lose = true;
+  const long = nolink("Some words. ".repeat(60));
+  assert.equal((await run(long, NOW, ["x"]))[0].ok, false);
+  assert.equal((await run(long, NOW + 30 * MINUTE, ["x"]))[0].ok, true);
+  assert.equal(buffer.notes.size, 1);
 });

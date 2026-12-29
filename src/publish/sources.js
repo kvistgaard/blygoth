@@ -11,7 +11,17 @@ import { PostError } from "./markdown.js";
 
 export const NETWORKS = ["bluesky", "mastodon", "discord", "nostr", "substack", "x", "linkedin"];
 // "text" is an earlier word for "cut".
-const COPIES = { cut: "cut", text: "cut", link: "link", thread: "thread" };
+const COPIES = { cut: "cut", text: "cut", link: "link", thread: "thread", nolink: "nolink" };
+/** What a copy of a post is, however "no link" is written, or undefined. */
+const styleOf = (value) => {
+  const word = typeof value === "string" ? value.toLowerCase().replace(/[\s_-]+/g, "") : "";
+  return Object.hasOwn(COPIES, word) ? COPIES[word] : undefined;
+};
+const STYLES = "cut, thread, link or no link";
+/** What each network gets unless the settings or a post say otherwise. LinkedIn and X show posts with links to fewer people. */
+export const USUAL_COPIES = { bluesky: "cut", mastodon: "cut", discord: "cut", nostr: "cut", substack: "cut", x: "nolink", linkedin: "nolink" };
+// X allows more to those who pay for it.
+const X_LIMIT = { least: 280, most: 25_000 };
 const KINDS = { note: "fragment", thread: "thread" };
 const STATES = { draft: "draft", publish: "publish", published: "publish", withdrawn: "withdrawn", withdraw: "withdrawn" };
 const ALPHABET = "0123456789abcdefghjkmnpqrstvwxyz";
@@ -40,7 +50,11 @@ export async function readSettings(folder) {
   if (!Array.isArray(works) || !works.every(({ prefix, keep = [] }) => isAddress(prefix) && Array.isArray(keep))) {
     throw new Error("settings.json: each of `works` needs a `prefix`, an address; `keep` is a list of names");
   }
-  if (settings.copies !== undefined && !Object.hasOwn(COPIES, settings.copies)) throw new Error("settings.json: `copies` must be “cut”, “thread” or “link”");
+  const copies = copiesFrom(settings.copies);
+  const { x_limit: xLimit = X_LIMIT.least } = settings;
+  if (!Number.isInteger(xLimit) || xLimit < X_LIMIT.least || xLimit > X_LIMIT.most) {
+    throw new Error(`settings.json: \`x_limit\` must be a number from ${X_LIMIT.least} to ${X_LIMIT.most}, without quotes`);
+  }
   if (settings.responses !== undefined && typeof settings.responses !== "boolean") throw new Error("settings.json: `responses` must be true or false, without quotes");
   if (settings.reading_page !== undefined && !/^[\w-]+\/[\w.-]+$/.test(settings.reading_page)) {
     throw new Error("settings.json: `reading_page` must be the repository with your posts, such as “name/my-blyg”");
@@ -51,7 +65,18 @@ export async function readSettings(folder) {
     throw new Error(`settings.json: \`timezone\` must be a name such as “Europe/Paris” or “UTC”, not “${settings.timezone}”`);
   }
   const labels = { withdrawn: "Withdrawn post", untitled: "Post", ...settings.labels };
-  return { language: "en", timezone: "UTC", link_to_blygoth: true, responses: false, ...settings, author, authorId, works, labels, origin };
+  return { language: "en", timezone: "UTC", link_to_blygoth: true, responses: false, ...settings, author, authorId, works, labels, origin, copies, x_limit: xLimit };
+}
+
+/** One word for all networks, or one for each; a network that is not named keeps the usual. */
+function copiesFrom(given = {}) {
+  const isOne = typeof given === "string";
+  const entries = isOne ? NETWORKS.map((name) => [name, given]) : Object.entries(given ?? {});
+  for (const [name, value] of entries) {
+    if (!NETWORKS.includes(name)) throw new Error(`settings.json: \`copies\` names “${name}”, which is not one of ${NETWORKS.join(", ")}`);
+    if (!styleOf(value)) throw new Error(`settings.json: \`copies\` ${isOne ? "" : `for ${name} `}must be ${STYLES}`);
+  }
+  return { ...USUAL_COPIES, ...Object.fromEntries(entries.map(([name, value]) => [name, styleOf(value)])) };
 }
 
 const isYes = (value) => /^(?:yes|true)$/i.test(value);
@@ -71,8 +96,10 @@ const READERS = {
     const names = words(value.toLowerCase());
     return names.every((name) => NETWORKS.includes(name)) ? names : undefined;
   },
-  // What a copy of a long post is: cut to what fits, a thread with all of it, or only its title and address.
-  copies: (value) => (Object.hasOwn(COPIES, value.toLowerCase()) ? COPIES[value.toLowerCase()] : undefined),
+  // What a copy is: cut to what fits, a thread with all of it, only its title and address, or all of it without the address.
+  copies: styleOf,
+  // The same for one network, which is then chosen too. Discord's line is for its channels.
+  ...Object.fromEntries(NETWORKS.filter((name) => name !== "discord").map((name) => [name, styleOf])),
   // Which channels, by the names given to them. Without this line it is the first.
   discord: (value) => words(value.toLowerCase()),
   // The lists of posts that it belongs to, by name.
@@ -104,10 +131,11 @@ const READERS = {
 const EXPECTED = {
   hoppers: `Write names with a letter or a digit in them and at most ${HOPPER_NAME} characters`,
   id: "Leave this line out for a new post", kind: "Write note or thread", state: "Write draft, publish or withdrawn",
-  networks: `Choose from ${NETWORKS.join(", ")}`, copies: "Write cut, thread or link", pin: "Write now, or version numbers, such as 1",
+  networks: `Choose from ${NETWORKS.join(", ")}`, copies: `Write ${STYLES}`, pin: "Write now, or version numbers, such as 1",
   language: "Write a language code, such as en or bg", topics: "Write addresses that begin with https://",
 };
-const SETTING = new RegExp(`^(?:${Object.keys(READERS).join("|")})[ \\t]*:`, "i");
+// Not the names of networks, with which a text can begin too.
+const SETTING = new RegExp(`^(?:${Object.keys(READERS).filter((name) => name === "discord" || !NETWORKS.includes(name)).join("|")})[ \\t]*:`, "i");
 
 /** Lines that other clients keep for themselves, such as `x-burrow: 1`. */
 const OTHER_CLIENTS = /^x-[a-z0-9-]+[ \t]*:/i;
@@ -123,7 +151,7 @@ export function parsePost(id, source) {
   if (!match && (SETTING.test(first) || (/^[-–—]+\s*$/.test(first) && SETTING.test(second)))) {
     throw new PostError("The settings at the top need a line with exactly three hyphens (---) above and below them");
   }
-  const post = { id, kind: null, state: "draft", note: null, networks: [], hoppers: [], discord: [], copies: null, thread: null, top: false, pin: [], language: null, topics: [], answers: null };
+  const post = { id, kind: null, state: "draft", note: null, networks: [], hoppers: [], discord: [], copies: null, styles: {}, thread: null, top: false, pin: [], language: null, topics: [], answers: null };
   // Obsidian writes a list with one value on each line.
   const settings = (match?.[1] ?? "").replace(/\n[ \t]*-[ \t]+(["']?)(.*?)\1[ \t]*(?=\n)/g, `${NEXT}$2`);
   for (const line of settings.split("\n")) {
@@ -134,9 +162,11 @@ export function parsePost(id, source) {
     const value = given.replace(/^(["'])(.*)\1$/, "$2");
     if (!value) continue;
     const read = READERS[key](key === "hoppers" ? value : value.replaceAll(NEXT, " ").trim());
-    if (read === undefined) throw new PostError(`“${line.trim()}” is not a possible value. ${EXPECTED[key]}`);
-    post[key === "keep at top" ? "top" : key] = read;
+    if (read === undefined) throw new PostError(`“${line.trim()}” is not a possible value. ${EXPECTED[key] ?? EXPECTED.copies}`);
+    if (NETWORKS.includes(key) && key !== "discord") post.styles[key] = read;
+    else post[key === "keep at top" ? "top" : key] = read;
   }
+  post.networks = [...new Set([...post.networks, ...Object.keys(post.styles)])];
   const body = text.slice(match?.[0].length ?? 0).trim().normalize("NFC");
   if (FORBIDDEN_TEXT.test(body) || !body.isWellFormed()) throw new PostError("The text has characters in it that are not text");
   if (!post.kind && post.thread) post.kind = "fragment";
@@ -268,14 +298,14 @@ function withAlias(settings, { alias, formerAlias, line }) {
   return found ? settings.replace(block, () => written) : settings + written;
 }
 
-const TEMPLATE = /^---\r?\nstate: draft\r?\nthread: "\[\[[^\]\n]+\]\]"\r?\nnetworks:\r?\n(?:copies: (\w+)\r?\n)?(?:hoppers:\r?\n)?---\r?\n$/;
+const TEMPLATE = /^---\r?\nstate: draft\r?\nthread: "\[\[[^\]\n]+\]\]"\r?\nnetworks:\r?\n(?:copies:(?: (\w+))?\r?\n)?(?:hoppers:\r?\n)?---\r?\n$/;
 
 /**
  * One template for each thread, named after its title: choosing a template in
  * Obsidian then looks the thread up. A template that was changed by hand stays
  * as it is. Returns nothing; without a folder `templates` nothing happens.
  */
-export async function keepTemplates(folder, posts, copies = "cut") {
+export async function keepTemplates(folder, posts) {
   const place = path.join(folder, "templates");
   const names = await readdir(place).catch(() => null);
   if (!names) return;
@@ -285,12 +315,13 @@ export async function keepTemplates(folder, posts, copies = "cut") {
     // Signs that a file name or a link cannot hold on every system.
     const title = [...post.title.replace(/[\\/:*?"<>|#^[\]\p{C}]+/gu, " ").replace(/\s+/g, " ")].slice(0, 80).join("").trim().replace(/\.+$/, "");
     const taken = [...wanted.keys()].some((name) => name.toLowerCase() === `note in ${title}.md`.toLowerCase());
-    wanted.set(`Note in ${title || post.name}${taken ? ` (${post.name})` : ""}.md`, `---\nstate: draft\nthread: "[[${post.name}]]"\nnetworks:\ncopies: ${copies}\nhoppers:\n---\n`);
+    wanted.set(`Note in ${title || post.name}${taken ? ` (${post.name})` : ""}.md`, `---\nstate: draft\nthread: "[[${post.name}]]"\nnetworks:\ncopies:\nhoppers:\n---\n`);
   }
   for (const name of names.filter((name) => /^Note in .*\.md$/.test(name))) {
     const content = await readFile(path.join(place, name), "utf8");
-    const [isOurs, chosen = copies] = TEMPLATE.exec(content) ?? [];
-    if (!isOurs || chosen !== copies) wanted.delete(name);
+    const [isOurs, chosen = "cut"] = TEMPLATE.exec(content) ?? [];
+    // Before networks had settings of their own, every template said "cut".
+    if (!isOurs || chosen !== "cut") wanted.delete(name);
     else if (wanted.get(name) === content.replaceAll("\r\n", "\n")) wanted.delete(name);
     else if (!wanted.has(name)) await rm(path.join(place, name));
   }

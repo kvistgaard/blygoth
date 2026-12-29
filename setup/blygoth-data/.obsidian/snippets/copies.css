@@ -6,7 +6,7 @@
   flex: 1 1 0;
 }
 .metadata-property[data-property-key="copies"]::after {
-  content: "cut: what fits, and a link\a thread: the whole text, in several posts\a link: only the title, and a link";
+  content: "empty: what settings.json says for each network\a cut: what fits, and a link\a thread: the whole text in several posts, and a link\a link: only the title, and a link\a no link: the whole text, without a link\a For one network, add a property with its name, such as linkedin";
   flex: 0 0 100%;
   box-sizing: border-box;
   /* In line with the value: the width of a label is in em, and these words are smaller. */

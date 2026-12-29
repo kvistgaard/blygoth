@@ -3,7 +3,8 @@
 // so the address comes later. A published copy can only be changed on its network.
 import { setTimeout as sleep } from "node:timers/promises";
 import { NetworkError, call } from "./http.js";
-import { graphemes, shorten, spellLinks, titleOf, wordsFor } from "./text.js";
+import { graphemes, shorten, spellLinks, split, titleOf, wordsFor } from "./text.js";
+import { isTraced, traceOf } from "./trace.js";
 
 const THREAD_OPENING = 500;
 const units = (text) => text.length;
@@ -19,7 +20,8 @@ function onX(text) {
 
 /**
  * `service` is Buffer's name for the network. `perUrl` is what an address
- * costs, when that is not its length. `card` says whether a link card is added.
+ * costs, when that is not its length. `card` says whether a link card is added,
+ * and `parts` how many posts a thread can have, where there are threads.
  */
 const NETWORKS = {
   substack: {
@@ -32,7 +34,7 @@ const NETWORKS = {
   },
   // X makes its own card from the address in the text.
   x: {
-    label: "X", service: "twitter", characters: 280, count: onX, perUrl: 23, card: false,
+    label: "X", service: "twitter", characters: 280, count: onX, perUrl: 23, card: false, parts: 25,
     images: 4, bytes: { "image/jpeg": 5e6, "image/png": 5e6, "image/webp": 5e6 },
   },
 };
@@ -49,27 +51,50 @@ const READ = `query ($input: PostInput!) { post(input: $input) { ${POST} } }`;
 const DELETE = `mutation ($input: DeletePostInput!) { deletePost(input: $input) {
   __typename ... on DeletePostSuccess { id } ... on MutationError { message } } }`;
 
-/** The page's address is always in the text: it is also how an interrupted attempt is found again. */
-export function composeForBuffer(name, item, page) {
-  const { characters, count, perUrl } = NETWORKS[name];
-  const words = wordsFor(item);
+/** Site names in pieces of their own, so that each counts as the address that X makes of it. */
+const withSiteNames = (runs) => runs.flatMap((run) => {
+  if (run.href) return [run];
+  const names = [...run.text.matchAll(SITE_NAME)];
+  const ends = [0, ...names.map((name) => name.index + name[0].length)];
+  return [...names.flatMap(([name], i) => [{ text: run.text.slice(ends[i], names[i].index) }, { text: name, href: name }]), { text: run.text.slice(ends.at(-1)) }]
+    .filter(({ text }) => text);
+});
+
+/**
+ * The text of a copy, and `parts` if it is a thread. The link is left out only
+ * where nothing else is: a text that does not fit is cut, and has the link.
+ */
+export function composeForBuffer(name, item, page, characters = NETWORKS[name].characters) {
+  const { count, perUrl, parts: mostParts = 1 } = NETWORKS[name];
+  const words = wordsFor({ ...item, noLink: false });
+  const title = titleOf(words.paragraphs) || new URL(page).host;
   const measure = (run) => (run.href && perUrl ? perUrl : count(run.text));
   const size = (runs) => runs.reduce((sum, run) => sum + measure(run), 0);
   const room = characters - measure({ text: page, href: page }) - 2;
+  if (item.noLink || (item.asThread && mostParts > 1)) {
+    const spelled = spellLinks(wordsFor(item).runs);
+    const parts = split(name === "x" ? withSiteNames(spelled) : spelled, (part) => (part || item.noLink ? characters : room), measure)
+      .map((part) => part.map((run) => run.text).join(""));
+    if (parts[0] && parts.length <= mostParts) {
+      if (!item.noLink) parts[0] += `\n\n${page}`;
+      return { text: parts[0], title, hasLink: !item.noLink, ...(parts.length > 1 ? { parts } : {}) };
+    }
+  }
   const spelled = spellLinks(words.runs);
   let limit = words.whole ? room : Math.min(room, THREAD_OPENING);
   let { runs } = shorten(spelled, limit, measure);
   // Cutting works in whole characters, some of which cost more than one.
   while (size(runs) > room) ({ runs } = shorten(spelled, limit -= Math.max(1, Math.floor(limit / 50)), measure));
   const text = runs.map((run) => run.text).join("");
-  return { text: text ? `${text}\n\n${page}` : page, title: titleOf(words.paragraphs) || new URL(page).host };
+  return { text: text ? `${text}\n\n${page}` : page, title, hasLink: true };
 }
 
 /**
  * One client for each name in `networks` ("substack", "x", "linkedin").
  * `channelIds` is needed only for a network with several channels in Buffer.
+ * `characters` has the limits that depend on the account, such as `{ x: 25000 }`.
  */
-export function buffer({ apiKey, networks, channelIds = {}, service = "https://api.buffer.com", fetchImpl, wait = sleep }) {
+export function buffer({ apiKey, networks, channelIds = {}, characters = {}, service = "https://api.buffer.com", fetchImpl, wait = sleep }) {
   let connected = null;
 
   async function ask(query, variables = {}) {
@@ -110,17 +135,17 @@ export function buffer({ apiKey, networks, channelIds = {}, service = "https://a
 
   const read = async (id) => (await ask(READ, { input: { id } })).post;
 
-  return networks.map((name) => client(name, { ask, read, wait, findChannel: () => findChannel(name) }));
+  return networks.map((name) => client(name, { ask, read, wait, characters: characters[name], findChannel: () => findChannel(name) }));
 }
 
-function client(name, { ask, read, wait, findChannel }) {
+function client(name, { ask, read, wait, characters, findChannel }) {
   const { label, service, card, images: most, bytes } = NETWORKS[name];
   return {
     name,
     canEdit: false,
-    prepare: () => ({}),
+    prepare: ({ item, page }) => traceOf(composeForBuffer(name, item, page, characters).text, page),
 
-    async findEarlier({ startedAt }, { page }) {
+    async findEarlier({ startedAt, says }, { page }) {
       const { id, organizationId } = await findChannel();
       const input = {
         organizationId, filter: { channelIds: [id], createdAt: { start: new Date(startedAt - 60_000).toISOString() } },
@@ -128,7 +153,7 @@ function client(name, { ask, read, wait, findChannel }) {
       for (let after = null; ;) {
         const { posts } = await ask(FIND, { input, after });
         const earlier = posts.edges.map((edge) => edge.node)
-          .find((post) => post.status !== "error" && (post.text === page || post.text.endsWith(`\n${page}`)));
+          .find((post) => post.status !== "error" && isTraced({ says }, post.text, page));
         if (earlier) return located(earlier);
         if (!posts.pageInfo.hasNextPage) return null;
         after = posts.pageInfo.endCursor;
@@ -138,13 +163,15 @@ function client(name, { ask, read, wait, findChannel }) {
     async create({ item, page, images }) {
       const { id } = await findChannel();
       const fitting = images.filter((image) => image.bytes.length <= (bytes[image.mime] ?? 0)).slice(0, most);
-      const { text, title } = composeForBuffer(name, item, page);
+      const { text, title, hasLink, parts } = composeForBuffer(name, item, page, characters);
+      // Buffer fetches the pictures itself. They cannot go together with a link card.
+      const assets = fitting.map((image) => ({ image: { url: image.url, metadata: { altText: image.alt } } }));
+      const metadata = parts ? { thread: parts.map((part, i) => ({ text: part, assets: i ? [] : assets })) }
+        : card && hasLink && !fitting.length ? { linkAttachment: { url: page, title } } : null;
       const { createPost: answer } = await ask(CREATE, {
         input: {
           channelId: id, text, schedulingType: "automatic", mode: "shareNow",
-          // Buffer fetches the pictures itself. They cannot go together with a link card.
-          assets: fitting.map((image) => ({ image: { url: image.url, metadata: { altText: image.alt } } })),
-          ...(card && !fitting.length ? { metadata: { [service]: { linkAttachment: { url: page, title } } } } : {}),
+          assets, ...(metadata && { metadata: { [service]: metadata } }),
         },
       });
       if (answer.__typename !== "PostActionSuccess") throw refusal(answer.__typename, answer.message);

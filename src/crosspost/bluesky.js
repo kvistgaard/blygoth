@@ -53,7 +53,7 @@ const weight = ({ text }) => Math.max(graphemes(text).length, Buffer.byteLength(
 export function composeForBluesky(item, page, { withImages, part = 0 }) {
   const words = wordsFor(item);
   // With pictures there is no room for a link card, so the link goes in the text.
-  const link = withImages ? [{ text: "\n\n" }, { text: new URL(page).host, href: page }] : [];
+  const link = withImages && !item.noLink ? [{ text: "\n\n" }, { text: new URL(page).host, href: page }] : [];
   const room = TEXT_LIMIT - link.reduce((sum, run) => sum + run.text.length, 0);
   if (item.asThread) {
     const parts = split(words.runs, (index) => (index ? TEXT_LIMIT : room), weight);
@@ -141,11 +141,9 @@ export function bluesky({ handle, appPassword, service = "https://bsky.social", 
         $type: COLLECTION, ...words, createdAt: new Date().toISOString(),
         ...(item.language ? { langs: [item.language] } : {}),
         ...(replyTo ? { reply: replyTo } : {}),
-        ...(part ? {} : {
-          embed: uploaded.length
-            ? { $type: "app.bsky.embed.images", images: uploaded }
-            : { $type: "app.bsky.embed.external", external: { uri: page, title, description: "" } },
-        }),
+        ...(uploaded.length ? { embed: { $type: "app.bsky.embed.images", images: uploaded } }
+          : part || item.noLink ? {}
+            : { embed: { $type: "app.bsky.embed.external", external: { uri: page, title, description: "" } } }),
       };
       await authorised("com.atproto.repo.createRecord", {
         method: "POST", json: { repo: did, collection: COLLECTION, rkey: attempt.key, record },

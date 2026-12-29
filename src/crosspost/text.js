@@ -186,10 +186,12 @@ export function titleOf(paragraphs, limit = 100) {
 /**
  * What to say: a fragment in full, a thread by its opening, and of a post sent
  * as a link only its title or first words. A post sent as a thread is there in
- * full, whatever it is on the blyg.
+ * full, whatever it is on the blyg. In one without a link, linked words are
+ * only words; an address that stands in the text itself stays.
  */
 export function wordsFor(item) {
-  const paragraphs = paragraphsOf(item.content_md, item.origin);
+  const written = paragraphsOf(item.content_md, item.origin);
+  const paragraphs = item.noLink ? written.map((runs) => runs.map((run) => (run.href === run.text ? run : { text: run.text }))) : written;
   if (item.asLink) return { runs: [{ text: titleOf(paragraphs) }], paragraphs, whole: true };
   if (item.kind !== "thread") return { runs: joinParagraphs(paragraphs), paragraphs, whole: true };
   // The title of a thread stays on the blyg: elsewhere it starts like any other thread.

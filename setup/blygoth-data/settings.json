@@ -5,5 +5,15 @@
   "author": { "name": "Your name", "url": "https://example.com/", "id": "https://example.com/#me" },
   "works": [],
   "language": "en",
-  "timezone": "UTC"
+  "timezone": "UTC",
+  "copies": {
+    "bluesky": "cut",
+    "mastodon": "cut",
+    "discord": "cut",
+    "nostr": "cut",
+    "substack": "cut",
+    "linkedin": "no link",
+    "x": "no link"
+  },
+  "x_limit": 280
 }

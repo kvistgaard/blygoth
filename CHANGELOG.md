@@ -13,6 +13,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Copies on Nostr
 - `copies: link` to send only the title and the link of a post to the networks
 - `copies: thread` to send a long post in full, as a thread on Bluesky and Mastodon
+- `copies: no link` to send the whole text of a post without a link
+- A choice of what is sent for each network, in `settings.json` or in a post, such as `linkedin: no link`
+- `x_limit` in `settings.json` for the number of characters that your X account allows
+- Threads on X
 - The choice for long posts in the Obsidian templates
 - Adding a note to a thread by the thread's title
 - `pin: now` to keep the current version of a post online for good

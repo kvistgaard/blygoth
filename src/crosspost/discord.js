@@ -23,17 +23,22 @@ function written({ text, href }) {
 }
 
 export function composeForDiscord(item, page) {
-  const words = wordsFor(item);
-  const room = CHARACTERS - page.length - 2;
   // Signs that would start a heading, a quote or a list at the start of a line.
   const write = (runs) => runs.map(written).join("").replace(/^(\s*)([#>+-])/gm, "$1\\$2");
+  // Only a forum channel shows this title, and it takes no post without one.
+  const title = titleOf(paragraphsOf(item.content_md, item.origin), FORUM_TITLE) || new URL(page).host;
+  if (item.noLink) {
+    const content = write(wordsFor(item).runs);
+    if (content.length <= CHARACTERS) return { content, title };
+  }
+  // What does not fit is cut, and then the link leads to the rest.
+  const words = wordsFor({ ...item, noLink: false });
+  const room = CHARACTERS - page.length - 2;
   let limit = words.whole ? room : Math.min(room, THREAD_OPENING);
   let text = write(shorten(words.runs, limit).runs);
   // Signs and addresses take room that a reader does not see.
   while (text.length > room) text = write(shorten(words.runs, limit -= Math.max(1, Math.floor(limit / 50))).runs);
-  // Only a forum channel shows this title, and it takes no post without one.
-  const title = titleOf(paragraphsOf(item.content_md, item.origin), FORUM_TITLE);
-  return { content: text ? `${text}\n\n${page}` : page, title: title || new URL(page).host };
+  return { content: text ? `${text}\n\n${page}` : page, title };
 }
 
 /**

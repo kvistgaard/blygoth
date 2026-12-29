@@ -132,7 +132,7 @@ export async function publish({ folder, output, store, trial = false, now = Date
         ...(post.state !== "draft" && !isWrong.has(id) && { alias: called(id), formerAlias: formerAliases.get(id) }),
       });
     }
-    await keepTemplates(folder, posts, settings.copies);
+    await keepTemplates(folder, posts);
     await keepHoppers(folder, { hoppers, ...filled });
     await store.write("hoppers", filled.members);
   }

@@ -11,13 +11,14 @@ import { nostr } from "./crosspost/nostr.js";
 import { sendMentions } from "./mentions/send.js";
 import { captionOf } from "./publish/html.js";
 import { heldItems } from "./publish/items.js";
+import { USUAL_COPIES } from "./publish/sources.js";
 
 const BARE_LINK = /(?<!!)\[\[([0-9a-hjkmnp-tv-z]{26})\]\]/g;
 const LOOK_AGAIN = 10_000;
 const VIA_BUFFER = ["substack", "x", "linkedin"];
 
 /** The networks there are keys for. */
-export function clientsFrom(env) {
+export function clientsFrom(env, settings = {}) {
   const clients = [];
   if (env.BLUESKY_HANDLE && env.BLUESKY_APP_PASSWORD) {
     clients.push(bluesky({ handle: env.BLUESKY_HANDLE, appPassword: env.BLUESKY_APP_PASSWORD }));
@@ -30,7 +31,7 @@ export function clientsFrom(env) {
     const relays = env.NOSTR_RELAYS?.split(/[\s,]+/).filter(Boolean);
     clients.push(nostr({ privateKey: env.NOSTR_PRIVATE_KEY, ...(relays?.length && { relays }) }));
   }
-  if (env.BUFFER_API_KEY) clients.push(...buffer({ apiKey: env.BUFFER_API_KEY, networks: VIA_BUFFER }));
+  if (env.BUFFER_API_KEY) clients.push(...buffer({ apiKey: env.BUFFER_API_KEY, networks: VIA_BUFFER, characters: { x: settings.x_limit } }));
   return clients;
 }
 
@@ -72,10 +73,16 @@ export async function share({ documents, posts, settings, clients, store, fetchU
     .map((doc) => {
       const post = posts.get(doc.id);
       const thread = post?.thread && documents.get(post.thread);
-      // Other networks have no place for the label of a text by AI, so they get the link to it.
-      const copies = doc.generated ? "link" : post?.copies ?? settings.copies;
+      const styleOn = (network) => {
+        const [name] = network.split(":");
+        // Other networks have no place for the label of a text by AI, so they get the link to it.
+        return doc.generated ? "link" : post?.styles?.[name] ?? post?.copies ?? settings.copies?.[name] ?? USUAL_COPIES[name];
+      };
+      // The notes of a thread are sent by themselves; what else stands in it is a quote.
+      const quotes = doc.transclusions?.some(({ id, origin }) => origin || posts.get(id)?.thread !== doc.id) ?? false;
       return {
-        item: { ...doc, content_md: withLinkWords(doc.content_md, documents), language: post?.language ?? settings.language, asLink: copies === "link", asThread: copies === "thread" },
+        item: { ...doc, content_md: withLinkWords(doc.content_md, documents), language: post?.language ?? settings.language, quotes },
+        styleOn,
         // A post whose file is gone is left alone.
         networks: post ? [...post.networks.filter((name) => name !== "discord"), ...chosenChannels(post, ledger[doc.id], clients)] : [],
         follows: thread ? chainOf(thread, doc.id) : [],
