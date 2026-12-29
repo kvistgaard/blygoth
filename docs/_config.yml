@@ -5,3 +5,6 @@ title: blygoth
 description: A user guide to blygoth, for notes and threads on your own site
 url: https://kvistgaard.github.io
 baseurl: /blygoth
+# The list "On this page" has only the main parts.
+kramdown:
+  toc_levels: 2..2

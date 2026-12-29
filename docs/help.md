@@ -18,7 +18,7 @@ In the repository with your posts, click the tab **Actions** at the top. Click t
 | "No thread has … in its title" | Write another part of the title. The message lists your threads. |
 | "Several threads fit" | Write more of the title. |
 | "… is missing. Upload the picture" | Check the name of the file. Capital letters count. |
-| "A gap is not filled yet" | Fill the [gap for AI](ai.md), or take it out. |
+| "A gap is not filled yet" | Fill the [gap for AI](links-and-quotes.md#let-ai-fill-a-gap), or take it out. |
 | "… has the same id" | You copied a file. Delete the line with `id` from the new one. |
 | "This was published as a note and stays one" | You added a title to a note. Take it out, or start a new thread. |
 

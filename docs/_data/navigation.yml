@@ -1,4 +1,5 @@
 # The menu on the left, in the order in which the guide is read.
+# When a page becomes a part of another one, its old address leads there: see the folder moved.
 - name: Start
   pages:
     - { title: What blygoth does, file: index }
@@ -8,27 +9,17 @@
   pages:
     - { title: On GitHub, file: github }
     - { title: In Obsidian, file: obsidian }
-    - { title: In the app, file: app, note: forthcoming }
 - name: What you write
   pages:
-    - { title: Notes and threads, file: notes-and-threads }
-    - { title: Hoppers, file: hoppers }
-    - { title: Links and quotes, file: links-and-quotes }
-    - { title: Pictures, file: pictures }
+    - { title: "Notes, threads, hoppers", file: notes-and-threads }
+    - { title: "Links, quotes, pictures, AI", file: links-and-quotes }
     - { title: "Change, pin, withdraw", file: change }
-    - { title: Let AI fill a gap, file: ai }
-- name: Social networks
+- name: Networks and other blygs
   pages:
     - { title: Connect your accounts, file: networks }
     - { title: Choose what is sent, file: copies }
-- name: Other people's posts
-  pages:
-    - { title: Follow and read, file: reading }
-    - { title: Responses to you, file: responses }
+    - { title: Follow and respond, file: reading }
 - name: Look it up
   pages:
-    - { title: Settings of a post, file: post-settings }
-    - { title: Settings of your blyg, file: blyg-settings }
-    - { title: Metadata, file: metadata }
-    - { title: On a computer, file: computer }
+    - { title: Settings, file: settings }
     - { title: If something goes wrong, file: help }

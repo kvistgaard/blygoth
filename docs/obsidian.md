@@ -87,7 +87,7 @@ To change it for one network only, click **Add property**, write the name of the
 
 ## Put a post in a hopper
 
-Click beside `hoppers` and choose a name, or type a new one. [Hoppers](hoppers.md) are lists of posts on one subject, and they stay private until you make them public.
+Click beside `hoppers` and choose a name, or type a new one. [Hoppers](notes-and-threads.md#hoppers) are lists of posts on one subject, and they stay private until you make them public.
 
 ## Link to another post of yours
 
@@ -111,7 +111,7 @@ The list knows the title or first words of a post after you publish it and bring
    ![[woods.jpg|A path through the woods]]
    ```
 
-If you leave the description out, the post is published all the same, and the run under **Actions** reminds you. The picture has to be a JPEG, PNG, GIF or WebP file. More in [Pictures](pictures.md).
+If you leave the description out, the post is published all the same, and the run under **Actions** reminds you. The picture has to be a JPEG, PNG, GIF or WebP file. More in [Pictures](links-and-quotes.md#pictures).
 
 If you set up your blyg before 29 December 2026, first tell Obsidian where pictures go: open **Settings → Files and links**. Beside **Default location for new attachments**, choose **In the folder specified below**. In the field **Attachment folder path** below it, enter `pictures`.
 

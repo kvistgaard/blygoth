@@ -76,6 +76,18 @@ test("every page of the guide is in the menu once", async () => {
   assert.deepEqual(menu.toSorted(), [...pages.keys()].toSorted());
 });
 
+test("old addresses of the guide lead to where the text is now", async () => {
+  const moved = (await readdir(path.join(DOCS, "moved"))).filter((name) => name.endsWith(".html"));
+  assert.ok(moved.length >= 9);
+  for (const name of moved) {
+    const text = await read(DOCS, "moved", name);
+    assert.ok(!pages.has(name.replace(".html", ".md")) && text.includes(`permalink: /${name}\n`), name);
+    for (const [, page, place] of text.matchAll(/ ([\w-]+\.html)?#([\w-]+)/g)) {
+      assert.ok(placesIn(pages.get((page ?? "index.html").replace(".html", ".md"))).includes(place), `${name}: ${place}`);
+    }
+  }
+});
+
 test("links and pictures in the guide lead somewhere", async () => {
   const files = new Set(await readdir(DOCS, { recursive: true }));
   for (const [name, text] of pages) {

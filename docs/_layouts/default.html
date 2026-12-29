@@ -27,7 +27,7 @@
 <h2>{{ group.name }}</h2>
 <ul>
 {%- for entry in group.pages %}
-<li><a href="{% if entry.file == 'index' %}{{ '/' | relative_url }}{% else %}{{ entry.file | prepend: '/' | append: '.html' | relative_url }}{% endif %}"{% if entry.file == file %} aria-current="page"{% endif %}>{{ entry.title }}</a>{% if entry.note %} <span class="soon">{{ entry.note }}</span>{% endif %}</li>
+<li><a href="{% if entry.file == 'index' %}{{ '/' | relative_url }}{% else %}{{ entry.file | prepend: '/' | append: '.html' | relative_url }}{% endif %}"{% if entry.file == file %} aria-current="page"{% endif %}>{{ entry.title }}</a></li>
 {%- endfor %}
 </ul>
 {%- endfor %}

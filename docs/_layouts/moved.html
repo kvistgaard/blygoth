@@ -1,0 +1,20 @@
+{%- comment -%} The old address of a page that is now a part of another one. A link to one of its headings leads to the same heading there. {%- endcomment -%}
+{%- assign to = page.to | prepend: "/" | relative_url -%}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>This page has moved</title>
+<meta name="robots" content="noindex">
+<link rel="canonical" href="{{ to | absolute_url }}">
+<script>
+{
+  const place = location.hash.slice(1);
+  const elsewhere = {{ page.places | default: site.nothing | jsonify }} ?? {};
+  location.replace(elsewhere[place] ?? (place ? "{{ to | split: '#' | first }}#" + place : "{{ to }}"));
+}
+</script>
+<noscript><meta http-equiv="refresh" content="0; url={{ to }}"></noscript>
+</head>
+<body><p>This page has moved: <a href="{{ to }}">{{ to | absolute_url }}</a></p></body>
+</html>

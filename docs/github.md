@@ -70,7 +70,7 @@ This works after you [connect your accounts](networks.md). You need nothing else
    ![A path through the woods](../pictures/woods.jpg)
    ```
 
-Don't paste a picture into GitHub's editor. GitHub would keep it in a place that only you can see. More in [Pictures](pictures.md).
+Don't paste a picture into GitHub's editor. GitHub would keep it in a place that only you can see. More in [Pictures](links-and-quotes.md#pictures).
 
 ## Link to another post of yours
 

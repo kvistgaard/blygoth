@@ -62,7 +62,7 @@ Skip this step if you already have a site on GitHub Pages.
    | `title`, `subtitle` | What stands at the top of the page |
    | `author` | Your name, and your homepage as `url`. If you have no homepage, use the address of your blyg. The `id` is an address that stands for you, such as `https://example.com/#me` or your ORCID address. If you have none, use the `url` with `#me` at the end. |
    | `language`, `timezone` | Such as `en` and `Europe/Paris` |
-   | `works`, `copies`, `x_limit` | Leave them as they are. You can [change them later](blyg-settings.md). |
+   | `works`, `copies`, `x_limit` | Leave them as they are. You can [change them later](settings.md#settings-of-your-blyg). |
 
 4. Send it to GitHub, in the same terminal:
 
@@ -126,3 +126,19 @@ Blygoth needs a key to put pages into your website. The key has two halves, like
 4. Click **Add variable**.
 
 Nothing is online yet. Your blyg appears with [your first post](first-post.md).
+
+## Without GitHub, on a computer
+
+Blygoth also runs without GitHub, on any computer with [Node.js](https://nodejs.org/) 22 or later. There are no packages to install. You need this only if you want to host your blyg yourself, or to look at it before you publish.
+
+```bash
+git clone https://github.com/kvistgaard/blygoth
+cp -r blygoth/setup/blygoth-data my-blyg   # the template, for your posts and settings
+cd my-blyg
+export BLYG_FOLDER=../my-site              # where the site is written
+node ../blygoth/bin/blygoth.js new         # starts a note
+node ../blygoth/bin/blygoth.js publish     # writes the site
+node ../blygoth/bin/blygoth.js             # lists all commands
+```
+
+Fill in `settings.json`, as in [step 2 of the setup](#2-create-the-repository-for-your-posts), before you publish.

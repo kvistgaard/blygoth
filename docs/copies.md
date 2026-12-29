@@ -108,7 +108,7 @@ Discord has no line of its own for this, because `discord:` names [the channels]
 
 ## To change it for all posts
 
-If you find yourself writing the same word in every post, put it in the file `settings.json` instead ([how to change it](blyg-settings.md#change-a-setting)). Name only the networks that you want to change, and the others keep what the first table says:
+If you find yourself writing the same word in every post, put it in the file `settings.json` instead ([how to change it](settings.md#change-a-setting)). Name only the networks that you want to change, and the others keep what the first table says:
 
 ```json
 "copies": {

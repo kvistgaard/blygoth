@@ -21,7 +21,7 @@ There are three ways to write. They lead to the same files, so you can change be
 
 - **[On GitHub](github.md)**, in the browser. There is nothing to install, and it also works on a phone.
 - **[In Obsidian](obsidian.md)**, on your computer. It has templates and finds your older posts while you type.
-- **[In the app](app.md)**. This will be the main way. It is not there yet.
+- **In the app.** Forthcoming: it will be the main way, on Android and on the desktop. Your posts stay the same files, so nothing has to be moved when it arrives.
 
 ## Where to start
 
