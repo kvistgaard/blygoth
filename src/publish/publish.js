@@ -103,7 +103,7 @@ export async function publish({ folder, output, store, trial = false, now = Date
   const { hoppers, problems: wrongHoppers } = await readHoppers(folder);
   const filled = fillHoppers({
     hoppers, posts, documents, record: await store.read("hoppers", {}), isWrong: (id) => isWrong.has(id), now,
-    wasPublic: (slug) => (before?.hoppers ?? []).some(({ page }) => page === encodeURI(`h/${slug}/`)),
+    wasPublic: (address) => (before?.hoppers ?? []).some(({ page }) => page === encodeURI(`h/${address}/`)),
   });
   const metadata = buildMetadata({ settings, documents, held, topicsOf });
   const files = new Map(pictures);
@@ -154,7 +154,7 @@ export async function publish({ folder, output, store, trial = false, now = Date
     id: posts.get(id)?.name ?? id,
     message: [...posts.values()].reduce((text, post) => text.replaceAll(post.id, post.name), message),
   });
-  return { events, pinned, problems: [...unreadable, ...problems.map(named), ...wrongHoppers], warnings: [...warnings, ...metadata.warnings].map(named), written, documents, posts, settings,
+  return { events, pinned, problems: [...unreadable, ...problems.map(named), ...wrongHoppers], warnings: [...warnings, ...metadata.warnings].map(named).concat(filled.emptied), written, documents, posts, settings,
     newHoppers: [...filled.made.values()],
   };
 }

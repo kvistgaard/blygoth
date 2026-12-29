@@ -24,7 +24,7 @@ publish() {
   # First the ids of new posts: without them a post could be published twice.
   bash "$here/scripts/save.sh" . posts "Record new ids, names and pins"
   bash "$here/scripts/save.sh" . templates "Update the templates for notes in threads"
-  bash "$here/scripts/save.sh" . hoppers "Add new hoppers"
+  bash "$here/scripts/save.sh" . hoppers "Record new hoppers and their addresses"
   bash "$here/scripts/save.sh" "$1" "$2" "Update the blyg"
 }
 

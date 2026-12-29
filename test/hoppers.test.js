@@ -150,3 +150,61 @@ test("a mistake in a hopper's file changes nothing about who can see it", async 
   assert.deepEqual([site.has("h/one"), site.has("h/two")], [true, false]);
   assert.match(annotations(result)[0], /^::error file=hoppers\/One\.md::.*Write private or public/);
 });
+
+test("a public hopper keeps its address, its feed and its order when its file gets another name", async () => {
+  const site = await blyg();
+  const file = (name) => readFile(path.join(site.folder, "hoppers", `${name}.md`), "utf8");
+  const feedIds = async (address) => [...(await site.read(`h/${address}/feed.xml`)).matchAll(/<guid[^>]*>([^<]*)</g)].map(([, id]) => id);
+  await site.write(ID.a, "hoppers: Gardening");
+  await site.run();
+  assert.doesNotMatch(await file("Gardening"), /address/); // while it is private, its name can still change
+  await site.hopper("Gardening", "---\r\nstate: public\r\naddress:\r\n---\r\nWhat grows.\r\n");
+  await site.write(ID.b, "hoppers: gardening");
+  await site.run({ trial: true });
+  assert.match(await file("Gardening"), /address:\r\n/);
+  await site.run();
+  const kept = await file("Gardening");
+  assert.equal(kept, "---\r\nstate: public\r\naddress: gardening\r\n---\r\nWhat grows.\r\n");
+  const ids = await feedIds("gardening");
+  assert.equal(ids.length, 2);
+
+  // Only the file has the new name; one post still has the old one.
+  await rm(path.join(site.folder, "hoppers/Gardening.md"));
+  await site.hopper("My garden", kept);
+  await site.write(ID.b, "hoppers: My garden");
+  const result = await site.run();
+  assert.deepEqual([result.newHoppers, result.events, result.warnings], [[], [], []]);
+  assert.deepEqual(await site.files(), ["My garden.md"]);
+  assert.equal(await file("My garden"), kept);
+  assert.deepEqual(JSON.parse(await site.read("blyg.json")).hoppers, [{ title: "My garden", page: "h/gardening/", feed: "h/gardening/feed.xml" }]);
+  assert.deepEqual(await feedIds("gardening"), ids);
+  assert.equal(site.has("h/my-garden"), false);
+
+  // A later hopper with the old name does not take its address.
+  await site.hopper("Gardening", "---\nstate: public\n---\n");
+  await site.run();
+  assert.match(await file("Gardening"), /^address: gardening-2$/m);
+  assert.deepEqual([(await feedIds("gardening")).length, (await feedIds("gardening-2")).length], [1, 1]);
+  assert.equal((await site.run()).written, 0);
+
+  // A copied file does not either.
+  await site.hopper("Copy", kept);
+  const copied = await site.run();
+  assert.match(annotations(copied)[0], /has the same address/);
+  assert.deepEqual([copied.newHoppers, await feedIds("gardening")], [[], ids.slice(0, 1)]);
+});
+
+test("a public hopper that loses all its posts says how to rename it, and can come back", async () => {
+  const site = await blyg();
+  await site.write(ID.a, "hoppers: One");
+  await site.hopper("One", "---\nstate: public\n---\n");
+  await site.run();
+  await site.write(ID.a, "hoppers: Uno");
+  const result = await site.run();
+  assert.match(annotations(result)[0], /^::warning file=hoppers\/One\.md::.*rename its file/);
+  assert.equal(site.has("h/one"), false);
+  assert.deepEqual((await site.run()).warnings, []);
+  await site.write(ID.a, "hoppers: One");
+  await site.run();
+  assert.equal(site.has("h/one"), true);
+});
