@@ -814,6 +814,11 @@ test("a drawing in ink can be told from other pictures by its address", async ()
   assert.match(dot.url, /^media\/[0-9a-f]{24}\.png$/);
   assert.match(flow.url, /^media\/[0-9a-f]{24}-ink\.png$/);
   assert.deepEqual([flow.mime, await readFile(path.join(site.output, flow.url))], ["image/png", ink]);
-  assert.match(await site.read(`f/${ID.a}/index.html`), /blyg-tk-gen">\s*<p><img src="[^"]+-ink\.png"/);
+  // The label is for text by AI, not for a drawing.
+  assert.equal("generated" in await site.item(ID.a), false);
+  const page = await site.read(`f/${ID.a}/index.html`);
+  assert.match(page, /<p><img src="[^"]+-ink\.png"/);
+  assert.doesNotMatch(page, /blyg-tk-gen|ai-label|Draw the flow/);
+  assert.equal(fillGaps("[TK]a[=]![x](../pictures/x.png)\nand words[/TK]").passages.length, 1);
   await assertConformant(site);
 });

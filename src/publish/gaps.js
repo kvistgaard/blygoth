@@ -13,6 +13,9 @@ const GAP = /^\[TK\]((?:(?!^\[TK\])[\s\S])*?)\[\/TK\][ \t]*$/gm;
 const ANSWER = /\[=[ \t]*([^\]\n]*)\]/;
 const SOURCE = /\[\[([0-9a-hjkmnp-tv-z]{26})(?:[ \t]*\|[^\]\n]*)?\]\]/g;
 
+/** Whether a passage is only pictures. The label is for text, and so is what the protocol asks (§5.7: "prose"). */
+const isPictures = (passage) => !passage.replace(/!\[(?:[^\]\\]|\\.)*\]\([^)\n]*\)/g, "").trim();
+
 /** The text with its code blocks blanked out: marks in code are only shown, not meant. */
 function withoutCode(text) {
   let fence = null;
@@ -35,7 +38,7 @@ function signatureOf(written) {
 }
 
 /**
- * The text for publishing, with OPEN and CLOSE around each passage, and the
+ * The text for publishing, with OPEN and CLOSE around each written passage, and the
  * `passages` in order: `{ sources, model, at }`, where `sources` are the ids of
  * the posts that were named.
  */
@@ -51,8 +54,10 @@ export function fillGaps(source) {
     const passage = answer && source.slice(start + answer.index + answer[0].length, start + shown.length).trim();
     if (!passage) throw new PostError(`A gap is not filled yet: “${shortened(asked.replace(/\s+/g, " "), 60)}”`);
     if (/^\s*!\[\[/m.test(passage)) throw new PostError("A quote of another post cannot be inside [TK] and [/TK]. Put it before or after them");
-    passages.push({ sources: [...new Set([...asked.matchAll(SOURCE)].map((match) => match[1]))], ...signatureOf(answer[1]) });
-    text += `${source.slice(from, index).trimEnd()}\n\n${OPEN}\n${passage}\n${CLOSE}\n\n`;
+    const signature = signatureOf(answer[1]);
+    const drawn = isPictures(passage);
+    if (!drawn) passages.push({ sources: [...new Set([...asked.matchAll(SOURCE)].map((match) => match[1]))], ...signature });
+    text += `${source.slice(from, index).trimEnd()}\n\n${drawn ? passage : `${OPEN}\n${passage}\n${CLOSE}`}\n\n`;
     from = index + whole.length;
     from += /^\s*?(?:\n[ \t]*)*(?=\S|$)/.exec(source.slice(from))[0].replace(/[ \t]+$/, "").length;
   }
