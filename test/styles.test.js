@@ -6,7 +6,8 @@ import test from "node:test";
 import { composeForDiscord } from "../src/crosspost/discord.js";
 import { asCopy } from "../src/crosspost/engine.js";
 import { composeForNostr } from "../src/crosspost/nostr.js";
-import { USUAL_COPIES, parsePost, readSettings } from "../src/publish/sources.js";
+import { USUAL_COPIES } from "../src/crosspost/rules.js";
+import { parsePost, readSettings } from "../src/publish/sources.js";
 import { share } from "../src/share.js";
 import { ID, ME, OTHER, fakeWeb, makeItem, tempStore } from "./helpers.js";
 

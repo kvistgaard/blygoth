@@ -3,12 +3,12 @@
 import { randomUUID } from "node:crypto";
 import { setTimeout as sleep } from "node:timers/promises";
 import { NetworkError, call } from "./http.js";
+import { LIMITS, THREAD_OPENING } from "./rules.js";
 import { graphemes, shorten, spellLinks, split, wordsFor } from "./text.js";
 import { isTraced, traceOf } from "./trace.js";
 
 const KEY_LIFETIME = 50 * 60 * 1000;
-const THREAD_OPENING = 500;
-const FALLBACK = { characters: 500, perUrl: 23, images: 4 };
+const FALLBACK = { ...LIMITS.mastodon, images: 4 };
 
 const measureOf = (limits) => (run) => (run.href ? limits.perUrl : graphemes(run.text).length);
 const roomIn = (limits) => limits.characters - limits.perUrl - 2;

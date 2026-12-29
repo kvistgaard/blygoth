@@ -3,38 +3,28 @@
 // so the address comes later. A published copy can only be changed on its network.
 import { setTimeout as sleep } from "node:timers/promises";
 import { NetworkError, call } from "./http.js";
-import { graphemes, shorten, spellLinks, split, titleOf, wordsFor } from "./text.js";
+import { LIMITS, THREAD_OPENING, onX, withSiteNames } from "./rules.js";
+import { shorten, spellLinks, split, titleOf, wordsFor } from "./text.js";
 import { isTraced, traceOf } from "./trace.js";
 
-const THREAD_OPENING = 500;
 const units = (text) => text.length;
 
-/** X counts most scripts as 1, and emoji and the rest as 2. */
-const NARROW = /^[\u0000-\u10ff\u2000-\u200d\u2010-\u201f\u2032-\u2037]*$/;
-// X turns bare site names into links too, at the price of a full address.
-const SITE_NAME = /[\p{L}\p{N}-]+(?:\.[\p{L}\p{N}-]+)*\.\p{L}{2,}/gu;
-function onX(text) {
-  const wide = graphemes(text).reduce((sum, g) => sum + (NARROW.test(g) ? g.length : 2), 0);
-  return [...text.matchAll(SITE_NAME)].reduce((sum, [name]) => sum + Math.max(0, 23 - name.length), wide);
-}
-
 /**
- * `service` is Buffer's name for the network. `perUrl` is what an address
- * costs, when that is not its length. `card` says whether a link card is added,
- * and `parts` how many posts a thread can have, where there are threads.
+ * `service` is Buffer's name for the network. `card` says whether a link
+ * card is added. What fits is in LIMITS.
  */
 const NETWORKS = {
   substack: {
-    label: "Substack", service: "substack", characters: 10_000, count: units, card: true,
+    label: "Substack", service: "substack", ...LIMITS.substack, count: units, card: true,
     images: 6, bytes: { "image/jpeg": 8e6, "image/png": 8e6, "image/webp": 8e6, "image/gif": 15e6 },
   },
   linkedin: {
-    label: "LinkedIn", service: "linkedin", characters: 3000, count: units, perUrl: 24, card: true,
+    label: "LinkedIn", service: "linkedin", ...LIMITS.linkedin, count: units, card: true,
     images: 20, bytes: { "image/jpeg": 10e6, "image/png": 10e6, "image/webp": 10e6 },
   },
   // X makes its own card from the address in the text.
   x: {
-    label: "X", service: "twitter", characters: 280, count: onX, perUrl: 23, card: false, parts: 25,
+    label: "X", service: "twitter", ...LIMITS.x, count: onX, card: false,
     images: 4, bytes: { "image/jpeg": 5e6, "image/png": 5e6, "image/webp": 5e6 },
   },
 };
@@ -50,15 +40,6 @@ const FIND = `query ($input: PostsInput!, $after: String) { posts(first: 50, aft
 const READ = `query ($input: PostInput!) { post(input: $input) { ${POST} } }`;
 const DELETE = `mutation ($input: DeletePostInput!) { deletePost(input: $input) {
   __typename ... on DeletePostSuccess { id } ... on MutationError { message } } }`;
-
-/** Site names in pieces of their own, so that each counts as the address that X makes of it. */
-const withSiteNames = (runs) => runs.flatMap((run) => {
-  if (run.href) return [run];
-  const names = [...run.text.matchAll(SITE_NAME)];
-  const ends = [0, ...names.map((name) => name.index + name[0].length)];
-  return [...names.flatMap(([name], i) => [{ text: run.text.slice(ends[i], names[i].index) }, { text: name, href: name }]), { text: run.text.slice(ends.at(-1)) }]
-    .filter(({ text }) => text);
-});
 
 /**
  * The text of a copy, and `parts` if it is a thread. The link is left out only

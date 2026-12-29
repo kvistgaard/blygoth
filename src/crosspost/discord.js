@@ -1,10 +1,10 @@
 // Posting to Discord channels, each through a webhook of its own. A webhook can
 // change and delete its messages, but not read the channel or answer a message.
 import { NetworkError, call } from "./http.js";
+import { LIMITS, THREAD_OPENING, asDiscordMarkdown } from "./rules.js";
 import { paragraphsOf, shorten, titleOf, wordsFor } from "./text.js";
 
-const CHARACTERS = 2000;
-const THREAD_OPENING = 500;
+const { characters: CHARACTERS } = LIMITS.discord;
 const FILES = 10;
 const FILE_BYTES = 20 * 1024 * 1024;
 const FORUM_TITLE = 100;
@@ -12,32 +12,20 @@ const UNKNOWN_WEBHOOK = 10015;
 const FORUM_NEEDS_TITLE = 220001;
 const ADDRESS = /^https:\/\/(?:(?:ptb|canary)\.)?discord(?:app)?\.com\/api(?:\/v\d+)?\/webhooks\/(\d+)\/([\w-]+)\/?$/;
 
-const escapeText = (text) => text.replace(/[\\*_~`|<[\]]/g, "\\$&");
-
-/** Discord reads Markdown. Angle brackets keep it from adding a preview for every link. */
-function written({ text, href }) {
-  if (!href) return escapeText(text);
-  if (href === text) return `<${href}>`;
-  // It shows a link as raw text if its label looks like an address.
-  return text.includes("://") ? `${escapeText(text)} (<${href}>)` : `[${escapeText(text)}](<${href}>)`;
-}
-
 export function composeForDiscord(item, page) {
-  // Signs that would start a heading, a quote or a list at the start of a line.
-  const write = (runs) => runs.map(written).join("").replace(/^(\s*)([#>+-])/gm, "$1\\$2");
   // Only a forum channel shows this title, and it takes no post without one.
   const title = titleOf(paragraphsOf(item.content_md, item.origin), FORUM_TITLE) || new URL(page).host;
   if (item.noLink) {
-    const content = write(wordsFor(item).runs);
+    const content = asDiscordMarkdown(wordsFor(item).runs);
     if (content.length <= CHARACTERS) return { content, title };
   }
   // What does not fit is cut, and then the link leads to the rest.
   const words = wordsFor({ ...item, noLink: false });
   const room = CHARACTERS - page.length - 2;
   let limit = words.whole ? room : Math.min(room, THREAD_OPENING);
-  let text = write(shorten(words.runs, limit).runs);
+  let text = asDiscordMarkdown(shorten(words.runs, limit).runs);
   // Signs and addresses take room that a reader does not see.
-  while (text.length > room) text = write(shorten(words.runs, limit -= Math.max(1, Math.floor(limit / 50))).runs);
+  while (text.length > room) text = asDiscordMarkdown(shorten(words.runs, limit -= Math.max(1, Math.floor(limit / 50))).runs);
   return { content: text ? `${text}\n\n${page}` : page, title };
 }
 

@@ -4,24 +4,16 @@ import { randomBytes } from "node:crypto";
 import { mkdir, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { ITEM_ID, canonicalOrigin } from "../blyg/origin.js";
+import { LIMITS, USUAL_COPIES, styleOf } from "../crosspost/rules.js";
 import { paragraphsOf } from "../crosspost/text.js";
 import { captionOf } from "./html.js";
 import { slugOf } from "./hoppers.js";
 import { PostError } from "./markdown.js";
 
 export const NETWORKS = ["bluesky", "mastodon", "discord", "nostr", "substack", "x", "linkedin"];
-// "text" is an earlier word for "cut".
-const COPIES = { cut: "cut", text: "cut", link: "link", thread: "thread", nolink: "nolink" };
-/** What a copy of a post is, however "no link" is written, or undefined. */
-const styleOf = (value) => {
-  const word = typeof value === "string" ? value.toLowerCase().replace(/[\s_-]+/g, "") : "";
-  return Object.hasOwn(COPIES, word) ? COPIES[word] : undefined;
-};
 const STYLES = "cut, thread, link or no link";
-/** What each network gets unless the settings or a post say otherwise. LinkedIn and X show posts with links to fewer people. */
-export const USUAL_COPIES = { bluesky: "cut", mastodon: "cut", discord: "cut", nostr: "cut", substack: "cut", x: "nolink", linkedin: "nolink" };
 // X allows more to those who pay for it.
-const X_LIMIT = { least: 280, most: 25_000 };
+const X_LIMIT = { least: LIMITS.x.characters, most: 25_000 };
 const KINDS = { note: "fragment", thread: "thread" };
 const STATES = { draft: "draft", publish: "publish", published: "publish", withdrawn: "withdrawn", withdraw: "withdrawn" };
 const ALPHABET = "0123456789abcdefghjkmnpqrstvwxyz";

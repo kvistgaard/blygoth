@@ -2,10 +2,10 @@
 // that key afterwards tells whether an interrupted attempt went through.
 import { randomInt } from "node:crypto";
 import { NetworkError, call } from "./http.js";
-import { graphemes, shorten, split, titleOf, wordsFor } from "./text.js";
+import { LIMITS, onBluesky } from "./rules.js";
+import { shorten, split, titleOf, wordsFor } from "./text.js";
 
-const TEXT_LIMIT = 300;
-const TEXT_BYTES = 3000;
+const { characters: TEXT_LIMIT, bytes: TEXT_BYTES } = LIMITS.bluesky;
 const IMAGE_BYTES = 1_000_000;
 const IMAGE_COUNT = 4;
 const COLLECTION = "app.bsky.feed.post";
@@ -46,8 +46,7 @@ export function richText(runs) {
   return { text, ...(facets.length ? { facets } : {}) };
 }
 
-// Both limits at once: a character counts for more when it takes over ten bytes.
-const weight = ({ text }) => Math.max(graphemes(text).length, Buffer.byteLength(text) * TEXT_LIMIT / TEXT_BYTES);
+const weight = ({ text }) => onBluesky(text);
 
 /** The post as one text, or that `part` of it if it is sent as a thread. */
 export function composeForBluesky(item, page, { withImages, part = 0 }) {

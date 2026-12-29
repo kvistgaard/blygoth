@@ -4,13 +4,13 @@
 import { createHash } from "node:crypto";
 import { schnorr } from "../vendor/noble-secp256k1.js";
 import { NetworkError } from "./http.js";
+import { LIMITS, THREAD_OPENING } from "./rules.js";
 import { graphemes, shorten, spellLinks, wordsFor } from "./text.js";
 import { isTraced, traceOf } from "./trace.js";
 
 /** Among those that Primal uses unless told otherwise. */
 export const RELAYS = ["wss://relay.primal.net", "wss://nos.lol", "wss://relay.nostr.net"];
-const CHARACTERS = 5000;
-const THREAD_OPENING = 500;
+const { characters: CHARACTERS } = LIMITS.nostr;
 const NOTE = 1;
 const DELETION = 5;
 const LETTERS = "qpzry9x8gf2tvdw0s3jn54khce6mua7l";

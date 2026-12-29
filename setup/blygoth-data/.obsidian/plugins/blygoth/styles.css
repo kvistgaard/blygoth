@@ -1,0 +1,7 @@
+/* The place where a copy of a post is cut, in the text while it is written. */
+.blygoth-cut {
+  margin-inline: 4px;
+  color: var(--text-faint);
+  font-size: var(--font-ui-smaller);
+  user-select: none;
+}

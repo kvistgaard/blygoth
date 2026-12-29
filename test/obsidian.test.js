@@ -1,0 +1,128 @@
+import assert from "node:assert/strict";
+import { existsSync } from "node:fs";
+import { mkdtemp, mkdir, readFile, writeFile } from "node:fs/promises";
+import { createRequire } from "node:module";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { before, test } from "node:test";
+import { composeForBluesky } from "../src/crosspost/bluesky.js";
+import { composeForBuffer } from "../src/crosspost/buffer.js";
+import { composeForDiscord } from "../src/crosspost/discord.js";
+import { asCopy } from "../src/crosspost/engine.js";
+import { composeForMastodon, partsForMastodon } from "../src/crosspost/mastodon.js";
+import { composeForNostr } from "../src/crosspost/nostr.js";
+import { USUAL_COPIES } from "../src/crosspost/rules.js";
+import { fillGaps, withoutPlaces } from "../src/publish/gaps.js";
+import { NETWORKS, keepTemplates, parsePost } from "../src/publish/sources.js";
+import { PLUGIN, buildPlugin } from "../scripts/obsidian.js";
+import { ID, ME } from "./helpers.js";
+
+const vault = path.join(path.dirname(PLUGIN), "../..");
+let plugin;
+
+before(async () => {
+  const folder = await mkdtemp(path.join(tmpdir(), "plugin-"));
+  const stubs = {
+    obsidian: "class Plugin {} class MarkdownView {} class TFile {} module.exports = { Plugin, MarkdownView, TFile };",
+    "@codemirror/view": "class WidgetType {} module.exports = { WidgetType, ViewPlugin: {}, Decoration: {} };",
+  };
+  for (const [name, text] of Object.entries(stubs)) {
+    await mkdir(path.join(folder, "node_modules", name), { recursive: true });
+    await writeFile(path.join(folder, "node_modules", name, "index.js"), text);
+  }
+  await writeFile(path.join(folder, "main.js"), await readFile(PLUGIN));
+  plugin = new (createRequire(path.join(folder, "main.js"))("./main.js"))();
+  plugin.app = { metadataCache: { getFirstLinkpathDest: () => null } };
+});
+
+const copiesOf = (text, settings = {}) => {
+  plugin.settings = { origin: ME, ...settings };
+  return Object.fromEntries(plugin.copiesOf({ path: "posts/a.md" }, text).map(({ label, ...copy }) => [label.toLowerCase(), copy]));
+};
+
+test("the plugin in the template is made from the code of today", async () => {
+  assert.equal(await readFile(PLUGIN, "utf8"), await buildPlugin(), "run: node scripts/obsidian.js");
+});
+
+test("the plugin is switched off in the template, and stays out of the list of links", async () => {
+  assert.equal(existsSync(path.join(vault, "community-plugins.json")), false);
+  assert.ok(JSON.parse(await readFile(path.join(vault, "app.json"), "utf8")).userIgnoreFilters.includes("CLAUDE.md"));
+});
+
+/** The parts that blygoth itself would send, without the link after the first. */
+function sent(network, item, page, withImages) {
+  if (network === "bluesky") {
+    const { text, count = 1 } = composeForBluesky(item, page, { withImages });
+    return count === 1 ? [text] : Array.from({ length: count }, (_, part) => composeForBluesky(item, page, { withImages, part }).text);
+  }
+  if (network === "mastodon") return item.asThread ? partsForMastodon(item, page) : [composeForMastodon(item, page)];
+  if (network === "discord") return [composeForDiscord(item, page).content];
+  if (network === "nostr") return [composeForNostr(item, page).content];
+  const { text, parts = [text] } = composeForBuffer(network, item, page);
+  return parts;
+}
+const bare = (text) => text.replace(/\s/g, "");
+
+test("the plugin marks the places where blygoth cuts", () => {
+  const sentences = (count) => Array.from({ length: count }, (_, i) => `Sentence ${i} has a few words.${i % 5 === 4 ? "\n\n" : " "}`).join("").trim();
+  const texts = {
+    short: "A few words", sentences: sentences(60), long: sentences(230), "one word": "a".repeat(700),
+    Cyrillic: "Здравей свят ".repeat(80).trim(), emoji: "👩‍👩‍👧 word ".repeat(60).trim(), sites: "See example.com now. ".repeat(40).trim(),
+    thread: `# A title\n\n${sentences(40)}`,
+    drawing: `${sentences(8)}\n\n[TK]\nDraw it, with [[b]]\n[= a-model, 2026-12-28T09:00:00Z]\n![A drawing](../pictures/a.png)\n[/TK]\n\n${sentences(30)}`,
+  };
+  for (const [name, text] of Object.entries(texts)) {
+    for (const style of [undefined, "cut", "thread", "no link"]) {
+      const source = `---\nnetworks: ${NETWORKS.join(" ")}\ncopies: ${style ?? ""}\n---\n${text}\n`;
+      const post = parsePost(ID.a, source);
+      const { text: filled } = fillGaps(post.body);
+      const item = { id: ID.a, origin: ME, kind: post.kind ?? "fragment", content_md: withoutPlaces(filled) };
+      const page = `${ME}${item.kind === "thread" ? "t" : "f"}/${ID.a}/`;
+      const shown = copiesOf(source);
+      for (const network of NETWORKS) {
+        const parts = sent(network, asCopy(item, post.copies ?? USUAL_COPIES[network]), page, name === "drawing");
+        const { says, cuts } = shown[network];
+        const where = `${name}, ${style}, ${network}: ${says}`;
+        const isCut = parts.length === 1 && parts[0].includes("…");
+        assert.equal(cuts.length, isCut ? 1 : parts.length - 1, where);
+        assert.equal(/ in (\d+) posts$/.exec(says)?.[1] ?? "1", String(parts.length), where);
+        // The gap has nothing that a copy shows, and neither has the title.
+        const seen = (end) => bare(source.slice(source.indexOf("---\n", 4) + 4, end).replace(/\[TK\][\s\S]*?\[\/TK\]/, "").replace(/^# .*/, ""));
+        const said = isCut ? [parts[0].replace(/…[\s\S]*/, "")] : parts;
+        let before = "";
+        for (const [i, at] of cuts.entries()) {
+          before += bare(said[i].replace(/\n\n(?:https:\S+|me\.example)$/, ""));
+          // The cut may leave out the full stop before the ellipsis.
+          assert.equal(seen(at).replace(/[.,;:]+$/, ""), before.replace(/[.,;:]+$/, ""), where);
+        }
+      }
+    }
+  }
+});
+
+test("the plugin knows what a text by AI gets: only the title and the link", () => {
+  const post = (gap) => `---\nnetworks: bluesky\n---\nWords.\n\n${gap}\n`;
+  const isLink = (gap) => copiesOf(post(gap)).bluesky.says === "gets the title and the link";
+  assert.ok(isLink("[TK]\nSum up\n[=]\nText.\n[/TK]"));
+  assert.ok(isLink("[TK]\nNot filled yet\n[/TK]"));
+  assert.ok(!isLink("[TK]\nDraw\n[=]\n![A drawing](../pictures/a.png)\n[/TK]"));
+  assert.ok(!isLink("```\n[TK]\nSum up\n[=]\nText.\n[/TK]\n```"));
+});
+
+test("the plugin follows the settings of a post and of the blyg", () => {
+  const source = `---\nnetworks: bluesky\nlinkedin: link\n---\n${"word ".repeat(100)}`;
+  assert.equal(copiesOf(source, { copies: { bluesky: "thread" } }).bluesky.cuts.length, 1);
+  assert.match(copiesOf(source, { copies: { bluesky: "thread" } }).bluesky.says, /in 2 posts/);
+  assert.equal(copiesOf(source).linkedin.says, "gets the title and the link");
+  assert.match(copiesOf("---\nnetworks: x\n---\nword", { x_limit: 25_000 }).x.says, /\/ 25000$/);
+});
+
+test("the plugin writes the same templates for threads as Publish", async () => {
+  const folder = await mkdtemp(path.join(tmpdir(), "vault-"));
+  await mkdir(path.join(folder, "templates"));
+  await keepTemplates(folder, new Map([["a", { kind: "thread", title: "Why: a?", name: "a", state: "publish" }]]));
+  const made = {};
+  plugin.app.vault = { getAbstractFileByPath: (name) => name === "templates", create: (name, text) => { made[name] = text; } };
+  await plugin.keepTemplate({ basename: "a" }, "Why: a?");
+  assert.deepEqual(made, { "templates/Note in Why a.md": await readFile(path.join(folder, "templates/Note in Why a.md"), "utf8") });
+});

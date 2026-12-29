@@ -44,6 +44,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A page and a feed for each public hopper, and links to them on the front page when there are at least three
 - Drawings in black ink (PNG with 16 greys) turn light in the dark theme
 - A picture alone in a gap for AI has no label
+- An Obsidian plugin, switched off, that counts characters and shows where copies are cut
 
 ### Changed
 
@@ -59,6 +60,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - The regular check also starts when GitHub's own timer does not
 - Links to posts without words of their own no longer vanish from copies
+- `CLAUDE.md` is no longer in Obsidian's list of links
 
 ## [0.1.0] – 2026-12-26
 

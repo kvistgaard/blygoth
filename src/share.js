@@ -11,7 +11,7 @@ import { nostr } from "./crosspost/nostr.js";
 import { sendMentions } from "./mentions/send.js";
 import { captionOf } from "./publish/html.js";
 import { heldItems } from "./publish/items.js";
-import { USUAL_COPIES } from "./publish/sources.js";
+import { USUAL_COPIES } from "./crosspost/rules.js";
 
 const BARE_LINK = /(?<!!)\[\[([0-9a-hjkmnp-tv-z]{26})\]\]/g;
 const LOOK_AGAIN = 10_000;
