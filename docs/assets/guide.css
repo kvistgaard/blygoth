@@ -3,8 +3,10 @@
 .blyg { width: auto; max-width: 1240px; padding: 1rem 3rem 5rem; }
 .blyg-header { justify-content: flex-start; font-size: 1.1rem; }
 .guide-name { font-size: 1.6rem; color: var(--ink); }
+/* The GitHub logo stands at the right end of the menu, or beside the theme switch on a phone. */
+@media (min-width: 901px) { .guide-name { width: calc(14rem - 34px); } }
 .blyg .guide-name, .blyg .menu a { text-decoration: none; }
-.github { display: grid; place-items: center; width: 44px; height: 44px; margin-left: -1.4rem; }
+.github { display: grid; place-items: center; width: 44px; height: 44px; margin-left: -2rem; }
 .blyg .github { color: var(--ink-soft); }
 .blyg .github:hover { color: var(--ink); }
 .github svg { display: block; width: 24px; height: 24px; fill: currentColor; fill-rule: evenodd; }
@@ -55,7 +57,7 @@ main > .item-content { font: 1.27rem/1.95rem var(--serif); }
 .copy > :last-child { margin-bottom: 0; }
 .copy .card { padding: .4rem .8rem; border: 1px solid var(--rule); border-radius: 4px; color: var(--ink-soft); }
 .example.empty { border-style: dashed; color: var(--ink-soft); }
-.beside { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 19rem), 1fr)); gap: 1.4rem; align-items: start; margin: 1.6rem 0 2rem; }
+.beside { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 21.5rem), 1fr)); gap: 1.4rem; align-items: start; margin: 1.6rem 0 2rem; }
 .beside .example { margin: 0; }
 /* One drawing in both themes, whatever the reader has chosen: the same rules as in style.css. */
 .theme-light, .theme-dark { isolation: isolate; background: var(--page); }
@@ -63,11 +65,17 @@ main > .item-content { font: 1.27rem/1.95rem var(--serif); }
 .theme-dark { color-scheme: dark; }
 .item-content .theme-light > img[src$="-ink.png"] { filter: none !important; mix-blend-mode: multiply !important; }
 .item-content .theme-dark > img[src$="-ink.png"] { filter: invert(1) brightness(.92) !important; mix-blend-mode: screen !important; }
+/* Bluesky's card is at least 300 pixels wide. */
+.example:has(.bluesky-embed) { padding-inline: .5rem; }
+.example:has(.bluesky-embed) > figcaption { padding-inline: 1rem; }
 .example .bluesky-embed { margin: 0 !important; padding: 0; border: 0; color: inherit; font-size: 1.13rem; }
 
 @media (max-width: 900px) {
   .blyg { padding: 1rem 6% 4rem; }
   .guide { grid-template-columns: minmax(0, 1fr); margin-top: 1rem; }
+  .blyg-header { column-gap: .4rem; }
+  .github { margin-left: auto; }
+  .theme { margin-left: 0; }
   .menu { position: static; max-height: none; margin-bottom: 2rem; padding: .7rem 0; border-block: 1px solid var(--rule); }
   .menu summary { display: list-item; min-height: 1.6rem; cursor: pointer; }
   .menu[open] summary { margin-bottom: 1rem; }
