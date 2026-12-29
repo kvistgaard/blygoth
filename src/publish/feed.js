@@ -3,7 +3,7 @@ import { pageOf } from "../blyg/item.js";
 import { labeller } from "./gaps.js";
 import { captionOf, escapeHtml } from "./html.js";
 
-export const GENERATOR = "blygoth/0.1.0";
+export const GENERATOR = "blygoth/0.2.0";
 export const HOME = "https://github.com/kvistgaard/blygoth";
 const ENTRIES = 50;
 // A thread that grows appears once per version, each time in full.

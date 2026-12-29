@@ -7,9 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.2.0] – 2026-12-29
+
 ### Added
 
-- A user guide, step by step
+- A user guide, step by step, at https://kvistgaard.github.io/blygoth/
 - Copies on Discord, in the server and channel that you choose for each post
 - Copies on Nostr
 - `copies: link` to send only the title and the link of a post to the networks
@@ -50,6 +52,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- The README is short, and the details are in the user guide
 - The front page shows how a thread opens, its newest note and the number of notes
 - Changed notes in a thread say when they were changed
 - Copies of a thread start with its opening text, and its title stays on your blyg
@@ -92,5 +95,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Reports on GitHub of what was published and what to correct
 - GitHub workflows to publish, to check for new posts, and to follow a blyg
 
-[Unreleased]: https://github.com/kvistgaard/blygoth/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/kvistgaard/blygoth/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/kvistgaard/blygoth/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/kvistgaard/blygoth/releases/tag/v0.1.0
