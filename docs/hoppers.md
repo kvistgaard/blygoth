@@ -37,22 +37,32 @@ What grows in my garden, and what doesn't.
 
 A few minutes after you send it to GitHub, readers see:
 
-- **A page for the hopper**, with all of its posts. Its address is made from the name, in small letters and with hyphens: *Slow reading* is at `/h/slow-reading/` on your blyg. The one that you added last comes first, and a note from a thread has a link to its thread.
+- **A page for the hopper**, with all of its posts. Its address is made from the name, in small letters and with hyphens: *Slow reading* is at `/h/slow-reading/` on your blyg. It [stays the same](#rename-a-hopper) from then on. The one that you added last comes first, and a note from a thread has a link to its thread.
 - **A feed for the hopper**, so that people can follow only this subject.
 - **A link beside each post** in it, such as *In the hopper Gardening*.
 - **A line with your hoppers on the front page**, once at least three of them are public.
 
 To take the page and the feed offline, change `public` back to `private`. The posts stay online.
 
-## Change the title
+## Rename a hopper
 
-Choose the name well before you make a hopper public, because it is part of the address. If you write another name in your posts, you get a new hopper with a new address, and links to the old one no longer work.
+As long as a hopper is private, change its name as you like: write the new name in your posts.
 
-To show another title and keep the address, open the file of the hopper and add a line `title`. Leave the name in your posts as it is:
+When a hopper goes public, its address is made from the name it has at that moment, and stays the same from then on. To rename it after that:
+
+1. Bring your folder up to date first, if you work on a computer. Blygoth has added a line `address` to the file of the hopper, such as `address: slow-reading`. Don't change or remove this line.
+2. Rename the file of the hopper in the folder `hoppers`. The new name of the file becomes the title. In your posts you can keep the old name or write the new one; both lead to the same hopper.
+
+The page, the feed and the order of the posts stay as they are, so nobody loses a link.
+
+Don't change the name only in your posts. That starts a new, private hopper. If no post is left in the old one, its page and feed go offline.
+
+If you want to show a title that a file name can't hold, such as one with a question mark, add a line `title` to the file:
 
 ```markdown
 ---
 state: public
-title: From the garden
+title: What grows here?
+address: gardening
 ---
 ```

@@ -1,3 +1,6 @@
+{%- comment -%} GitHub's own build of a branch doesn't copy the styles, as guide.yml does. It stops here, so that a page without its look never goes online. {%- endcomment -%}
+{%- assign styles = site.static_files | where: "path", "/assets/style.css" -%}
+{%- if styles.size == 0 -%}{% include set-the-source-of-pages-to-github-actions.html %}{%- endif -%}
 {%- assign file = page.name | remove: ".md" -%}
 {%- assign groups = site.data.navigation -%}
 <!DOCTYPE html>
