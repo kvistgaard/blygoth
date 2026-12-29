@@ -1,6 +1,8 @@
 {%- comment -%} GitHub's own build of a branch doesn't copy the styles, as guide.yml does. It stops here, so that a page without its look never goes online. {%- endcomment -%}
 {%- assign styles = site.static_files | where: "path", "/assets/style.css" -%}
 {%- if styles.size == 0 -%}{% include set-the-source-of-pages-to-github-actions.html %}{%- endif -%}
+{%- comment -%} A browser keeps styles for ten minutes. The time in their address makes it load the new ones at once. {%- endcomment -%}
+{%- assign built = site.time | date: "%s" -%}
 {%- assign file = page.name | remove: ".md" -%}
 {%- assign groups = site.data.navigation -%}
 <!DOCTYPE html>
@@ -14,10 +16,10 @@
 <link rel="icon" href="{{ '/assets/favicon-32.png' | relative_url }}" sizes="32x32">
 <link rel="icon" href="{{ '/assets/favicon.svg' | relative_url }}" type="image/svg+xml">
 <link rel="apple-touch-icon" href="{{ '/assets/apple-touch-icon.png' | relative_url }}">
-<link rel="stylesheet" href="{{ '/assets/style.css' | relative_url }}">
-<link rel="stylesheet" href="{{ '/assets/guide.css' | relative_url }}">
-<script src="{{ '/assets/theme.js' | relative_url }}"></script>
-<script src="{{ '/assets/preview.js' | relative_url }}" defer></script>
+<link rel="stylesheet" href="{{ '/assets/style.css' | relative_url }}?{{ built }}">
+<link rel="stylesheet" href="{{ '/assets/guide.css' | relative_url }}?{{ built }}">
+<script src="{{ '/assets/theme.js' | relative_url }}?{{ built }}"></script>
+<script src="{{ '/assets/preview.js' | relative_url }}?{{ built }}" defer></script>
 </head>
 <body>
 <div class="blyg">
