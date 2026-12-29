@@ -7,9 +7,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-### Added
-
-- `favicon` in `settings.json`, for a blyg with its own icon in the browser
 
 ## [0.2.0] – 2026-12-29
 
