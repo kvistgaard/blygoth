@@ -12,10 +12,18 @@
 .github svg { display: block; width: 24px; height: 24px; fill: currentColor; fill-rule: evenodd; }
 .guide { display: grid; grid-template-columns: 14rem minmax(0, 46rem); gap: 0 5rem; margin-top: 2.4rem; }
 .menu { align-self: start; position: sticky; top: 1.5rem; max-height: calc(100vh - 3rem); overflow-y: auto; font: var(--apparatus); }
-.menu summary { display: none; }
-.menu h2 { margin: 1.7rem 0 .35rem; font: 700 1.25rem/1.3 var(--serif); color: var(--ink); }
-.menu h2:first-child { margin-top: 0; }
-.menu ul { margin: 0; padding: 0; list-style: none; }
+.menu > summary { display: none; }
+/* Only the section of the page is open. A click on another heading opens that one instead. */
+.menu nav summary { display: flex; align-items: center; gap: .55rem; width: max-content; max-width: 100%; list-style: none; cursor: pointer; }
+.menu nav summary::-webkit-details-marker { display: none; }
+.menu nav summary::after { content: ""; width: .4rem; height: .4rem; border: solid var(--ink-soft); border-width: 0 1.5px 1.5px 0; transform: rotate(-45deg); }
+.menu nav [open] > summary::after { transform: translateY(-.1rem) rotate(45deg); }
+.menu nav summary:hover::after { border-color: var(--ink); }
+.menu nav summary:focus-visible { outline: none; }
+.menu nav summary:focus-visible h2 { text-decoration: underline 2px; text-underline-offset: .3rem; }
+.menu nav details + details { margin-top: 1rem; }
+.menu h2 { margin: 0; font: 700 1.25rem/1.3 var(--serif); color: var(--ink); }
+.menu ul { margin: .35rem 0 0; padding: 0; list-style: none; }
 .menu a { display: inline-block; padding: .1rem 0; }
 .menu a:hover, .blyg .menu a[aria-current] { text-decoration: underline 1px; text-underline-offset: .3rem; text-decoration-color: var(--ink-soft); }
 .soon { font-size: .9rem; color: var(--ink-soft); }
@@ -77,9 +85,11 @@ main > .item-content { font: 1.27rem/1.95rem var(--serif); }
   .github { margin-left: auto; }
   .theme { margin-left: 0; }
   .menu { position: static; max-height: none; margin-bottom: 2rem; padding: .7rem 0; border-block: 1px solid var(--rule); }
-  .menu summary { display: list-item; min-height: 1.6rem; cursor: pointer; }
-  .menu[open] summary { margin-bottom: 1rem; }
+  .menu > summary { display: list-item; min-height: 1.6rem; cursor: pointer; }
+  .menu[open] > summary { margin-bottom: 1rem; }
   .menu a { padding: .45rem 0; }
+  .menu nav summary { min-height: 2.4rem; }
+  .menu nav details + details { margin-top: .3rem; }
 }
 @media print { .menu, .next { display: none; } .guide { display: block; } }
 
