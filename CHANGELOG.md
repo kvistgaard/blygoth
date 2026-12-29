@@ -16,15 +16,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - A user guide, step by step, at https://kvistgaard.github.io/blygoth/
-- Copies on Discord, in the server and channel that you choose for each post
-- Copies on Nostr
-- `copies: link` to send only the title and the link of a post to the networks
-- `copies: thread` to send a long post in full, as a thread on Bluesky and Mastodon
-- `copies: no link` to send the whole text of a post without a link
-- A choice of what is sent for each network, in `settings.json` or in a post, such as `linkedin: no link`
+- Cross-posting to Discord, in the server and channel that you choose for each post
+- Cross-posting to Nostr
+- `copies: link` cross-posts only the title and the link of a post
+- `copies: thread` cross-posts a long post in full, as a thread on Bluesky and Mastodon
+- `copies: no link` cross-posts the whole text of a post without a link
+- A choice of what is cross-posted to each network, in `settings.json` or in a post, such as `linkedin: no link`
 - `x_limit` in `settings.json` for the number of characters that your X account allows
-- Threads on X
-- The choice for long posts in the Obsidian templates
+- Cross-posting a long post to X as a thread
+- The Obsidian templates show what you can choose for cross-posting a long post
 - Adding a note to a thread by the thread's title
 - `pin: now` to keep the current version of a post online for good
 - Pinning of older versions, by their number
@@ -53,14 +53,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A public hopper keeps its address when you rename its file
 - Drawings in black ink (PNG with 16 greys) turn light in the dark theme
 - A picture alone in a gap for AI has no label
-- An Obsidian plugin, switched off, that counts characters and shows where copies are cut
+- An Obsidian plugin, switched off, that counts characters and shows where a post is cut when it is cross-posted
 
 ### Changed
 
 - The README is short, and the details are in the user guide
 - The front page shows how a thread opens, its newest note and the number of notes
 - Changed notes in a thread say when they were changed
-- Copies of a thread start with its opening text, and its title stays on your blyg
+- A cross-posted thread starts with its opening text, and its title stays on your blyg
 - Dates of posts are shorter and have the time, in the reader's own time zone
 - The subtitle is in the style of the margin, no longer in italics
 - Quotes are in dark grey, with a thicker line beside them
@@ -70,7 +70,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - The regular check also starts when GitHub's own timer does not
-- Links to posts without words of their own no longer vanish from copies
+- Links to posts without words of their own no longer vanish when a post is cross-posted
 - `CLAUDE.md` is no longer in Obsidian's list of links
 - Saving a draft no longer adds a commit of blygoth's own
 

@@ -1,8 +1,8 @@
 # Connect your accounts
 
-Blygoth can send a copy of each post to the networks you choose. The original stays on your blyg, and each copy links to it.
+Blygoth can cross-post for you: it sends a copy of a post to each of the networks you choose. The original stays on your blyg, and each copy links to it.
 
-You connect each network once, and only the networks that you use. If you want no copies at all, skip this page.
+You connect each network once, and only the networks that you use. If you don't want to cross-post, skip this page.
 
 ![A post goes through blygoth to the blyg. Copies go directly to Mastodon, Bluesky and Discord, and through Buffer to Substack Notes, X and LinkedIn. On Discord they appear in a channel, for members. A free Buffer account allows three channels, and Buffer also offers seven more.](assets/pictures/cross-posting-ink.png)
 

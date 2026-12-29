@@ -1,6 +1,6 @@
 # What blygoth does
 
-You write a note. A few minutes later it is on your own site, at an address that belongs to you. If you want, copies of it go to Bluesky, Mastodon and other networks, each with a link back to your site.
+You write a note. A few minutes later it is on your own site, at an address that belongs to you. If you want, copies of it go to Bluesky, Mastodon and other networks, each with a link back to your site. This is called *cross-posting*.
 
 A site like this is called a *blyg*. Blygs use an open protocol, [Blygger](https://blygger.org/), so they can quote and answer each other without a platform in between. Blygoth is one of the programs that make a blyg.
 

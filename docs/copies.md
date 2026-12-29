@@ -1,6 +1,6 @@
 # Choose what is sent
 
-Two lines at the top of a post decide about its copies. `networks` says where they go, and `copies` says how much of the post they contain:
+Two lines at the top of a post decide how it is cross-posted. `networks` says to which networks its copies go, and `copies` says how much of the post they contain:
 
 ```markdown
 networks: bluesky linkedin
