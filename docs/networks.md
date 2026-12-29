@@ -37,7 +37,7 @@ The steps below say where to click. Copy the names of secrets and variables from
 
 **Save it on GitHub.**
 
-1. On [github.com](https://github.com/), open the repository with your posts (`my-blyg`, if you used the name from the setup).
+1. On [github.com](https://github.com/), open the repository with your posts (`my-blyg`, or the name that you chose in the setup).
 2. Click **Settings**, the last tab in the row at the top of the repository. On a narrow screen it is behind the three dots.
 3. In the column on the left, click **Secrets and variables**, and then **Actions**, which appears below it.
 4. You are now on the tab **Secrets**. Click the green button **New repository secret**.
@@ -84,7 +84,7 @@ From now on, write `networks: bluesky` in a post to send a copy there.
 
 **Save it on GitHub.**
 
-1. On [github.com](https://github.com/), open the repository with your posts (`my-blyg`, if you used the name from the setup).
+1. On [github.com](https://github.com/), open the repository with your posts (`my-blyg`, or the name that you chose in the setup).
 2. Click **Settings**, the last tab in the row at the top of the repository. On a narrow screen it is behind the three dots.
 3. In the column on the left, click **Secrets and variables**, and then **Actions**, which appears below it.
 4. You are now on the tab **Secrets**. Click the green button **New repository secret**.
@@ -142,7 +142,7 @@ If blygoth later reports that Buffer refused a copy because a permission is miss
 
 **Save it on GitHub.**
 
-1. On [github.com](https://github.com/), open the repository with your posts (`my-blyg`, if you used the name from the setup).
+1. On [github.com](https://github.com/), open the repository with your posts (`my-blyg`, or the name that you chose in the setup).
 2. Click **Settings**, the last tab in the row at the top of the repository. On a narrow screen it is behind the three dots.
 3. In the column on the left, click **Secrets and variables**, and then **Actions**, which appears below it.
 4. You are now on the tab **Secrets**. Click the green button **New repository secret**.
@@ -178,7 +178,7 @@ friends/general: https://discord.com/api/webhooks/...
 work/reading: https://discord.com/api/webhooks/...
 ```
 
-1. On [github.com](https://github.com/), open the repository with your posts (`my-blyg`, if you used the name from the setup).
+1. On [github.com](https://github.com/), open the repository with your posts (`my-blyg`, or the name that you chose in the setup).
 2. Click **Settings**, the last tab in the row at the top of the repository. On a narrow screen it is behind the three dots.
 3. In the column on the left, click **Secrets and variables**, and then **Actions**, which appears below it.
 4. You are now on the tab **Secrets**. Click the green button **New repository secret**.
@@ -202,7 +202,7 @@ This key can't be changed if somebody else gets it. If that worries you, make a 
 
 **Save it on GitHub.**
 
-1. On [github.com](https://github.com/), open the repository with your posts (`my-blyg`, if you used the name from the setup).
+1. On [github.com](https://github.com/), open the repository with your posts (`my-blyg`, or the name that you chose in the setup).
 2. Click **Settings**, the last tab in the row at the top of the repository. On a narrow screen it is behind the three dots.
 3. In the column on the left, click **Secrets and variables**, and then **Actions**, which appears below it.
 4. You are now on the tab **Secrets**. Click the green button **New repository secret**.

@@ -5,7 +5,7 @@
 ## Open your posts
 
 1. In Obsidian, choose **Open folder as vault**.
-2. Choose the folder `my-blyg`, the one with your posts.
+2. Choose the folder with your posts, which is `my-blyg` or the name that you chose in the [setup](setup.md#2-create-the-repository-for-your-posts).
 3. Obsidian asks whether you trust the author of this vault. *Vault* is its word for a folder with notes. It asks because the template brings a small plugin of blygoth's own, which is switched off. Click **Trust author and enable plugins**. This does not switch the plugin on; [you can do that later](#let-blygoth-help-while-you-write), if you want it.
 
 Open exactly that folder, and not a folder that contains it. Otherwise the templates and the settings are not found.

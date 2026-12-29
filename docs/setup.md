@@ -40,7 +40,9 @@ Skip this step if you already have a site on GitHub Pages.
    | Visibility | **Private**, because your drafts will be in it |
 
    Turn on **Add README** here too, leave the rest as it is, and click **Create repository**.
-2. Copy the template into it. Open a terminal, which is a window where you enter commands: on Windows the program Git Bash, on a Mac the program Terminal. Enter these lines one by one, with **Enter** after each. In Git Bash, paste with the right mouse button and **Paste**, because **Ctrl+V** doesn't work there.
+
+   `my-blyg` is only an example. You can choose another name, but then write yours wherever this guide says `my-blyg`.
+2. Copy the template into it. The template is a set of files to start with, and blygoth keeps it in its folder `setup/blygoth-data`. The third line below copies what is in that folder into your own repository. Open a terminal, which is a window where you enter commands: on Windows the program Git Bash, on a Mac the program Terminal. Enter these lines one by one, with **Enter** after each. In Git Bash, paste with the right mouse button and **Paste**, because **Ctrl+V** doesn't work there.
 
    ```bash
    git clone https://github.com/kvistgaard/blygoth

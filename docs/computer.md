@@ -4,7 +4,7 @@ Blygoth also runs without GitHub, on any computer with [Node.js](https://nodejs.
 
 ```bash
 git clone https://github.com/kvistgaard/blygoth
-cp -r blygoth/setup/blygoth-data my-blyg   # your posts and settings
+cp -r blygoth/setup/blygoth-data my-blyg   # the template, for your posts and settings
 cd my-blyg
 export BLYG_FOLDER=../my-site              # where the site is written
 node ../blygoth/bin/blygoth.js new         # starts a note
