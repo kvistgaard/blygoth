@@ -94,6 +94,12 @@ article > .stub-cite { grid-column: 1; margin-bottom: .8rem; }
 .item-content h5 { font-size: 1.25rem; }
 .item-content h6 { font-size: 1.1rem; }
 .item-content :is(img, video) { max-width: 100%; height: auto; }
+/* A drawing in ink (pictures.js): its white paper takes the colour of the page, and in the dark theme the ink is light. */
+.item-content img[src$="-ink.png"] { mix-blend-mode: multiply; }
+:root[data-look="dark"] .item-content img[src$="-ink.png"] { filter: invert(1) brightness(.92); mix-blend-mode: screen; }
+@media screen and (prefers-color-scheme: dark) {
+  :root:not([data-look="light"]) .item-content img[src$="-ink.png"] { filter: invert(1) brightness(.92); mix-blend-mode: screen; }
+}
 .item-content :is(pre, table) { display: block; max-width: 100%; margin: 0 0 1.1rem; overflow-x: auto; }
 .item-content :is(pre, code) { background: var(--paper-sunk); font-size: 1.1rem; }
 .item-content pre { padding: .8rem 1rem; line-height: 1.6rem; }

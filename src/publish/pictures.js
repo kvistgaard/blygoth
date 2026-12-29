@@ -16,6 +16,13 @@ function typeOf(bytes) {
   return null;
 }
 
+/**
+ * Whether a picture is a drawing in ink: a PNG with at most 16 shades of grey,
+ * which no photo has. The style sheet knows it by the "-ink" in its address, and
+ * shows it light on dark in the dark theme.
+ */
+const isInk = (bytes, type) => type === "png" && bytes[24] <= 4 && bytes[25] === 0;
+
 /** Which way up a photo is, from its Exif data. */
 function orientationOf(exif) {
   const little = exif.toString("latin1", 0, 2) === "II";
@@ -239,7 +246,7 @@ export async function placePictures(source, folder) {
       if (!(error instanceof RangeError)) throw error;
       throw new PostError(`${name} may hold private data that cannot be removed, because the file is damaged or unusual. Save it again in a picture program`);
     }
-    const address = `media/${createHash("sha256").update(bytes).digest("hex").slice(0, 24)}.${type}`;
+    const address = `media/${createHash("sha256").update(bytes).digest("hex").slice(0, 24)}${isInk(bytes, type) ? "-ink" : ""}.${type}`;
     files.set(address, bytes);
     names.set(name, address);
   }

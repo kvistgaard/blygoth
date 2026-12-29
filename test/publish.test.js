@@ -801,3 +801,19 @@ test("a passage in someone else's quoted post has a label without sources", () =
   const html = `<blockquote class="blyg-transclusion" data-blyg-id="${ONE}" data-blyg-version="1" data-blyg-origin="https://other.example/">\n<div class="blyg-tk-gen">\n<p>x</p>\n</div>\n</blockquote>`;
   assert.match(labeller(new Map())(html), /<p>x<\/p>\n<p class="ai-label">Written with AI, as stated/);
 });
+
+test("a drawing in ink can be told from other pictures by its address", async () => {
+  const site = await blyg();
+  // One white pixel in 16 greys.
+  const ink = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABBAAAAAD/jnZUAAAACklEQVR4nGP4AAAA8gDxnPEd5gAAAABJRU5ErkJggg==", "base64");
+  await writeFile(path.join(site.folder, "pictures", "flow.png"), ink);
+  await writeFile(path.join(site.folder, "pictures", "dot.png"), PNG);
+  await site.write(ID.a, "", "![dot](../pictures/dot.png)\n\n[TK]\nDraw the flow\n[= claude-opus-5-6, 2026-12-22T12:00:00Z]\n![A post goes to the blyg](../pictures/flow.png)\n[/TK]");
+  assert.deepEqual((await site.run()).problems, []);
+  const { media: [dot, flow] } = await site.item(ID.a);
+  assert.match(dot.url, /^media\/[0-9a-f]{24}\.png$/);
+  assert.match(flow.url, /^media\/[0-9a-f]{24}-ink\.png$/);
+  assert.deepEqual([flow.mime, await readFile(path.join(site.output, flow.url))], ["image/png", ink]);
+  assert.match(await site.read(`f/${ID.a}/index.html`), /blyg-tk-gen">\s*<p><img src="[^"]+-ink\.png"/);
+  await assertConformant(site);
+});
