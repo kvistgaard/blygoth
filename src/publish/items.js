@@ -193,6 +193,9 @@ export async function publishPosts({ posts, documents, pins, held, settings, fol
         media.set(src, { url: src.slice(origin.length), mime, alt });
       }
     }
+    if ([...media.values()].some(({ alt }) => !alt.trim())) {
+      warnings.push({ id: post.id, message: "A picture has no description for people who cannot see it. Write one as in ![[name.png|what it shows]] or ![what it shows](../pictures/name.png)" });
+    }
     const stub = stubOf(answers, before?.stub_of, transclusions);
     for (const [address, bytes] of placed.files) pictures.set(address, bytes);
     if (post.kind === "fragment" && content_md.length > NOTE_LIMIT) {

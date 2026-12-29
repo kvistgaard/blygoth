@@ -6,6 +6,7 @@ import path from "node:path";
 import { ITEM_ID, canonicalOrigin } from "../blyg/origin.js";
 import { LIMITS, USUAL_COPIES, styleOf } from "../crosspost/rules.js";
 import { paragraphsOf } from "../crosspost/text.js";
+import { embedsAsMarkdown } from "./embeds.js";
 import { captionOf } from "./html.js";
 import { slugOf } from "./hoppers.js";
 import { PostError } from "./markdown.js";
@@ -134,9 +135,10 @@ const OTHER_CLIENTS = /^x-[a-z0-9-]+[ \t]*:/i;
 
 /**
  * One post file. A post is a draft until it says otherwise. `kind` is null
- * where neither the settings nor the text decide it.
+ * where neither the settings nor the text decide it. `pictures` are the files
+ * in the folder of that name.
  */
-export function parsePost(id, source) {
+export function parsePost(id, source, pictures = []) {
   const text = source.replace(/^\uFEFF/, "").replace(/\r\n?/g, "\n").trimStart();
   const match = /^---[ \t]*\n([\s\S]*?\n)?---[ \t]*(?:\n|$)/.exec(text);
   const [first, second = ""] = text.split("\n");
@@ -159,12 +161,28 @@ export function parsePost(id, source) {
     else post[key === "keep at top" ? "top" : key] = read;
   }
   post.networks = [...new Set([...post.networks, ...Object.keys(post.styles)])];
-  const body = text.slice(match?.[0].length ?? 0).trim().normalize("NFC");
+  const body = embedsAsMarkdown(text.slice(match?.[0].length ?? 0).trim().normalize("NFC"), (name) => pictureNamed(name, pictures));
   if (FORBIDDEN_TEXT.test(body) || !body.isWellFormed()) throw new PostError("The text has characters in it that are not text");
   if (!post.kind && post.thread) post.kind = "fragment";
   // Only threads have a title, quote posts or answer them.
   else if (!post.kind && (/^# /.test(body) || /^\s*!\[\[/m.test(body) || post.answers)) post.kind = "thread";
   return { ...post, title: titleOf(body), body };
+}
+
+/**
+ * The place of a picture that Obsidian names. Like Obsidian, it finds a file by
+ * its name alone in any folder within `pictures`, whatever its capital letters.
+ */
+function pictureNamed(name, pictures) {
+  const within = name.replace(/^(?:\.{0,2}\/)*(?:pictures\/)?/, "");
+  const plain = (place) => place.normalize("NFC").toLowerCase();
+  const fits = (test) => pictures.filter((place) => test(place.normalize("NFC")));
+  const [exact] = [...fits((place) => place === within), ...fits((place) => plain(place) === plain(within))];
+  if (exact) return exact;
+  const found = fits((place) => plain(place).endsWith(`/${plain(within)}`));
+  if (found.length > 1) throw new PostError(`Several pictures are called ${within}: ${found.join(", ")}. Write the folder too, as in ![[pictures/${found[0]}]]`);
+  // One that is missing is explained when the post is published.
+  return found[0] ?? within;
 }
 
 /** The heading a thread starts with, as plain text, or null. */
@@ -197,12 +215,13 @@ const REFERENCE = /(!?\[\[)([^\]|\n]+?)(\s*(?:\|[^\]\n]*)?\]\])/g;
 export async function readPosts(folder) {
   const problems = [];
   const read = [];
+  const pictures = (await readdir(path.join(folder, "pictures"), { recursive: true }).catch(() => [])).map((place) => place.replaceAll(path.sep, "/"));
   for (const file of (await readdir(path.join(folder, "posts")).catch(() => [])).sort()) {
     if (file.startsWith(".") || /^readme(?:\.md)?$/i.test(file)) continue;
     const name = file.replace(/\.md$/i, "");
     try {
       if (name === file) throw new PostError("The file name has to end in .md");
-      const post = parsePost(null, await readFile(path.join(folder, "posts", file), "utf8"));
+      const post = parsePost(null, await readFile(path.join(folder, "posts", file), "utf8"), pictures);
       if (ITEM_ID.test(name)) {
         if (post.id && post.id !== name) throw new PostError("The id in this file is not the one in its name");
         read.push({ ...post, id: name, name, file, isNew: false });

@@ -469,6 +469,38 @@ test("without a post there is no blyg yet", async () => {
   assert.equal(existsSync(site.output), false);
 });
 
+test("pictures as Obsidian writes them", async () => {
+  const site = await blyg();
+  const place = (name) => path.join(site.folder, "pictures", name);
+  await mkdir(place("trip"));
+  await writeFile(place("Pasted image (1).png"), PNG);
+  await writeFile(place("trip/sea.png"), PNG);
+  await site.write(ID.a, "kind: note", "![[Pasted image (1).png|A [small] dot|300]]\n\nText ![[SEA.png]] and `![[code.png]]`\n\n```\n![[code.png]]\n```");
+  await site.write(ID.b, "", "![[pictures/trip/sea.png|300x200]]\n\n[TK]\nDraw\n[=]\n![[sea.png|Sea]]\n[/TK]");
+  await site.write(ID.c, "kind: thread", `![[${ID.a}]]\n\n![[sea.png|The sea]]`);
+  const { problems, warnings, posts } = await site.run();
+  assert.deepEqual(problems, []);
+  const a = await site.item(ID.a);
+  const { url } = a.media[0];
+  assert.equal(posts.get(ID.b).kind, "fragment", "a picture is not a quote");
+  assert.equal(a.content_md, `![A (small) dot](${url})\n\nText ![](${url}) and \`![[code.png]]\`\n\n\`\`\`\n![[code.png]]\n\`\`\``);
+  assert.equal((await site.item(ID.b)).generated, undefined);
+  const thread = await site.item(ID.c);
+  assert.deepEqual([thread.transclusions.length, thread.media[0].alt], [1, "The sea"]);
+  assert.ok(warnings.some(({ message }) => /no description/.test(message)));
+  assert.equal((await site.run()).written, 0);
+
+  await mkdir(place("home"));
+  await writeFile(place("home/sea.png"), PNG);
+  await writeFile(place("a.svg"), "<svg/>");
+  await site.write(ID.b, "", "![[a.svg]]");
+  await site.write(ID.d, "", "![[gone.png]]");
+  const said = Object.fromEntries((await site.run()).problems.map(({ id, message }) => [id, message]));
+  assert.match(said[ID.a], /Several pictures are called SEA\.png/);
+  assert.match(said[ID.b], /a\.svg is not a JPEG/);
+  assert.match(said[ID.d], /gone\.png is missing/);
+});
+
 test("mistakes in files are explained with the file's name", async () => {
   const site = await blyg();
   const put = (name, text) => writeFile(path.join(site.folder, "posts", name), text);

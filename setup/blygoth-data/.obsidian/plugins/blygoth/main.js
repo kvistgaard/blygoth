@@ -256,7 +256,7 @@ function withoutGaps(source) {
     const answer = ANSWER.exec(shown);
     const from = answer ? start + answer.index + answer[0].length : start + shown.length;
     const passage = source.slice(from, start + shown.length);
-    if (!passage.trim() || !isPictures(passage)) isByAI = true;
+    if (!passage.trim() || !isPictures(embedsAsMarkdown(passage))) isByAI = true;
     text = text.slice(0, index) + blank(source.slice(index, from)) + passage + blank(source.slice(start + shown.length, index + whole.length)) + text.slice(index + whole.length);
   }
   return { text, isByAI };
@@ -279,7 +279,7 @@ function copiesOf(source, settings, wordsOf) {
   const usual = (name) => (typeof settings.copies === "string" ? settings.copies : settings.copies?.[name]);
   const styleOn = (name) => (isByAI ? "link" : styleOf((name !== "discord" && setting(name)) || setting("copies") || usual(name)) ?? USUAL_COPIES[name]);
 
-  const body = written.replace(/(!?\[\[)([^\]|\n]+?)[ \t]*(\|[^\]\n]*)?\]\]/g, (whole, start, name, label) => {
+  const body = embedsAsMarkdown(written).replace(/(!?\[\[)([^\]|\n]+?)[ \t]*(\|[^\]\n]*)?\]\]/g, (whole, start, name, label) => {
     const words = label ?? `|${wordsOf(name) ?? ""}`;
     return `${start}${ANY_ID}${words}]]`;
   }).trim();
@@ -337,7 +337,7 @@ const lengthOf = (runs) => runs.reduce((sum, { text }) => sum + text.replace(/\s
  */
 function placesIn(source, runs) {
   const blank = (match) => " ".repeat(match.length);
-  const seen = source
+  const seen = changeEmbeds(source, blank)
     .replace(/^\s*#{1,6}[ \t]/, blank)
     .replace(/!\[[^\]]*\]\([^)]*\)|^!\[\[.*\]\][ \t]*$/gm, blank)
     .replace(/(\]\()([^)\s]+(?:\s+"[^"]*")?)(?=\))/g, blank)
@@ -625,6 +625,38 @@ function wordsFor(item) {
   const text = /^\s{0,3}#{1,6}\s/.test(item.content_md) ? paragraphs.slice(1) : paragraphs;
   if (item.asThread) return { runs: joinParagraphs(text), paragraphs: text, whole: true };
   return { runs: joinParagraphs(text.slice(0, 1)), paragraphs: text, whole: false };
+}
+
+// ---- src/publish/embeds.js
+
+// Pictures as Obsidian writes them when they are dragged into a post:
+// `![[name.png]]`, or `![[name.png|what it shows]]`. The Obsidian plugin reads
+// them too: after a change here, run `node scripts/obsidian.js`.
+
+// Other kinds of files are known as well, so that they are refused and not shown as text.
+// Code comes first, to be passed over.
+const EMBED = /(?<!`)(`+)(?!`)[^\n]*?(?<!`)\1(?!`)|!\[\[([^\]|#\n]+?\.(?:jpe?g|png|gif|webp|svg|bmp|avif|heic|tiff?|pdf|mp[34]|m4a|mov|webm|wav|ogg))[ \t]*(?:#[^\]|\n]*)?(?:\|((?:(?!\]\])[^\n])*))?\]\]/gi;
+
+/** The text with `change(whole, name, label)` in place of each embedded file. A quote, `![[a post]]`, has no such ending. */
+function changeEmbeds(source, change) {
+  let text = "";
+  let from = 0;
+  for (const { 0: whole, 2: name, 3: label = "", index } of withoutCode(source).matchAll(EMBED)) {
+    if (!name) continue;
+    text += source.slice(from, index) + change(whole, name.trim(), label);
+    from = index + whole.length;
+  }
+  return text + source.slice(from);
+}
+
+/** The same pictures in Markdown. `placeOf` gives where a file is within the folder `pictures`. */
+function embedsAsMarkdown(source, placeOf = (name) => name) {
+  return changeEmbeds(source, (_, name, label) => {
+    // Obsidian's width, such as 300 or 300x200, says nothing about the picture.
+    const words = label.replace(/(?:^|\|)[ \t]*\d+(?:x\d+)?[ \t]*$/, "").replace(/[\\|]/g, " ").replaceAll("[", "(").replaceAll("]", ")").trim();
+    const place = encodeURI(placeOf(name)).replaceAll("(", "%28").replaceAll(")", "%29");
+    return `![${words}](../pictures/${place})`;
+  });
 }
 
 // ---- src/publish/gap-marks.js

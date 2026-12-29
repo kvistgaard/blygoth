@@ -1,6 +1,7 @@
 {
   "newFileLocation": "folder",
   "newFileFolderPath": "posts",
+  "attachmentFolderPath": "pictures",
   "userIgnoreFilters": [
     "templates/",
     "pictures/",

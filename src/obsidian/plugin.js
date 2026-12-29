@@ -15,6 +15,7 @@
 // blygoth that it imports, into the template as one file, which Obsidian needs.
 import { LIMITS, THREAD_OPENING, USUAL_COPIES, asDiscordMarkdown, onBluesky, onX, styleOf, withSiteNames } from "../crosspost/rules.js";
 import { graphemes, shorten, split, wordsFor } from "../crosspost/text.js";
+import { changeEmbeds, embedsAsMarkdown } from "../publish/embeds.js";
 import { ANSWER, GAP, isPictures, withoutCode } from "../publish/gap-marks.js";
 
 const { MarkdownView, Plugin, TFile, debounce, editorInfoField, moment } = require("obsidian");
@@ -257,7 +258,7 @@ function withoutGaps(source) {
     const answer = ANSWER.exec(shown);
     const from = answer ? start + answer.index + answer[0].length : start + shown.length;
     const passage = source.slice(from, start + shown.length);
-    if (!passage.trim() || !isPictures(passage)) isByAI = true;
+    if (!passage.trim() || !isPictures(embedsAsMarkdown(passage))) isByAI = true;
     text = text.slice(0, index) + blank(source.slice(index, from)) + passage + blank(source.slice(start + shown.length, index + whole.length)) + text.slice(index + whole.length);
   }
   return { text, isByAI };
@@ -280,7 +281,7 @@ function copiesOf(source, settings, wordsOf) {
   const usual = (name) => (typeof settings.copies === "string" ? settings.copies : settings.copies?.[name]);
   const styleOn = (name) => (isByAI ? "link" : styleOf((name !== "discord" && setting(name)) || setting("copies") || usual(name)) ?? USUAL_COPIES[name]);
 
-  const body = written.replace(/(!?\[\[)([^\]|\n]+?)[ \t]*(\|[^\]\n]*)?\]\]/g, (whole, start, name, label) => {
+  const body = embedsAsMarkdown(written).replace(/(!?\[\[)([^\]|\n]+?)[ \t]*(\|[^\]\n]*)?\]\]/g, (whole, start, name, label) => {
     const words = label ?? `|${wordsOf(name) ?? ""}`;
     return `${start}${ANY_ID}${words}]]`;
   }).trim();
@@ -338,7 +339,7 @@ const lengthOf = (runs) => runs.reduce((sum, { text }) => sum + text.replace(/\s
  */
 function placesIn(source, runs) {
   const blank = (match) => " ".repeat(match.length);
-  const seen = source
+  const seen = changeEmbeds(source, blank)
     .replace(/^\s*#{1,6}[ \t]/, blank)
     .replace(/!\[[^\]]*\]\([^)]*\)|^!\[\[.*\]\][ \t]*$/gm, blank)
     .replace(/(\]\()([^)\s]+(?:\s+"[^"]*")?)(?=\))/g, blank)

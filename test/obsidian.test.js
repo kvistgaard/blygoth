@@ -70,6 +70,7 @@ test("the plugin marks the places where blygoth cuts", () => {
     Cyrillic: "Здравей свят ".repeat(80).trim(), emoji: "👩‍👩‍👧 word ".repeat(60).trim(), sites: "See example.com now. ".repeat(40).trim(),
     thread: `# A title\n\n${sentences(40)}`,
     drawing: `${sentences(8)}\n\n[TK]\nDraw it, with [[b]]\n[= a-model, 2026-12-28T09:00:00Z]\n![A drawing](../pictures/a.png)\n[/TK]\n\n${sentences(30)}`,
+    embed: `${sentences(8)}\n\n![[a drawing.png|What it shows]]\n\n${sentences(30)}`,
   };
   for (const [name, text] of Object.entries(texts)) {
     for (const style of [undefined, "cut", "thread", "no link"]) {
@@ -80,14 +81,14 @@ test("the plugin marks the places where blygoth cuts", () => {
       const page = `${ME}${item.kind === "thread" ? "t" : "f"}/${ID.a}/`;
       const shown = copiesOf(source);
       for (const network of NETWORKS) {
-        const parts = sent(network, asCopy(item, post.copies ?? USUAL_COPIES[network]), page, name === "drawing");
+        const parts = sent(network, asCopy(item, post.copies ?? USUAL_COPIES[network]), page, name === "drawing" || name === "embed");
         const { says, cuts } = shown[network];
         const where = `${name}, ${style}, ${network}: ${says}`;
         const isCut = parts.length === 1 && parts[0].includes("…");
         assert.equal(cuts.length, isCut ? 1 : parts.length - 1, where);
         assert.equal(/ in (\d+) posts$/.exec(says)?.[1] ?? "1", String(parts.length), where);
         // The gap has nothing that a copy shows, and neither has the title.
-        const seen = (end) => bare(source.slice(source.indexOf("---\n", 4) + 4, end).replace(/\[TK\][\s\S]*?\[\/TK\]/, "").replace(/^# .*/, ""));
+        const seen = (end) => bare(source.slice(source.indexOf("---\n", 4) + 4, end).replace(/\[TK\][\s\S]*?\[\/TK\]/, "").replace(/!\[\[.*\]\]/, "").replace(/^# .*/, ""));
         const said = isCut ? [parts[0].replace(/…[\s\S]*/, "")] : parts;
         let before = "";
         for (const [i, at] of cuts.entries()) {
@@ -106,6 +107,7 @@ test("the plugin knows what a text by AI gets: only the title and the link", () 
   assert.ok(isLink("[TK]\nSum up\n[=]\nText.\n[/TK]"));
   assert.ok(isLink("[TK]\nNot filled yet\n[/TK]"));
   assert.ok(!isLink("[TK]\nDraw\n[=]\n![A drawing](../pictures/a.png)\n[/TK]"));
+  assert.ok(!isLink("[TK]\nDraw\n[=]\n![[a.png]]\n[/TK]"));
   assert.ok(!isLink("```\n[TK]\nSum up\n[=]\nText.\n[/TK]\n```"));
 });
 

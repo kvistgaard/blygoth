@@ -28,6 +28,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Obsidian templates for pinning and for adding a note to each thread
 - Obsidian settings in the template repository
 - New notes in Obsidian go to `posts`, named by date and time
+- Pictures dragged or pasted into a post in Obsidian, such as `![[name.png]]`
 - A list of responses from other blygs under a post, if you switch it on
 - The number of quotes and mentions of a post on the front page
 - A permalink for each note in a thread
