@@ -10,6 +10,9 @@ import { GENERATOR, HOME, citation, newestItems } from "./feed.js";
 import { FILE as METADATA_FILE, blockFor } from "./metadata.js";
 
 const PER_PAGE = 20;
+// The front page names the public hoppers from this many on. One line suits a
+// few of them; many will need another design.
+const HOPPERS_LISTED = 3;
 // How much of its opening the stream shows of a thread with notes, in characters.
 const OPENING = 500;
 // Pages run only their own script and send nothing anywhere.
@@ -360,7 +363,7 @@ ${description ? `<div class="hopper-about">${description}</div>\n` : ""}<p>${mem
 ${members.map(({ doc }) => article(doc, { inStream: true, count: responsesTo(doc).count, hopper })).join("\n")}`,
     });
   }
-  const hopperList = hoppers.length ? `<nav class="hoppers">Hoppers: ${hoppers.map(hopperLink).join(" · ")}</nav>\n` : "";
+  const hopperList = hoppers.length >= HOPPERS_LISTED ? `<nav class="hoppers">Hoppers: ${hoppers.map(hopperLink).join(" · ")}</nav>\n` : "";
 
   const shown = newestItems(documents).filter((doc) => {
     if (doc.kind === "withdrawn") return false;

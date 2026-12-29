@@ -37,7 +37,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Gaps in a post for AI to fill from posts that you name, with a label for readers
 - Lines that begin with `x-` at the top of a post, for other clients
 - Hoppers: lists of posts on one subject, chosen in each post and private until you make them public
-- A page and a feed for each public hopper
+- A page and a feed for each public hopper, and links to them on the front page when there are at least three
 
 ### Changed
 

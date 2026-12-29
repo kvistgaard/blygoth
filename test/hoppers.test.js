@@ -70,7 +70,6 @@ test("a hopper is private until its file says otherwise, and nothing online name
   assert.deepEqual(JSON.parse(await site.read("blyg.json")).hoppers, [{ title: "Secret plans", page: "h/secret-plans/", feed: "h/secret-plans/feed.xml" }]);
   assert.match(await site.read("h/secret-plans/index.html"), /<h1>Secret plans<\/h1>\n<div class="hopper-about"><p>What <em>this<\/em> is about\.<\/p><\/div>\n<p>1 post · /);
   assert.match(await site.read(`f/${ID.a}/index.html`), /In the hopper <a href="[^"]*h\/secret-plans\/">Secret plans<\/a>/);
-  assert.match(await site.read("index.html"), /<nav class="hoppers">/);
   assert.doesNotMatch(await site.read(`items/${ID.a}.json`) + await site.read("feed.xml"), /hopper|secret/i);
   // It joined on the first run, although nobody could see it.
   assert.match(await site.read("h/secret-plans/feed.xml"), /<pubDate>Sun, 20 Dec 2026/);
@@ -112,6 +111,18 @@ test("a hopper lists its posts by when they joined, and its feed keeps to the pr
   const after = await site.read("h/making/feed.xml");
   assert.deepEqual([...after.matchAll(/hopper:making:[^<]*:(\w+)</g)].map(([, id]) => id), [ID.c, ID.a]);
   assert.equal((await site.run()).written, 0);
+});
+
+test("the front page names the hoppers when at least three are public", async () => {
+  const site = await blyg();
+  await site.write(ID.a, "hoppers: One, Two, Three");
+  for (const name of ["One", "Two"]) await site.hopper(name, "---\nstate: public\n---\n");
+  await site.run();
+  assert.doesNotMatch(await site.read("index.html"), /class="hoppers"/);
+  assert.match(await site.read("index.html"), /In the hoppers <a [^>]*>One<\/a> and <a [^>]*>Two</);
+  await site.hopper("Three", "---\nstate: public\n---\n");
+  await site.run();
+  assert.match(await site.read("index.html"), /<nav class="hoppers">Hoppers: <a [^>]*>One<\/a> · <a [^>]*>Three<\/a> · <a [^>]*>Two<\/a><\/nav>/);
 });
 
 test("a misspelt hopper leaves nothing behind, and what the author wrote stays", async () => {
