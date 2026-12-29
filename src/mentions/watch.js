@@ -74,5 +74,6 @@ async function readNew(origin, state, response, { fetchUrl, documents }) {
     }
   }
   state.seen = next;
+  state.unfinished = fresh.length > DOCUMENTS_PER_BLYG;
   state.etag = complete ? response.headers.etag ?? null : null;
 }

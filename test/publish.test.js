@@ -113,6 +113,17 @@ test("other programs can read what is online and what is wrong", async () => {
   assert.deepEqual(report.posts.filter(({ problem }) => problem).map(({ file }) => file).sort(), [`${ID.b}.md`, `${ID.c}.md`].sort());
   assert.deepEqual(stateOfPosts(await site.run()), report);
   assert.match(await readFile(path.join(site.folder, "posts", `${ID.a}.md`), "utf8"), /^x-client: 1$/m);
+
+  await site.write("A new idea", "state: draft", "Later");
+  assert.deepEqual(stateOfPosts(await site.run()), report, "a new draft changes nothing");
+  await site.write("A new idea", "", `![[${ID.d}]]`);
+  const broken = stateOfPosts(await site.run());
+  assert.equal(broken.posts.find(({ file }) => file === "A new idea.md").id, null);
+  assert.deepEqual(stateOfPosts(await site.run()), broken, "nor does its id change with each run");
+  await site.write("A new idea", "", "Now");
+  const entry = stateOfPosts(await site.run()).posts.find(({ file }) => file === "A new idea.md");
+  assert.equal(entry.version, 1);
+  assert.match(await readFile(path.join(site.folder, "posts", "A new idea.md"), "utf8"), new RegExp(`^id: ${entry.id}$`, "m"));
 });
 
 test("a thread grows with its notes and follows their changes", async () => {

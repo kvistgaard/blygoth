@@ -21,13 +21,15 @@ export function consoleLines({ events, pinned, problems, warnings, posts, newHop
  * The same for other programs: every post file with the state written in it,
  * the version that is online, and what is wrong. `state` and `id` are null
  * where the file could not be used. It says how things are and not what this
- * run did, so a second run does not change it.
+ * run did, so a second run does not change it. A new post gets its id when it
+ * is published; until then its `id` is null, and a new draft is left out unless
+ * something is wrong with it, so that saving a draft changes nothing here.
  */
 export function stateOfPosts({ posts, problems, documents }) {
-  const entries = [...posts.values()].map(({ id, name, file, state }) => ({
-    file, id, state, version: documents.get(id)?.version ?? null,
+  const entries = [...posts.values()].map(({ id, name, file, state, isNew }) => ({
+    file, id: isNew && !documents.has(id) ? null : id, state, version: documents.get(id)?.version ?? null,
     problem: problems.find((problem) => problem.id === name)?.message ?? null,
-  }));
+  })).filter(({ id, state, problem }) => id || state !== "draft" || problem);
   const unusable = problems.filter(({ file }) => file)
     .map(({ file, message }) => ({ file, id: null, state: null, version: null, problem: message }));
   return { posts: [...entries, ...unusable].sort((a, b) => (a.file < b.file ? -1 : 1)) };

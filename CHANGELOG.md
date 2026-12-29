@@ -55,12 +55,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The subtitle is in the style of the margin, no longer in italics
 - Quotes are in dark grey, with a thicker line beside them
 - The theme switch always changes the look at the first press, and says what the next press brings
+- A regular check that finds nothing new saves its own notes only once a night
 
 ### Fixed
 
 - The regular check also starts when GitHub's own timer does not
 - Links to posts without words of their own no longer vanish from copies
 - `CLAUDE.md` is no longer in Obsidian's list of links
+- Saving a draft no longer adds a commit of blygoth's own
 
 ## [0.1.0] – 2026-12-26
 

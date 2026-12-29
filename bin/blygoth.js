@@ -15,6 +15,7 @@ import { createFetcher } from "../src/net/fetch.js";
 import { publish, readPublished } from "../src/publish/publish.js";
 import { annotations, consoleLines, stateOfPosts, summary } from "../src/publish/report.js";
 import { readPosts, readSettings, startPost } from "../src/publish/sources.js";
+import { quietly } from "../src/quiet.js";
 import { changeSaved, refreshSaved } from "../src/reader/saved.js";
 import { checkAll, follow, subscriptions, unfollow, writeTimeline } from "../src/reader/sync.js";
 import { clientsFrom, liveCheck, share } from "../src/share.js";
@@ -163,7 +164,9 @@ async function main([command, ...names], env) {
   } else if (command === "share") {
     await shareNow(context);
   } else if (command === "check") {
-    await check(context);
+    // Without posts of your own there may be no settings either.
+    const { timezone } = await readSettings(sourceOf(env)).catch(() => ({}));
+    await quietly(context.store, () => check(context), { timezone });
   } else {
     console.error(USAGE);
     process.exitCode = 2;
