@@ -30,7 +30,7 @@ On a Mac, press **Cmd** instead of **Ctrl**.
 3. Press **Ctrl+P**, type `insert template` and press **Enter**.
 4. Choose **Note**.
 
-![The list of templates in Obsidian: Gap for AI, Note in a thread, Note in Building blygoth, Note in Erewhon notes, Note, Pin this version, Thread](assets/pictures/obsidian-templates.png)
+![The list of templates in Obsidian: Note in a thread, Note in Building blygoth, Note in Erewhon notes, Note with a gap for AI, Note, Pin this version, Thread](assets/pictures/obsidian-templates.png)
 
 The settings of the post appear at the top, and you write below them.
 
@@ -107,12 +107,13 @@ To keep the current version online for good, insert the template **Pin this vers
 
 ## Let blygoth help while you write
 
-You can skip this. Everything on this page works without it. The template brings a plugin, which is an addition to Obsidian. It sends nothing anywhere. When it is on:
+You can skip this. Everything on this page works without it. The template brings a plugin, which is an addition to Obsidian. It sends nothing anywhere, unless you click its button **Fill with AI**. When it is on:
 
 - **Ctrl+N** and the pencil icon both make a note with the date and time as its name, and the list of templates opens at once.
 - The bar at the bottom of the window counts the characters for each network of the post, such as *Bluesky 214 / 300*.
 - A small pair of scissors in the text shows where the copy for a network is cut, or where its next part begins.
 - A new thread can be linked to by its title, and has a template of its own, before you publish it.
+- The button **Fill with AI** writes a passage that you [left open for AI](links-and-quotes.md#let-ai-fill-a-gap). It needs Claude Code on your computer.
 
 To switch it on:
 
@@ -124,4 +125,4 @@ To switch it off, click the same switch again.
 
 For Mastodon it counts up to 500 characters, which most servers allow. If your server allows more, blygoth sends more than the plugin shows.
 
-If you set up your blyg before the plugin was in the template, you don't have it yet. Download [blygoth as a ZIP file](https://github.com/kvistgaard/blygoth/archive/refs/heads/main.zip) and unpack it. Inside, open `setup`, `blygoth-data`, `.obsidian` and `plugins`, and copy the folder `blygoth` into the folder `.obsidian/plugins` of `my-blyg`. If there is no folder `plugins`, make it first. Folders that begin with a dot are hidden: on a Mac, press **Cmd+Shift+.** to see them; on Windows, choose **View → Show → Hidden items**. Then close Obsidian and open it again.
+If you set up your blyg before 31 December 2026, you have an older plugin or none. To get the new one, download [blygoth as a ZIP file](https://github.com/kvistgaard/blygoth/archive/refs/heads/main.zip) and unpack it. Inside, open `setup`, `blygoth-data`, `.obsidian` and `plugins`, and copy the folder `blygoth` into the folder `.obsidian/plugins` of `my-blyg`. If there is no folder `plugins`, make it first. If there is an older folder `blygoth`, replace it. Copy the file `Note with a gap for AI.md` too, from the folder `templates` in `blygoth-data` into the folder `templates` of `my-blyg`, and delete `Gap for AI.md` there if you have it. Folders that begin with a dot are hidden: on a Mac, press **Cmd+Shift+.** to see them; on Windows, choose **View → Show → Hidden items**. Then close Obsidian and open it again.

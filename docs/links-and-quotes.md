@@ -191,11 +191,38 @@ Your file is not changed. This is also why it works only on pages with the style
 
 ## Let AI fill a gap
 
-You write your posts. But sometimes a paragraph is missing that an AI could write from your own posts, such as a summary of the last three. You can leave a gap for it. Blygoth itself needs no AI and doesn't use one.
+You write your posts. But sometimes a paragraph is missing that an AI could write, such as a summary of your last three posts. You can leave a gap for it, and fill it with a click in Obsidian. Blygoth itself needs no AI and doesn't use one.
+
+### Prepare it once
+
+The button in Obsidian uses Claude Code, a program of the company Anthropic, on your own computer. So it doesn't work on a phone. You need a paid Claude account: Pro is enough, a free one is not.
+
+1. Open a terminal. On Windows, press the Windows key and **X**, and choose **Terminal** or **Windows PowerShell**. On a Mac, open the program Terminal.
+2. Enter this line. It takes a while and shows nothing in the meantime.
+
+   On Windows:
+
+   ```powershell
+   irm https://claude.ai/install.ps1 | iex
+   ```
+
+   On a Mac or on Linux:
+
+   ```bash
+   curl -fsSL https://claude.ai/install.sh | bash
+   ```
+
+3. Close the terminal and open it again. Enter `claude`, and follow the steps to sign in. When you are signed in, you can close the terminal. If something doesn't work, see [Claude's guide for new users](https://code.claude.com/docs/en/terminal-guide).
+4. In Obsidian, [switch the plugin of blygoth on](obsidian.md#let-blygoth-help-while-you-write).
 
 ### Mark the gap
 
-Put two marks on lines of their own, and between them say what you want. Name the posts to draw on:
+In Obsidian, [insert the template](obsidian.md#write-a-note) **Note with a gap for AI**:
+
+- **For a new note**, insert it into an empty note. If the note belongs to a thread, write a part of the thread's title beside `thread`. Otherwise leave that empty.
+- **In a post that you have begun**, click where the gap belongs, and insert it there. What you have filled in at the top stays. Only `state` becomes `draft`, also in a post that is already online. The version that is online stays there until you write `publish` again.
+
+The gap is what stands between the two marks, `[TK]` and `[/TK]`. Write there what you want. If the AI should draw on posts of yours, name them in double square brackets:
 
 ```markdown
 [TK]
@@ -203,24 +230,24 @@ One paragraph that sums up [[first post]] and [[second post]]
 [/TK]
 ```
 
-In Obsidian, insert the template **Gap for AI**. You can use it in two ways:
-
-- **In a new, empty note.** It makes a complete draft, with the settings at the top and the gap below them.
-- **In a post that you have begun.** Click where the gap belongs before you insert it. What you have filled in at the top stays, such as the networks. Only `state` becomes `draft`, also in a post that is already online. The version that is online stays there until you write `publish` again.
+If you name no posts, take the empty brackets `[[]]` of the template out. If you don't say how long the text should be, you get one short paragraph.
 
 A post with an empty gap is not published, so you can't forget it.
 
 ### Have it filled
 
-Ask an AI that can edit your repository, such as Claude Code, to fill the gap. The file `CLAUDE.md` in your repository tells it the rules:
+![A gap in Obsidian. Between the marks stands: One paragraph that sums up building-blygoth and erewhon-notes. Beside the second mark is the button Fill with AI.](assets/pictures/obsidian-gap.png)
 
-- It uses only the posts that you named.
-- It changes nothing outside the marks.
-- It sets the post to `draft`.
+1. Click **Fill with AI**, beside the second mark. The button shows what Claude is doing, and for how long. It stops after ten minutes at most.
+2. Read the text that appears in the gap, and change what you like. If the request needed facts that your posts don't have, Claude has looked them up on the web, and each has a link to its page. Follow the links to check them.
+3. If you don't like the text, change your request and click **Write again**. The new text replaces the old one.
+4. Change `state` to `publish`, and [send it to GitHub](obsidian.md#publish).
 
-If you use Claude Code on your own computer, open it in the folder of your posts and write, for example, *Fill the gap in my newest post*. It changes only the file, so you don't need to send anything to GitHub first. Obsidian shows the text at once.
+The marks and your request stay in your file.
 
-Read the text and change what you like. Then publish the post yourself.
+When you click the button, and only then, these go to Claude: this post, the posts that you named, and up to ten of your published posts as examples of how you write. Claude can search the web and read pages there. It can't read or change the files on your computer.
+
+If you put a text by an AI into the gap yourself, write a line with only `[=]` above it, below your request. It tells blygoth that the gap is filled.
 
 ### What readers see
 
