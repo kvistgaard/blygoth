@@ -96,7 +96,11 @@ test("a hopper lists its posts by when they joined, and its feed keeps to the pr
   assert.doesNotMatch(feed, /blyg:|xmlns:blyg/);
   const page = await site.read("h/making/index.html");
   assert.match(page, /3 posts/);
-  assert.match(page, new RegExp(`From the thread <a href="[^"]*t/${ID.b}/#note-${ID.c}">A thread</a>`));
+  const from = new RegExp(`From the thread <a [^>]*href="[^"]*t/${ID.b}/#note-${ID.c}">A thread</a>`);
+  assert.match(page, from);
+  // The note's own page says it too, but neither the thread nor the front page does.
+  assert.match(await site.read(`f/${ID.c}/index.html`), from);
+  assert.doesNotMatch(await site.read(`t/${ID.b}/index.html`) + await site.read("index.html"), /From the thread/);
   assert.doesNotMatch(page, /Kept at top|In the hopper/);
 
   const web = fakeWeb({ [`${ME}blyg.json`]: await site.read("blyg.json"), [`${ME}h/making/`]: page });

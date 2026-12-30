@@ -24,7 +24,7 @@ A note or a thread stays what it is after it is published.
 
 A note belongs to a thread if it has the line `thread:`, with the title of the thread or a part of it. Each new note appears at the end of the thread, and also has a page of its own.
 
-Here is a note at the end of a thread. The first date says when it was written, and the second that it was changed later. *Permalink* leads to its own page:
+Here is a note at the end of a thread. The first date says when it was written, and the second that it was changed later. *Permalink* leads to its own page, which links back to the thread:
 
 <figure class="example">
 <figcaption>From <a href="https://velitchkov.eu/blyg/t/3qpdqm2hqd17tb15y444tqrnr2/">Building blygoth</a> on Ivo's Blyg</figcaption>

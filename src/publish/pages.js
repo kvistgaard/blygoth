@@ -225,8 +225,9 @@ ${versionLine(doc, version)}</article>`;
     const elsewhere = version ? "" : alsoOn(doc.id, notes.newest ? "Also a thread on" : "Also on");
     const hopperLine = version ? "" : inHoppers(doc.id, hopper);
     // Away from its thread, a note says where it comes from.
-    const thread = hopper && documents.get(about(doc.id).thread);
-    const from = thread && isNoteIn(doc, thread) ? `From the thread ${link(`${pageOf(thread)}#${placeOf(doc.id)}`, escapeHtml(titleOf(thread)))}` : "";
+    const thread = version ? null : documents.get(about(doc.id).thread);
+    const from = thread && isNoteIn(doc, thread)
+      ? markLinks(`From the thread ${link(`${pageOf(thread)}#${placeOf(doc.id)}`, escapeHtml(titleOf(thread)))}`, () => preview(pageOf(thread))) : "";
     const more = `${chip ? `<span class="kind-chip">${chip}</span>\n` : ""}<p class="timestamps">${when}</p>
 ${notes.newest ? "" : versionLine(doc, version)}${elsewhere ? `<p class="also-on">${elsewhere}</p>\n` : ""}${from ? `<p class="from-thread">${from}</p>\n` : ""}${hopperLine ? `<p class="in-hoppers">${hopperLine}</p>\n` : ""}<p>${permalink(doc)}</p>`;
     // The words about a passage by AI also stand in the margin, below these. For that, these come first.
