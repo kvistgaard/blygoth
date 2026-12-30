@@ -820,6 +820,25 @@ test("a gap is not published until it is filled, and what was asked for never is
   await assertConformant(site);
 });
 
+test("the web pages that a passage draws on are named", async () => {
+  const site = await withSources();
+  const own = (await site.item(TWO)).page;
+  const page = "https://history.example/rss?a=1&b=2";
+  const filled = (pages) => `[TK]Look up [[${ONE}]][= claude-opus-5-6, 2026-12-22T12:00:00Z${pages}]Found.[/TK]`;
+  await site.write(NOTE, "", filled(`, ${page}, ${new URL(own, ME).href}, ${page}`));
+  assert.deepEqual((await site.run()).problems, []);
+  assert.deepEqual((await site.item(NOTE)).generated[0].sources, [
+    { id: ONE, version: 1 }, { id: TWO, version: 1 },
+    { url: page, cited: { source: "history.example", url: page, retrieved: "2026-12-22T12:00:00Z" } },
+  ]);
+  assert.match(await site.read(`f/${NOTE}/index.html`), / and <a href="https:\/\/history\.example\/rss\?a=1&amp;b=2">history\.example<\/a>, as stated/);
+  assert.equal((await site.run()).warnings.length, 0);
+  assert.equal((await site.item(NOTE)).version, 1);
+  await assertConformant(site);
+  await site.write(NOTE, "", filled(", some page"));
+  assert.match((await site.run()).problems[0].message, /only the web pages it read/);
+});
+
 test("a source that changes later is reported, and the version it had stays on record", async () => {
   const site = await withSources();
   await site.write(POST, "", FILLED);

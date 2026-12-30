@@ -108,23 +108,26 @@ export async function publishPosts({ posts, documents, pins, held, settings, fol
    * time, and the version of each source as it was then. An entry that was
    * published keeps its sources, however they change later.
    */
-  function disclosureOf({ sources, model, at: written }, before) {
+  function disclosureOf({ sources, model, at: written, pages = [] }, before) {
     const known = (before?.generated ?? []).filter((entry) => entry.at === written).flatMap((entry) => entry.sources);
+    // The address of a post of this blyg means the post (§16.16).
+    const own = new Map([...documents.values()].filter(({ kind }) => kind !== "withdrawn").map((doc) => [pageOf(doc), doc.id]));
+    const ids = new Set([...sources, ...pages.map((url) => own.get(url)).filter(Boolean)]);
     return {
-      sources: sources.map((id) => {
+      sources: [...[...ids].map((id) => {
         const same = written && known.find((source) => source.id === id);
         if (same) return same;
         const { version, origin: from, cited } = find(id);
         const then = !from && written ? documents.get(id).changelog.findLast((entry) => entry.at <= written)?.version : null;
         return { ...(from && { origin: from }), id, version: then ?? version, ...(cited && { cited }) };
-      }),
+      }), ...pages.filter((url) => !own.has(url)).map((url) => ({ url, ...(written && { cited: { source: new URL(url).host, url, retrieved: written } }) }))],
       ...(model && { model }), ...(written && { at: written }),
     };
   }
 
   /** The sources of a post that say something else by now. */
   const outdated = (generated) => [...new Set(generated.flatMap(({ sources }) => sources)
-    .filter(({ id, origin: from, version }) => !from && isShown(id) && documents.get(id).version > version).map(({ id }) => id))];
+    .filter(({ id, origin: from, version }) => id && !from && isShown(id) && documents.get(id).version > version).map(({ id }) => id))];
 
   function commit(post, before, members, note) {
     const version = (before?.version ?? 0) + 1;

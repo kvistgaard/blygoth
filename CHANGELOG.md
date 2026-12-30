@@ -10,6 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - Search in the user guide
+- A text written with AI can name the web pages it draws on
 
 ### Changed
 

@@ -1,7 +1,7 @@
 // Gaps for an AI to fill: `[TK] what is wanted, with [[posts]] to draw on
 // [/TK]` on lines of its own. A filled gap holds the text as well, after a sign
-// that may say who wrote it and when: `[= model, time]`. The marks and what was
-// asked for are never published (§5.7).
+// that may say who wrote it, when, and from which web pages: `[= model, time,
+// https://…]`. The marks and what was asked for are never published (§5.7).
 import { pageOf } from "../blyg/item.js";
 import { PostError } from "./error.js";
 import { ANSWER, GAP, isPictures, withoutCode } from "./gap-marks.js";
@@ -13,18 +13,18 @@ export const CLOSE = "\uE005";
 const SOURCE = /\[\[([0-9a-hjkmnp-tv-z]{26})(?:[ \t]*\|[^\]\n]*)?\]\]/g;
 
 function signatureOf(written) {
-  const [model, time, ...more] = written.split(",").map((part) => part.trim());
+  const [model, time, ...pages] = written.split(",").map((part) => part.trim());
   if (!written.trim()) return {};
-  if (more.length || !model || (time !== undefined && Number.isNaN(Date.parse(time)))) {
-    throw new PostError(`“[= ${written}]” should name the AI model and the time, such as [= claude-opus-5-6, 2026-12-28T09:00:00Z]`);
+  if (pages.some((page) => !/^https?:\/\/\S+$/.test(page) || !URL.canParse(page)) || !model || (time !== undefined && Number.isNaN(Date.parse(time)))) {
+    throw new PostError(`“[= ${written}]” should name the AI model and the time, such as [= claude-opus-5-6, 2026-12-28T09:00:00Z], and then only the web pages it read`);
   }
-  return { model, ...(time && { at: new Date(time).toISOString().replace(/\.\d+Z$/, "Z") }) };
+  return { model, ...(time && { at: new Date(time).toISOString().replace(/\.\d+Z$/, "Z") }), ...(pages.length && { pages: [...new Set(pages)] }) };
 }
 
 /**
  * The text for publishing, with OPEN and CLOSE around each written passage, and the
- * `passages` in order: `{ sources, model, at }`, where `sources` are the ids of
- * the posts that were named.
+ * `passages` in order: `{ sources, model, at, pages }`, where `sources` are the
+ * ids of the posts that were named and `pages` the web pages that were read.
  */
 export function fillGaps(source) {
   if (source.includes(OPEN) || source.includes(CLOSE)) throw new PostError("The text has characters in it that are not text");
@@ -58,7 +58,8 @@ const PASSAGE = /<div class="blyg-tk-gen">[\s\S]*?(?=<\/div>)/g;
  * own files: those say it in `generated`.
  */
 export function labeller(documents) {
-  function linkTo({ id, origin, cited }) {
+  function linkTo({ id, origin, cited, url }) {
+    if (!id) return `<a href="${escapeHtml(url)}">${escapeHtml(cited?.source ?? new URL(url).host)}</a>`;
     if (origin) return `<a href="${escapeHtml(cited?.url ?? new URL(`items/${id}.json`, origin).href)}">${escapeHtml(shortened(cited?.excerpt || new URL(origin).host, 60))}</a>`;
     const doc = documents.get(id);
     if (!doc || doc.kind === "withdrawn") return "a withdrawn post";
