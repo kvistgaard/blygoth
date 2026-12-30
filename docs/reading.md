@@ -54,6 +54,7 @@ On your reading page, open **Follow**. Under **You follow**, click the name of t
 You do this once.
 
 **Switch it on.**
+{:#switch-the-reading-page-on}
 
 1. In the repository with your posts, open the file `settings.json` and click the pencil. After the first `{`, add this line, with your name on GitHub and the name of that repository:
 
