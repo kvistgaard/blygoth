@@ -191,6 +191,8 @@ Ask an AI that can edit your repository, such as Claude Code, to fill the gap. T
 - It changes nothing outside the marks.
 - It sets the post to `draft`.
 
+If you use Claude Code on your own computer, open it in the folder of your posts and write, for example, *Fill the gap in my newest post*. It changes only the file, so you don't need to send anything to GitHub first. Obsidian shows the text at once.
+
 Read the text and change what you like. Then publish the post yourself.
 
 ### What readers see

@@ -19,5 +19,6 @@ Fill a gap, or write it again, only when the author asks you to.
 
 3. Leave the request and everything outside the marks as they are.
 4. Set the post to `state: draft` and show the text to the author, who may change it. Publish only when the author says so.
+5. If you work on the author's own computer, only save the file. Don't commit or push it: the author reads the text in Obsidian, sets `state: publish` and pushes.
 
 blygoth never publishes the marks or the request. It labels the text as written with AI and links to the posts that were named.
