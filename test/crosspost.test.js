@@ -4,7 +4,7 @@ import { after, before, beforeEach, test } from "node:test";
 import { bluesky, composeForBluesky, newKey } from "../src/crosspost/bluesky.js";
 import { asCopy, chainOf, crosspost, syndicationOf } from "../src/crosspost/engine.js";
 import { composeForMastodon, mastodon } from "../src/crosspost/mastodon.js";
-import { graphemes, split, wordsFor } from "../src/crosspost/text.js";
+import { graphemes, paragraphsOf, split, wordsFor } from "../src/crosspost/text.js";
 import { ID, ME, makeItem, tempStore } from "./helpers.js";
 
 const NOW = Date.now();
@@ -523,4 +523,13 @@ test("only the owner's own notes belong to the chain", () => {
   const mixed = thread([], { transclusions: [{ id: ID.b, version: 1 }, { id: ID.d, version: 1, origin: "https://other.example/blyg/" }, { id: ID.c, version: 1 }] });
   assert.deepEqual(chainOf(mixed, ID.c), [ID.a, ID.b]);
   assert.deepEqual(chainOf(mixed, ID.d), []);
+});
+
+test("the address of a link may have brackets in it", () => {
+  const read = (text) => paragraphsOf(text, ME)[0].map(({ text, href }) => (href ? [text, href] : text));
+  const norris = "https://en.wikipedia.org/wiki/John_Norris_(philosopher)";
+  assert.deepEqual(read(`If [John Norris](${norris}) is right`), ["If ", ["John Norris", norris], " is right"]);
+  assert.deepEqual(read(`[Norris](${norris.replace(/[()]/g, "\\$&")} "Him"), [b](https://b.example/) (c)`), [["Norris", norris], ", ", ["b", "https://b.example/"], " (c)"]);
+  assert.deepEqual(read(`(see ${norris}).`), ["(see ", [norris, norris], ")."]);
+  assert.deepEqual(read("(see https://b.example/c), and https://b.example/d."), ["(see ", ["https://b.example/c", "https://b.example/c"], "), and ", ["https://b.example/d", "https://b.example/d"], "."]);
 });

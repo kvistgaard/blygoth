@@ -14,7 +14,7 @@
 // This is the source. `node scripts/obsidian.js` puts it, with the parts of
 // blygoth that it imports, into the template as one file, which Obsidian needs.
 import { LIMITS, THREAD_OPENING, USUAL_COPIES, asDiscordMarkdown, homeOnBluesky, onBluesky, onX, styleOf, withSiteNames } from "../crosspost/rules.js";
-import { cutWithLink, graphemes, isLinked, shorten, split, wordsFor } from "../crosspost/text.js";
+import { TARGET, cutWithLink, graphemes, isLinked, shorten, split, wordsFor } from "../crosspost/text.js";
 import { changeEmbeds, embedsAsMarkdown } from "../publish/embeds.js";
 import { ANSWER, GAP, isPictures, withoutCode } from "../publish/gap-marks.js";
 
@@ -144,7 +144,7 @@ function threadTitle(text) {
   if (!head || /^(?:id|thread)[ \t]*:[ \t]*\S/m.test(head[1])) return null;
   const [, heading = ""] = /^\s*# +(.+)/.exec(text.slice(head[0].length)) ?? [];
   const title = heading
-    .replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1")
+    .replace(new RegExp(`!?\\[([^\\]]*)${TARGET}`, "g"), "$1")
     .replace(/(\*\*|__|[*_`])(?=\S)(.+?)\1/g, "$2")
     .replace(/[|[\]#^]+/g, " ").replace(/\s+/g, " ").trim().replace(/[.,;:]+$/, "");
   // The word in the template for a thread.
@@ -362,8 +362,8 @@ function placesIn(source, runs) {
   const blank = (match) => " ".repeat(match.length);
   const seen = changeEmbeds(source, blank)
     .replace(/^\s*#{1,6}[ \t]/, blank)
-    .replace(/!\[[^\]]*\]\([^)]*\)|^!\[\[.*\]\][ \t]*$/gm, blank)
-    .replace(/(\]\()([^)\s]+(?:\s+"[^"]*")?)(?=\))/g, blank)
+    .replace(new RegExp(`!\\[[^\\]]*${TARGET}|^!\\[\\[.*\\]\\][ \\t]*$`, "gm"), blank)
+    .replace(new RegExp(TARGET, "g"), blank)
     .replace(/\[\[[^\]|\n]+(?=\|)/g, blank);
   const after = [];
   let at = 0;
@@ -383,6 +383,6 @@ function placesIn(source, runs) {
   return (count) => {
     const end = count ? after[Math.min(count, after.length) - 1] : 0;
     // Not between a word and the signs or the address that belong to it.
-    return end + /^(?:\]\([^)\n]*\)|\]\]|[*_`]+)*/.exec(source.slice(end))[0].length;
+    return end + new RegExp(`^(?:${TARGET}|\\]\\]|[*_\`]+)*`).exec(source.slice(end))[0].length;
   };
 }

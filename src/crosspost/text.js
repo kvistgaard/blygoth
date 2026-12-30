@@ -2,13 +2,18 @@
 // places where links were.
 const ID = "[0-9a-hjkmnp-tv-z]{26}";
 const DIRECTIVE_LINE = new RegExp(`^\\s*!\\[\\[${ID}[^\\]]*\\]\\]\\s*$`);
+// An address may have brackets in it, if they come in pairs, as in Norris_(philosopher).
+const PAIRED = "\\((?:[^\\s()]|\\([^\\s()]*\\))*\\)";
+const HREF = `(?:\\\\[()]|\\\\(?![()])|[^\\s()\\\\]|${PAIRED})+`;
+/** What stands after the words of a link: its address and perhaps a title. */
+export const TARGET = `\\]\\((?:${HREF})?(?:\\s+"[^"]*")?\\)`;
 const INLINE = new RegExp([
   "(?<code>`+)(?<codeText>.+?)\\k<code>",
   `\\[\\[${ID}(?:\\s*\\|(?<itemLabel>.*?))?\\]\\]`,
-  "!\\[(?<alt>[^\\]]*)\\]\\([^)\\s]*(?:\\s+\"[^\"]*\")?\\)",
-  "\\[(?<label>(?:[^\\[\\]]|\\\\.)+)\\]\\((?<href>[^)\\s]+)(?:\\s+\"[^\"]*\")?\\)",
+  `!\\[(?<alt>[^\\]]*)\\]\\((?:${HREF})?(?:\\s+"[^"]*")?\\)`,
+  `\\[(?<label>(?:[^\\[\\]]|\\\\.)+)\\]\\((?<href>${HREF})(?:\\s+"[^"]*")?\\)`,
   "<(?<auto>https?:\\/\\/[^>\\s]+)>",
-  "(?<bare>https?:\\/\\/[^\\s<>]+[^\\s<>.,;:!?'\")\\]])",
+  `(?<bare>https?:\\/\\/(?:${PAIRED}|[^\\s<>.,;:!?'")\\]]|[.,;:!?'")\\]]+(?=[^\\s<>.,;:!?'")\\]]))+)`,
   "\\\\(?<escaped>[!-/:-@\\[-`{-~])",
   "(?<strong>\\*\\*|__)(?=\\S)(?<strongText>.+?)(?<=\\S)\\k<strong>",
   "(?<![\\w*])(?<em>[*_])(?=\\S)(?<emText>.+?)(?<=\\S)\\k<em>(?![\\w*])",
@@ -30,7 +35,7 @@ function inline(source, base, depth = 0) {
     else if (alt !== undefined) continue; // pictures travel as attachments
     else if (label !== undefined) {
       const text = inline(label, base, depth + 1).map((run) => run.text).join("");
-      const url = absolute(href, base);
+      const url = absolute(href.replace(/\\([()])/g, "$1"), base);
       runs.push(url ? { text, href: url } : { text });
     } else if (auto ?? bare) runs.push({ text: auto ?? bare, href: auto ?? bare });
     else if (escaped !== undefined) runs.push({ text: escaped });

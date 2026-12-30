@@ -62,7 +62,8 @@ function sent(network, item, page, withImages) {
   return parts;
 }
 /** Without spaces, and without the marks that a quote has on the blyg or in a copy. */
-const bare = (text) => text.replace(/[\s>“”]/g, "");
+// Without the address of the one link in these texts, which each network writes in its own way.
+const bare = (text) => text.replace(/\[Norris\]\((?:<\S+>|\S+\))\)|Norris \(https:\S+\)\)/, "Norris").replace(/[\s>“”]/g, "");
 
 test("the plugin marks the places where blygoth cuts", () => {
   const sentences = (count) => Array.from({ length: count }, (_, i) => `Sentence ${i} has a few words.${i % 5 === 4 ? "\n\n" : " "}`).join("").trim();
@@ -73,6 +74,7 @@ test("the plugin marks the places where blygoth cuts", () => {
     drawing: `${sentences(8)}\n\n[TK]\nDraw it, with [[b]]\n[= a-model, 2026-12-28T09:00:00Z]\n![A drawing](../pictures/a.png)\n[/TK]\n\n${sentences(30)}`,
     quote: `${sentences(5)}\n\n> ${sentences(5)}\n>\n> ${sentences(5)}\n> — Somebody\n\n${sentences(60)}`,
     "only a quote": `> ${"word ".repeat(150).trim()}`,
+    brackets: `${sentences(3)} [Norris](https://en.example/wiki/Norris_(philosopher)) ${sentences(70)}`,
     "by AI": `${sentences(4)}\n\n[TK]\nSum up\n[=]\n${sentences(20)}\n[/TK]\n\n${sentences(60)}\n\n[TK]\nAgain\n[=]\n${sentences(9)}\n[/TK]\n[TK]\nAnd again\n[=]\n${sentences(9)}\n[/TK]\n\n${sentences(30)}`,
     "by AI later": `${sentences(20)}\n\n[TK]\nSum up\n[=]\n${sentences(20)}\n[/TK]`,
     "by AI at first": `# A title\n\n[TK]\nSum up\n[=]\n${sentences(20)}\n[/TK]\n\n${sentences(70)}`,

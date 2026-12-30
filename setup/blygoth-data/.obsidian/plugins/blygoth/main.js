@@ -142,7 +142,7 @@ function threadTitle(text) {
   if (!head || /^(?:id|thread)[ \t]*:[ \t]*\S/m.test(head[1])) return null;
   const [, heading = ""] = /^\s*# +(.+)/.exec(text.slice(head[0].length)) ?? [];
   const title = heading
-    .replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1")
+    .replace(new RegExp(`!?\\[([^\\]]*)${TARGET}`, "g"), "$1")
     .replace(/(\*\*|__|[*_`])(?=\S)(.+?)\1/g, "$2")
     .replace(/[|[\]#^]+/g, " ").replace(/\s+/g, " ").trim().replace(/[.,;:]+$/, "");
   // The word in the template for a thread.
@@ -360,8 +360,8 @@ function placesIn(source, runs) {
   const blank = (match) => " ".repeat(match.length);
   const seen = changeEmbeds(source, blank)
     .replace(/^\s*#{1,6}[ \t]/, blank)
-    .replace(/!\[[^\]]*\]\([^)]*\)|^!\[\[.*\]\][ \t]*$/gm, blank)
-    .replace(/(\]\()([^)\s]+(?:\s+"[^"]*")?)(?=\))/g, blank)
+    .replace(new RegExp(`!\\[[^\\]]*${TARGET}|^!\\[\\[.*\\]\\][ \\t]*$`, "gm"), blank)
+    .replace(new RegExp(TARGET, "g"), blank)
     .replace(/\[\[[^\]|\n]+(?=\|)/g, blank);
   const after = [];
   let at = 0;
@@ -381,7 +381,7 @@ function placesIn(source, runs) {
   return (count) => {
     const end = count ? after[Math.min(count, after.length) - 1] : 0;
     // Not between a word and the signs or the address that belong to it.
-    return end + /^(?:\]\([^)\n]*\)|\]\]|[*_`]+)*/.exec(source.slice(end))[0].length;
+    return end + new RegExp(`^(?:${TARGET}|\\]\\]|[*_\`]+)*`).exec(source.slice(end))[0].length;
   };
 }
 
@@ -480,13 +480,18 @@ function asDiscordMarkdown(runs) {
 // places where links were.
 const ID = "[0-9a-hjkmnp-tv-z]{26}";
 const DIRECTIVE_LINE = new RegExp(`^\\s*!\\[\\[${ID}[^\\]]*\\]\\]\\s*$`);
+// An address may have brackets in it, if they come in pairs, as in Norris_(philosopher).
+const PAIRED = "\\((?:[^\\s()]|\\([^\\s()]*\\))*\\)";
+const HREF = `(?:\\\\[()]|\\\\(?![()])|[^\\s()\\\\]|${PAIRED})+`;
+/** What stands after the words of a link: its address and perhaps a title. */
+const TARGET = `\\]\\((?:${HREF})?(?:\\s+"[^"]*")?\\)`;
 const INLINE = new RegExp([
   "(?<code>`+)(?<codeText>.+?)\\k<code>",
   `\\[\\[${ID}(?:\\s*\\|(?<itemLabel>.*?))?\\]\\]`,
-  "!\\[(?<alt>[^\\]]*)\\]\\([^)\\s]*(?:\\s+\"[^\"]*\")?\\)",
-  "\\[(?<label>(?:[^\\[\\]]|\\\\.)+)\\]\\((?<href>[^)\\s]+)(?:\\s+\"[^\"]*\")?\\)",
+  `!\\[(?<alt>[^\\]]*)\\]\\((?:${HREF})?(?:\\s+"[^"]*")?\\)`,
+  `\\[(?<label>(?:[^\\[\\]]|\\\\.)+)\\]\\((?<href>${HREF})(?:\\s+"[^"]*")?\\)`,
   "<(?<auto>https?:\\/\\/[^>\\s]+)>",
-  "(?<bare>https?:\\/\\/[^\\s<>]+[^\\s<>.,;:!?'\")\\]])",
+  `(?<bare>https?:\\/\\/(?:${PAIRED}|[^\\s<>.,;:!?'")\\]]|[.,;:!?'")\\]]+(?=[^\\s<>.,;:!?'")\\]]))+)`,
   "\\\\(?<escaped>[!-/:-@\\[-`{-~])",
   "(?<strong>\\*\\*|__)(?=\\S)(?<strongText>.+?)(?<=\\S)\\k<strong>",
   "(?<![\\w*])(?<em>[*_])(?=\\S)(?<emText>.+?)(?<=\\S)\\k<em>(?![\\w*])",
@@ -508,7 +513,7 @@ function inline(source, base, depth = 0) {
     else if (alt !== undefined) continue; // pictures travel as attachments
     else if (label !== undefined) {
       const text = inline(label, base, depth + 1).map((run) => run.text).join("");
-      const url = absolute(href, base);
+      const url = absolute(href.replace(/\\([()])/g, "$1"), base);
       runs.push(url ? { text, href: url } : { text });
     } else if (auto ?? bare) runs.push({ text: auto ?? bare, href: auto ?? bare });
     else if (escaped !== undefined) runs.push({ text: escaped });

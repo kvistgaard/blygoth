@@ -19,6 +19,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A text written with AI is not cross-posted: a link to the post stands in its place
 - Two thin dashed lines show where a text written with AI starts and ends
 
+### Fixed
+
+- A link to an address with brackets in it is cross-posted without a stray bracket
+
 ## [0.2.0] – 2026-12-29
 
 ### Added
