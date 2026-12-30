@@ -4,7 +4,7 @@ import MarkdownIt from "../vendor/markdown-it.js";
 import { pageOf, referencesOf } from "../blyg/item.js";
 import { COUNTED, wordFor } from "../mentions/shown.js";
 import { NETWORK_NAMES, publicCopies } from "../crosspost/names.js";
-import { labeller } from "./gaps.js";
+import { htmlWithoutPassages, labeller } from "./gaps.js";
 import { bakesOf, captionOf, escapeHtml, firstBlocks, headingOf, listed, markLinks, textContent } from "./html.js";
 import { GENERATOR, HOME, citation, newestItems } from "./feed.js";
 import { FILE as METADATA_FILE, blockFor } from "./metadata.js";
@@ -332,13 +332,18 @@ ${note ? `<p class="version-note">“${escapeHtml(note)}”</p>\n` : ""}`;
   const back = `<p class="back"><a href="${escapeHtml(origin)}">All posts</a></p>\n`;
   const titleOf = (doc) => (doc.kind === "withdrawn" ? "Withdrawn" : headingOf(doc.content_html) ?? captionOf(doc.content_html, 60));
   const summaryOf = (doc) => (doc.kind === "withdrawn" ? "This post was withdrawn." : captionOf(doc.content_html.replace(/^\s*<h([1-6])>[\s\S]*?<\/h\1>/, "") || doc.content_html, 200));
+  // A preview elsewhere has no label, so a text by AI is not in it.
+  const previewOf = (doc, version) => {
+    const own = { ...doc, content_html: htmlWithoutPassages(doc.content_html) };
+    return { title: [titleOf(own), version, settings.title].filter(Boolean).join(" – "), description: summaryOf(own) || settings.title };
+  };
   const isRelative = (doc) => !/^https?:/.test(doc.page);
 
   for (const doc of documents.values()) {
     if (!isRelative(doc)) continue;
     const { under, below } = responsesTo(doc);
     page(doc.page, {
-      title: `${titleOf(doc)} – ${settings.title}`, description: summaryOf(doc), language: about(doc.id).language,
+      ...previewOf(doc), language: about(doc.id).language,
       head: `<link rel="alternate" type="application/json" href="${escapeHtml(origin)}items/${doc.id}.json">\n${blockFor(metadata.posts.get(doc.id))}`,
       body: back + article(doc, { inStream: false, under }) + below,
     });
@@ -347,7 +352,7 @@ ${note ? `<p class="version-note">“${escapeHtml(note)}”</p>\n` : ""}`;
       if (!pinned) continue;
       const frozen = { ...pinned, page: doc.page, created: doc.created, updated: pinned.at, changelog: doc.changelog };
       page(`${doc.page}v${version}/`, {
-        title: `${titleOf(frozen)} – version ${version} – ${settings.title}`, description: summaryOf(frozen),
+        ...previewOf(frozen, `version ${version}`),
         language: about(doc.id).language, canonical: doc.page,
         body: `<p class="pinned-banner">This is version ${version}, kept as it was. ${link(pageOf(doc), "See the current version")}</p>\n${article(frozen, { inStream: false, version: pinned })}`,
       });

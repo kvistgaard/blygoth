@@ -2,7 +2,7 @@
 // change and delete its messages, but not read the channel or answer a message.
 import { NetworkError, call } from "./http.js";
 import { LIMITS, THREAD_OPENING, asDiscordMarkdown } from "./rules.js";
-import { paragraphsOf, shorten, titleOf, wordsFor } from "./text.js";
+import { cutWithLink, isLinked, shorten, titleOf, wordsFor } from "./text.js";
 
 const { characters: CHARACTERS } = LIMITS.discord;
 const FILES = 10;
@@ -14,18 +14,23 @@ const ADDRESS = /^https:\/\/(?:(?:ptb|canary)\.)?discord(?:app)?\.com\/api(?:\/v
 
 export function composeForDiscord(item, page) {
   // Only a forum channel shows this title, and it takes no post without one.
-  const title = titleOf(paragraphsOf(item.content_md, item.origin), FORUM_TITLE) || new URL(page).host;
+  const title = titleOf(wordsFor({ ...item, asLink: true }).paragraphs, FORUM_TITLE) || new URL(page).host;
   if (item.noLink) {
     const content = asDiscordMarkdown(wordsFor(item).runs);
     if (content.length <= CHARACTERS) return { content, title };
   }
   // What does not fit is cut, and then the link leads to the rest.
   const words = wordsFor({ ...item, noLink: false });
-  const room = CHARACTERS - page.length - 2;
-  let limit = words.whole ? room : Math.min(room, THREAD_OPENING);
-  let text = asDiscordMarkdown(shorten(words.runs, limit).runs);
-  // Signs and addresses take room that a reader does not see.
-  while (text.length > room) text = asDiscordMarkdown(shorten(words.runs, limit -= Math.max(1, Math.floor(limit / 50))).runs);
+  const runs = cutWithLink(words, (isOpen) => {
+    const room = isOpen ? CHARACTERS : CHARACTERS - page.length - 2;
+    let limit = words.whole ? room : Math.min(room, THREAD_OPENING);
+    let { runs: kept } = shorten(words.runs, limit);
+    // Signs and addresses take room that a reader does not see.
+    while (asDiscordMarkdown(kept).length > room) ({ runs: kept } = shorten(words.runs, limit -= Math.max(1, Math.floor(limit / 50))));
+    return kept;
+  });
+  const text = asDiscordMarkdown(runs);
+  if (isLinked(runs)) return { content: text, title };
   return { content: text ? `${text}\n\n${page}` : page, title };
 }
 

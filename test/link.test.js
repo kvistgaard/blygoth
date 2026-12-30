@@ -13,7 +13,7 @@ const thread = makeItem(ID.a, { origin: ME, kind: "thread", content_md: "# On *a
 
 test("a post sent as a link gives its title and address on every network", () => {
   const item = { ...thread, asLink: true };
-  assert.deepEqual(composeForBluesky(item, page, { withImages: false }), { text: "On autonomy", title: "On autonomy" });
+  assert.deepEqual(composeForBluesky(item, page, { withImages: false }), { text: "On autonomy", title: "On autonomy", hasCard: true });
   assert.equal(composeForMastodon(item, page), `On autonomy\n\n${page}`);
   assert.equal(composeForDiscord(item, page).content, `On autonomy\n\n${page}`);
   for (const name of ["substack", "x", "linkedin"]) assert.equal(composeForBuffer(name, item, page).text, `On autonomy\n\n${page}`);
@@ -39,14 +39,14 @@ test("the post decides between text and link, and else the settings", async () =
     documents: new Map([
       [ID.a, { ...thread, version, content_md: `${thread.content_md}${version}`, transclusions: [{ id: ID.b, version: 1 }] }],
       [ID.b, makeItem(ID.b, { origin: ME, created: "2027-01-01T10:00:00Z" })],
-      [ID.c, makeItem(ID.c, { origin: ME, created: "2027-01-02T10:00:00Z", generated: [{ sources: [] }] })],
+      [ID.c, makeItem(ID.c, { origin: ME, created: "2027-01-02T10:00:00Z" })],
       [ID.d, makeItem(ID.d, { origin: ME, created: "2027-01-03T10:00:00Z" })],
     ]),
     posts: new Map([[ID.a, { networks: ["bluesky"], copies: "link" }], [ID.b, { networks: ["bluesky"], copies: null, thread: ID.a }], [ID.c, { networks: ["bluesky"], copies: "thread" }], [ID.d, { networks: ["bluesky"], copies: "thread" }]]),
     settings, clients: [client], store, fetchUrl: web, isLive: async () => true,
   });
   await run({ language: "en" });
-  assert.deepEqual(sent, { [ID.a]: ["link", 0, null], [ID.b]: ["cut", 0, ID.a], [ID.c]: ["link", 0, null], [ID.d]: ["thread", 0, null] },
-    "a note keeps its own words and answers the link; words by AI are only linked to");
+  assert.deepEqual(sent, { [ID.a]: ["link", 0, null], [ID.b]: ["cut", 0, ID.a], [ID.c]: ["thread", 0, null], [ID.d]: ["thread", 0, null] },
+    "a note keeps its own words and answers the link");
   assert.equal((await run({ language: "en" }, 2)).copies.length, 0, "a new text under the same title leaves the copy alone");
 });

@@ -169,6 +169,8 @@ export function shorten(runs, limit, measure = (run) => graphemes(run.text).leng
     const last = kept.at(-1);
     kept[kept.length - 1] = { ...last, text: last.text.replace(/[\s.,;:]+$/, "") };
   }
+  // The link in place of a text by AI also leads to the rest.
+  if (kept.at(-1)?.isHome) return { runs: kept, cut: true };
   const { quote } = kept.at(-1) ?? {};
   return { runs: closed([...kept, { text: "…", ...(quote !== undefined && { quote }) }]), cut: true };
 }
@@ -237,19 +239,39 @@ export function titleOf(paragraphs, limit = 100) {
   return paragraphs.length ? plain(shorten(closed(paragraphs[0]).map(({ href, ...run }) => run), limit).runs) : "";
 }
 
+/** Whether the link to the post stands in the text itself, so that none is needed at the end. */
+export const isLinked = (runs) => runs.some((run) => run.isHome);
+
+/**
+ * The runs of a copy that is cut where it has to be. `cutTo(isOpen)` cuts for
+ * the room with (`false`) or without (`true`) a link at the end, which a copy
+ * needs unless the link in place of a text by AI is still in it.
+ */
+export function cutWithLink(words, cutTo) {
+  const open = isLinked(words.runs) ? cutTo(true) : null;
+  return open && isLinked(open) ? open : cutTo(false);
+}
+
 /**
  * What to say: a fragment in full, a thread by its opening, and of a post sent
  * as a link only its title or first words. A post sent as a thread is there in
  * full, whatever it is on the blyg. In one without a link, linked words are
- * only words; an address that stands in the text itself stays.
+ * only words; an address that stands in the text itself stays. The address
+ * `item.home` on a line of its own stands for a text by AI; it is marked `isHome`.
  */
 export function wordsFor(item) {
   const written = paragraphsOf(item.content_md, item.origin);
-  const paragraphs = item.noLink ? written.map((runs) => runs.map((run) => (run.href === run.text ? run : { ...run, href: undefined }))) : written;
-  if (item.asLink) return { runs: [{ text: titleOf(paragraphs) }], paragraphs, whole: true };
-  if (item.kind !== "thread") return { runs: joinParagraphs(paragraphs), paragraphs, whole: true };
+  const isHome = (runs) => item.home !== undefined && runs.length === 1 && runs[0].href === item.home;
+  const paragraphs = written.map((runs) => (isHome(runs) ? [{ ...runs[0], isHome: true }]
+    : item.noLink ? runs.map((run) => (run.href === run.text ? run : { ...run, href: undefined })) : runs));
+  const own = (some) => some.filter((runs) => !isLinked(runs));
+  if (item.asLink) return { runs: [{ text: titleOf(own(paragraphs)) }], paragraphs: own(paragraphs), whole: true };
+  if (item.kind !== "thread") return { runs: joinParagraphs(paragraphs), paragraphs: own(paragraphs), whole: true };
   // The title of a thread stays on the blyg: elsewhere it starts like any other thread.
   const text = /^\s{0,3}#{1,6}\s/.test(item.content_md) ? paragraphs.slice(1) : paragraphs;
-  if (item.asThread) return { runs: joinParagraphs(text), paragraphs: text, whole: true };
-  return { runs: closed(joinParagraphs(text.slice(0, 1))), paragraphs: text, whole: false };
+  // But a link alone would not say what it leads to.
+  const start = text.length && isLinked(text[0]) ? paragraphs.slice(0, paragraphs.length - text.length) : [];
+  const named = own(text).length ? own(text) : own(paragraphs);
+  if (item.asThread) return { runs: joinParagraphs([...start, ...text]), paragraphs: named, whole: true };
+  return { runs: closed(joinParagraphs([...start, ...text.slice(0, 1)])), paragraphs: named, whole: false };
 }

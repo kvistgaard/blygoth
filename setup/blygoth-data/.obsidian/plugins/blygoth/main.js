@@ -132,6 +132,8 @@ module.exports = class extends Plugin {
   }
 };
 
+/** Ends a passage by AI that is blanked out: a sign that nobody types. */
+const PASSED = "\uE006";
 const HEAD = /^---[ \t]*\r?\n([\s\S]*?\n)---[ \t]*\r?\n/;
 
 /** The title of a thread that is not published yet, as plain text, or null. */
@@ -232,7 +234,7 @@ function rulesOf(network, page, hasPictures, xLimit) {
   const host = new URL(page).host.length + 2;
   const { characters: all, perUrl } = LIMITS[network];
   return {
-    bluesky: { all, room: all - (hasPictures ? host : 0), measure: ({ text }) => signs(text), thread: { next: all, measure: ({ text }) => onBluesky(text) } },
+    bluesky: { all, room: all - (hasPictures ? host : 0), prepare: (runs, isThread) => homeOnBluesky(runs, !hasPictures && (!isThread || runs.length === 1)), measure: ({ text }) => signs(text), thread: { next: all, measure: ({ text }) => onBluesky(text) } },
     // A server may allow more; most allow this.
     mastodon: { all, room: all - perUrl - 2, spells: true, measure: ({ text, href }) => (href ? perUrl : signs(text)), thread: { next: all } },
     discord: { all, room: all - page.length - 2, measure: ({ text }) => signs(text), lengthOfAll: (runs) => asDiscordMarkdown(runs).length },
@@ -244,22 +246,31 @@ function rulesOf(network, page, hasPictures, xLimit) {
 }
 
 /**
- * The text with the marks of its gaps and what was asked for blanked out, and
- * whether an AI writes in it. A gap with only a picture is like any other text.
+ * `text` is the source with its gaps blanked out, each with PASSED at its end,
+ * and `own` is what a copy is made of, with the address `home` in their place.
+ * A gap with only a picture is like any other text.
  */
-function withoutGaps(source) {
+function withoutGaps(source, home) {
   const blank = (text) => text.replace(/[^\n]/g, " ");
-  let isByAI = false;
   let text = source;
+  let own = "";
+  let end = 0;
+  let isAfterHome = false;
   for (const { 0: whole, 1: shown, index } of withoutCode(source).matchAll(GAP)) {
     const start = index + "[TK]".length;
     const answer = ANSWER.exec(shown);
     const from = answer ? start + answer.index + answer[0].length : start + shown.length;
     const passage = source.slice(from, start + shown.length);
-    if (!passage.trim() || !isPictures(embedsAsMarkdown(passage))) isByAI = true;
-    text = text.slice(0, index) + blank(source.slice(index, from)) + passage + blank(source.slice(start + shown.length, index + whole.length)) + text.slice(index + whole.length);
+    const isDrawn = passage.trim() && isPictures(embedsAsMarkdown(passage));
+    const until = index + whole.length;
+    const rest = blank(source.slice(start + shown.length, until));
+    text = text.slice(0, index) + blank(source.slice(index, from)) + (isDrawn ? passage + rest : `${blank(passage)}${rest.slice(0, -1)}${PASSED}`) + text.slice(until);
+    const before = source.slice(end, index).trimEnd();
+    own += `${before}\n\n${isDrawn ? passage : isAfterHome && !before.trim() ? "" : home}\n\n`;
+    isAfterHome = !isDrawn;
+    end = until;
   }
-  return { text, isByAI };
+  return { text, own: own + source.slice(end).trimStart() };
 }
 
 /**
@@ -275,24 +286,25 @@ function copiesOf(source, settings, wordsOf) {
   // The line of a network chooses it too.
   for (const name of Object.keys(LABELS)) if (setting(name) && !networks.includes(name)) networks.push(name);
   const from = head[0].length;
-  const { text: written, isByAI } = withoutGaps(source.slice(from));
+  const page = `${settings.origin}t/${ANY_ID}/`;
+  const { text: written, own } = withoutGaps(source.slice(from), page);
   const usual = (name) => (typeof settings.copies === "string" ? settings.copies : settings.copies?.[name]);
-  const styleOn = (name) => (isByAI ? "link" : styleOf((name !== "discord" && setting(name)) || setting("copies") || usual(name)) ?? USUAL_COPIES[name]);
+  const styleOn = (name) => styleOf((name !== "discord" && setting(name)) || setting("copies") || usual(name)) ?? USUAL_COPIES[name];
 
-  const body = embedsAsMarkdown(written).replace(/(!?\[\[)([^\]|\n]+?)[ \t]*(\|[^\]\n]*)?\]\]/g, (whole, start, name, label) => {
+  const body = embedsAsMarkdown(own).replace(/(!?\[\[)([^\]|\n]+?)[ \t]*(\|[^\]\n]*)?\]\]/g, (whole, start, name, label) => {
     const words = label ?? `|${wordsOf(name) ?? ""}`;
     return `${start}${ANY_ID}${words}]]`;
   }).trim();
   const kind = !setting("thread") && (setting("kind") === "thread" || /^# /.test(body) || /^\s*!\[\[/m.test(body) || setting("answers")) ? "thread" : "fragment";
-  const post = { content_md: body, origin: settings.origin, kind };
+  const post = { content_md: body, origin: settings.origin, kind, home: page };
   const isQuoting = /^\s*!\[\[/m.test(body);
-  const page = `${settings.origin}t/${ANY_ID}/`;
   const seen = kind === "thread" ? written.replace(/^\s*#{1,6}[ \t].*/, (title) => " ".repeat(title.length)) : written;
   return networks.map((name) => {
     const label = LABELS[name];
     const style = styleOn(name);
     if (style === "link") return { label, says: "gets the title and the link", cuts: [] };
-    const noLink = style === "nolink" && !isQuoting && wordsFor({ ...post, asThread: true }).runs.length > 0;
+    const { runs } = wordsFor({ ...post, asThread: true });
+    const noLink = style === "nolink" && (!isQuoting || isLinked(runs)) && runs.length > 0;
     const form = { ...post, asThread: style === "thread" || noLink };
     // A thread with only a title starts with its first note.
     if (kind === "thread" && !wordsFor(form).runs.length) return { label, says: "waits for the first note", cuts: [] };
@@ -305,10 +317,11 @@ function copiesOf(source, settings, wordsOf) {
 /** One entry of `copiesOf`, or null for a text that needs the link because it does not fit. */
 function countOn(label, rules, words, { noLink, form, seen, from }) {
   const { spells, measure, thread, lengthOfAll = null } = rules;
-  const room = noLink ? rules.all : rules.room;
+  const said = rules.prepare?.(words.runs, form.asThread) ?? words.runs;
+  const room = noLink || (form.asThread && isLinked(said)) ? rules.all : rules.room;
   // An address that is written after its label has no place of its own in the text.
-  const runs = spells ? words.runs.flatMap((run) => (run.href && run.href !== run.text
-    ? [{ ...run, href: undefined }, { text: " (", isAdded: true }, { text: run.href, href: run.href, isAdded: true }, { text: ")", isAdded: true }] : [run])) : words.runs;
+  const runs = spells ? said.flatMap((run) => (run.href && run.href !== run.text
+    ? [{ ...run, href: undefined }, { text: " (", isAdded: true }, { text: run.href, href: run.href, isAdded: true }, { text: ")", isAdded: true }] : [run])) : said;
   const place = placesIn(seen, runs);
   const sizeOf = (some) => some.reduce((sum, run) => sum + measure(run), 0);
   const size = Math.ceil(sizeOf(runs));
@@ -319,13 +332,21 @@ function countOn(label, rules, words, { noLink, form, seen, from }) {
     return { label, says: parts.length > 1 ? `${size} in ${parts.length} posts` : `${size} / ${room}`, cuts };
   }
   if (noLink && (parts || (lengthOfAll ?? sizeOf)(runs) > room)) return null;
-  const limit = words.whole ? room : Math.min(room, THREAD_OPENING);
-  let { runs: kept, cut } = shorten(runs, limit, measure);
-  // Some signs take more room than they are counted for.
-  for (let less = limit; (lengthOfAll ?? sizeOf)(kept) > room;) {
-    ({ runs: kept, cut } = shorten(runs, less -= Math.max(1, Math.floor(less / 50)), measure));
-  }
-  return { label, says: `${size} / ${limit}`, cuts: cut ? [from + place(lengthOf(kept.slice(0, kept.findLastIndex(({ text }) => text === "…"))))] : [] };
+  let limit;
+  let isCut;
+  const kept = cutWithLink({ runs }, (isOpen) => {
+    const most = isOpen ? rules.all : rules.room;
+    limit = words.whole ? most : Math.min(most, THREAD_OPENING);
+    let { runs: left, cut } = shorten(runs, limit, measure);
+    // Some signs take more room than they are counted for.
+    for (let less = limit; (lengthOfAll ?? sizeOf)(left) > most;) {
+      ({ runs: left, cut } = shorten(runs, less -= Math.max(1, Math.floor(less / 50)), measure));
+    }
+    isCut = cut;
+    return left;
+  });
+  const dots = kept.findLastIndex(({ text }) => text === "…");
+  return { label, says: `${size} / ${limit}`, cuts: isCut ? [from + place(lengthOf(dots < 0 ? kept : kept.slice(0, dots)))] : [] };
 }
 
 /** Spaces are left out, because a cut may drop them. */
@@ -344,9 +365,14 @@ function placesIn(source, runs) {
     .replace(/\[\[[^\]|\n]+(?=\|)/g, blank);
   const after = [];
   let at = 0;
-  for (const { text, isAdded } of runs) {
+  for (const { text, isAdded, isHome } of runs) {
+    if (isHome) {
+      const gap = /\uE006(?:\s*\uE006)*/g;
+      gap.lastIndex = at;
+      if (gap.test(seen)) at = gap.lastIndex;
+    }
     for (const sign of text.replace(/\s/g, "")) {
-      const found = isAdded ? -1 : seen.indexOf(sign, at);
+      const found = isAdded || isHome ? -1 : seen.indexOf(sign, at);
       // Not found are, for example, the dot of a list and the title of a post behind a link.
       if (found >= 0 && found - at < 200) at = found + sign.length;
       for (let i = 0; i < sign.length; i++) after.push(at);
@@ -393,6 +419,15 @@ const bytesOf = (text) => new TextEncoder().encode(text).length;
 /** Both limits of Bluesky at once: a character counts for more when it takes over ten bytes. */
 const onBluesky = (text) => Math.max(graphemes(text).length, bytesOf(text) * LIMITS.bluesky.characters / LIMITS.bluesky.bytes);
 
+/**
+ * On Bluesky a link needs no written address, so the site's name is enough. At
+ * the end it is left out where a link card (`hasCard`) follows.
+ */
+const homeOnBluesky = (runs, hasCard) => {
+  const shown = hasCard && runs.at(-1)?.isHome ? runs.slice(0, runs.at(-2)?.text === "\n\n" ? -2 : -1) : runs;
+  return shown.map((run) => (run.isHome ? { ...run, text: new URL(run.href).host } : run));
+};
+
 /** X counts most scripts as 1, and emoji and the rest as 2. */
 const NARROW = /^[\u0000-\u10ff\u2000-\u200d\u2010-\u201f\u2032-\u2037]*$/;
 // X turns bare site names into links too, at the price of a full address.
@@ -414,8 +449,9 @@ const withSiteNames = (runs) => runs.flatMap((run) => {
 const escapeText = (text) => text.replace(/[\\*_~`|<[\]]/g, "\\$&");
 
 /** Discord reads Markdown. Angle brackets keep it from adding a preview for every link. */
-function written({ text, href }) {
+function written({ text, href, isHome }) {
   if (!href) return escapeText(text);
+  if (isHome) return href;
   if (href === text) return `<${href}>`;
   // It shows a link as raw text if its label looks like an address.
   return text.includes("://") ? `${escapeText(text)} (<${href}>)` : `[${escapeText(text)}](<${href}>)`;
@@ -611,6 +647,8 @@ function shorten(runs, limit, measure = (run) => graphemes(run.text).length) {
     const last = kept.at(-1);
     kept[kept.length - 1] = { ...last, text: last.text.replace(/[\s.,;:]+$/, "") };
   }
+  // The link in place of a text by AI also leads to the rest.
+  if (kept.at(-1)?.isHome) return { runs: kept, cut: true };
   const { quote } = kept.at(-1) ?? {};
   return { runs: closed([...kept, { text: "…", ...(quote !== undefined && { quote }) }]), cut: true };
 }
@@ -679,21 +717,41 @@ function titleOf(paragraphs, limit = 100) {
   return paragraphs.length ? plain(shorten(closed(paragraphs[0]).map(({ href, ...run }) => run), limit).runs) : "";
 }
 
+/** Whether the link to the post stands in the text itself, so that none is needed at the end. */
+const isLinked = (runs) => runs.some((run) => run.isHome);
+
+/**
+ * The runs of a copy that is cut where it has to be. `cutTo(isOpen)` cuts for
+ * the room with (`false`) or without (`true`) a link at the end, which a copy
+ * needs unless the link in place of a text by AI is still in it.
+ */
+function cutWithLink(words, cutTo) {
+  const open = isLinked(words.runs) ? cutTo(true) : null;
+  return open && isLinked(open) ? open : cutTo(false);
+}
+
 /**
  * What to say: a fragment in full, a thread by its opening, and of a post sent
  * as a link only its title or first words. A post sent as a thread is there in
  * full, whatever it is on the blyg. In one without a link, linked words are
- * only words; an address that stands in the text itself stays.
+ * only words; an address that stands in the text itself stays. The address
+ * `item.home` on a line of its own stands for a text by AI; it is marked `isHome`.
  */
 function wordsFor(item) {
   const written = paragraphsOf(item.content_md, item.origin);
-  const paragraphs = item.noLink ? written.map((runs) => runs.map((run) => (run.href === run.text ? run : { ...run, href: undefined }))) : written;
-  if (item.asLink) return { runs: [{ text: titleOf(paragraphs) }], paragraphs, whole: true };
-  if (item.kind !== "thread") return { runs: joinParagraphs(paragraphs), paragraphs, whole: true };
+  const isHome = (runs) => item.home !== undefined && runs.length === 1 && runs[0].href === item.home;
+  const paragraphs = written.map((runs) => (isHome(runs) ? [{ ...runs[0], isHome: true }]
+    : item.noLink ? runs.map((run) => (run.href === run.text ? run : { ...run, href: undefined })) : runs));
+  const own = (some) => some.filter((runs) => !isLinked(runs));
+  if (item.asLink) return { runs: [{ text: titleOf(own(paragraphs)) }], paragraphs: own(paragraphs), whole: true };
+  if (item.kind !== "thread") return { runs: joinParagraphs(paragraphs), paragraphs: own(paragraphs), whole: true };
   // The title of a thread stays on the blyg: elsewhere it starts like any other thread.
   const text = /^\s{0,3}#{1,6}\s/.test(item.content_md) ? paragraphs.slice(1) : paragraphs;
-  if (item.asThread) return { runs: joinParagraphs(text), paragraphs: text, whole: true };
-  return { runs: closed(joinParagraphs(text.slice(0, 1))), paragraphs: text, whole: false };
+  // But a link alone would not say what it leads to.
+  const start = text.length && isLinked(text[0]) ? paragraphs.slice(0, paragraphs.length - text.length) : [];
+  const named = own(text).length ? own(text) : own(paragraphs);
+  if (item.asThread) return { runs: joinParagraphs([...start, ...text]), paragraphs: named, whole: true };
+  return { runs: closed(joinParagraphs([...start, ...text.slice(0, 1)])), paragraphs: named, whole: false };
 }
 
 // ---- src/publish/embeds.js

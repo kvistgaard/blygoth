@@ -218,9 +218,9 @@ test("without a link LinkedIn gets only the text, unless it is too long", async 
   await run(nolink("Read [this](https://a.example/x)."), NOW, ["linkedin"]);
   assert.equal(buffer.inputs[0].text, "Read this.");
   assert.equal(buffer.inputs[0].metadata, undefined);
-  assert.ok(!composeForBuffer("linkedin", nolink("a".repeat(3000)), page).hasLink);
+  assert.ok(!composeForBuffer("linkedin", nolink("a".repeat(3000)), page).hasCard);
   const long = composeForBuffer("linkedin", nolink("word ".repeat(700)), page);
-  assert.ok(long.hasLink && long.text.endsWith(`…\n\n${page}`));
+  assert.ok(long.hasCard && long.text.endsWith(`…\n\n${page}`));
 });
 
 test("a long text is a thread on X, with or without a link", async () => {
@@ -235,12 +235,12 @@ test("a long text is a thread on X, with or without a link", async () => {
   for (const part of thread) assert.ok(part.text.replaceAll("a.co", "x".repeat(23)).length <= 280);
   const linked = composeForBuffer("x", asCopy(post({ content_md: words }), "thread"), page).parts;
   assert.ok(linked[0].endsWith(`\n\n${page}`) && linked.slice(1).every((part) => !part.includes(page)));
-  assert.ok(composeForBuffer("x", nolink("word ".repeat(2000)), page).hasLink, "more than Buffer takes in one thread");
+  assert.ok(composeForBuffer("x", nolink("word ".repeat(2000)), page).hasCard, "more than Buffer takes in one thread");
 });
 
 test("the limit of X depends on the account", () => {
-  const { text, parts, hasLink } = composeForBuffer("x", nolink("word ".repeat(1000)), page, 25_000);
-  assert.deepEqual([text.length, parts, hasLink], [4999, undefined, false]);
+  const { text, parts, hasCard } = composeForBuffer("x", nolink("word ".repeat(1000)), page, 25_000);
+  assert.deepEqual([text.length, parts, hasCard], [4999, undefined, false]);
 });
 
 test("a copy without a link is not sent twice after a lost answer", async () => {

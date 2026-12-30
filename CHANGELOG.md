@@ -16,6 +16,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - The Obsidian template for a gap for AI has the same properties as the one for a note
 - A quote is cross-posted in quotation marks, or as a quote on Discord
+- A text written with AI is not cross-posted: a link to the post stands in its place
 - Two thin dashed lines show where a text written with AI starts and ends
 
 ## [0.2.0] – 2026-12-29

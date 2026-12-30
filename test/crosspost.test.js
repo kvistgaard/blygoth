@@ -62,7 +62,7 @@ test("long texts are cut to each network's limit", () => {
 
 test("a thread is announced by its opening, without its title", () => {
   const thread = post({ kind: "thread", content_md: "# On autonomy\n\nThe opening.\n\nThe rest." });
-  assert.deepEqual(composeForBluesky(thread, page, { withImages: false }), { text: "The opening.", title: "The opening." });
+  assert.deepEqual(composeForBluesky(thread, page, { withImages: false }), { text: "The opening.", title: "The opening.", hasCard: true });
   assert.equal(composeForMastodon(thread, page), `The opening.\n\n${page}`);
 });
 

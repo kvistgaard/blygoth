@@ -811,6 +811,7 @@ test("a gap is not published until it is filled, and what was asked for never is
   assert.match(item.content_html, /<div class="blyg-tk-gen">\n<p>It <strong>sums<\/strong> up\.<\/p>\n<ul>[\s\S]*<\/ul>\n<\/div>\n<p>After/);
   assert.deepEqual(item.generated, [{ sources: [{ id: ONE, version: 1 }, { id: TWO, version: 1 }], model: "claude-opus-5-6", at: "2026-12-22T12:00:00Z" }]);
   const page = await site.read(`t/${POST}/index.html`);
+  assert.match(page, /<meta property="og:description" content="Before\. After\.">/, "a preview has only the author's own text");
   assert.match(page, /Written with AI from <a [^>]*>Feeds need no server<\/a> and <a [^>]*>Feeds are old<\/a>, as stated by the author/);
   for (const name of [`t/${POST}/index.html`, "index.html", "feed.xml", `items/${POST}.json`]) {
     const text = await site.read(name);

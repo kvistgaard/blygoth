@@ -4,7 +4,7 @@ import { randomUUID } from "node:crypto";
 import { setTimeout as sleep } from "node:timers/promises";
 import { NetworkError, call } from "./http.js";
 import { LIMITS, THREAD_OPENING } from "./rules.js";
-import { graphemes, shorten, spellLinks, split, wordsFor } from "./text.js";
+import { cutWithLink, graphemes, isLinked, shorten, spellLinks, split, wordsFor } from "./text.js";
 import { isTraced, traceOf } from "./trace.js";
 
 const KEY_LIFETIME = 50 * 60 * 1000;
@@ -15,18 +15,23 @@ const roomIn = (limits) => limits.characters - limits.perUrl - 2;
 
 /** The texts of a post sent as a thread. The first has the link, if there is one. */
 export function partsForMastodon(item, page, limits = FALLBACK) {
-  const parts = split(spellLinks(wordsFor(item).runs), (part) => (part || item.noLink ? limits.characters : roomIn(limits)), measureOf(limits))
+  const { runs: words } = wordsFor(item);
+  const isOpen = item.noLink || isLinked(words);
+  const parts = split(spellLinks(words), (part) => (part || isOpen ? limits.characters : roomIn(limits)), measureOf(limits))
     .map((runs) => runs.map((run) => run.text).join(""));
-  if (item.noLink) return parts;
+  if (isOpen) return parts;
   return [parts[0] ? `${parts[0]}\n\n${page}` : page, ...parts.slice(1)];
 }
 
 export function composeForMastodon(item, page, limits = FALLBACK) {
   const words = wordsFor(item);
   const measure = measureOf(limits);
-  const room = roomIn(limits);
-  const { runs } = shorten(spellLinks(words.runs), words.whole ? room : Math.min(room, THREAD_OPENING), measure);
+  const runs = cutWithLink(words, (isOpen) => {
+    const room = isOpen ? limits.characters : roomIn(limits);
+    return shorten(spellLinks(words.runs), words.whole ? room : Math.min(room, THREAD_OPENING), measure).runs;
+  });
   const text = runs.map((run) => run.text).join("");
+  if (isLinked(runs)) return text;
   return text ? `${text}\n\n${page}` : page;
 }
 
@@ -79,7 +84,7 @@ export function mastodon({ server, token, visibility = "public", fetchImpl, wait
     name: "mastodon",
     canEdit: true,
     async prepare({ item, page, part = 0 }) {
-      return { key: randomUUID(), ...(item.noLink && !part ? traceOf(partsForMastodon(item, page, await readLimits())[0], page) : {}) };
+      return { key: randomUUID(), ...(item.asThread && !part ? traceOf(partsForMastodon(item, page, await readLimits())[0], page) : {}) };
     },
 
     /** How many posts a post sent as a thread takes. */

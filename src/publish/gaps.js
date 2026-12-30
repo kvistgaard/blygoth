@@ -50,6 +50,39 @@ export function fillGaps(source) {
 
 export const withoutPlaces = (text) => text.replaceAll(`${OPEN}\n`, "").replaceAll(`\n${CLOSE}`, "");
 
+const escaped = (text) => text.replace(/[\\^$.*+?()[\]{}|]/g, "\\$&");
+
+/**
+ * A post's Markdown with the address `home` on a line of its own in place of
+ * each passage by AI, or null if the passages are not found: then the file
+ * `body` was changed after the post was published.
+ */
+export function withoutPassages({ content_md, generated }, body, home) {
+  let filled;
+  try {
+    filled = fillGaps(body).text;
+  } catch (error) {
+    if (error instanceof PostError) return null;
+    throw error;
+  }
+  // Pictures have another address once they are published.
+  const wanted = filled.split(/(?<=!\[(?:[^\]\\]|\\.)*\]\()[^)\n]*(?=\))/).map(escaped).join("[^)\\n]*")
+    .replaceAll(`${OPEN}\n`, "(").replaceAll(`\n${CLOSE}`, ")").replace(/\n{2,}/g, "\\n{2,}");
+  const places = new RegExp(`^${wanted}(?=\\n|$)`, "d").exec(content_md)?.indices.slice(1) ?? [];
+  if (!places.length || places.length !== generated.length) return null;
+  const kept = [];
+  let from = 0;
+  for (const [start, end] of places) {
+    const before = content_md.slice(from, start).trim();
+    if (before || !kept.length) kept.push(before, home); // one link for two passages in a row
+    from = end;
+  }
+  return [...kept, content_md.slice(from).trim()].filter(Boolean).join("\n\n");
+}
+
+/** A post's HTML without its passages by AI, for places that cannot show the label. */
+export const htmlWithoutPassages = (html) => html.replace(/<div class="blyg-tk-gen">[\s\S]*?<\/div>\n?/g, "");
+
 const PASSAGE = /<div class="blyg-tk-gen">[\s\S]*?(?=<\/div>)/g;
 
 /**

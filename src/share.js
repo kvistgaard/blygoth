@@ -1,7 +1,7 @@
 // After publishing: once the public pages are up to date, post copies to the
 // networks chosen for each post and tell the blygs it mentions.
 import { setTimeout as sleep } from "node:timers/promises";
-import { parseItem } from "./blyg/item.js";
+import { pageOf, parseItem } from "./blyg/item.js";
 import { bluesky } from "./crosspost/bluesky.js";
 import { buffer } from "./crosspost/buffer.js";
 import { chainOf, crosspost } from "./crosspost/engine.js";
@@ -9,6 +9,7 @@ import { chosenChannels, discordChannels, unknownChannel } from "./crosspost/dis
 import { mastodon } from "./crosspost/mastodon.js";
 import { nostr } from "./crosspost/nostr.js";
 import { sendMentions } from "./mentions/send.js";
+import { withoutPassages } from "./publish/gaps.js";
 import { captionOf } from "./publish/html.js";
 import { heldItems } from "./publish/items.js";
 import { USUAL_COPIES } from "./crosspost/rules.js";
@@ -64,6 +65,18 @@ function withLinkWords(content, documents) {
   });
 }
 
+/**
+ * Other networks have no place for the label of a text by AI, so a copy has
+ * the link to the post in its place, and only the pictures of the author's part.
+ */
+function withoutAI(doc, post) {
+  if (!doc.generated || !post) return doc;
+  const home = pageOf(doc);
+  // A file that says something else by now cannot tell what is by AI: only the link is safe.
+  const content_md = withoutPassages(doc, post.body, home) ?? home;
+  return { ...doc, home, content_md, media: doc.media.filter(({ url }) => content_md.includes(url)) };
+}
+
 /** `documents` is what is published and `posts` what was written, both by id. */
 export async function share({ documents, posts, settings, clients, store, fetchUrl, isLive, now = Date.now() }) {
   const ledger = await store.read("copies", {});
@@ -75,13 +88,13 @@ export async function share({ documents, posts, settings, clients, store, fetchU
       const thread = post?.thread && documents.get(post.thread);
       const styleOn = (network) => {
         const [name] = network.split(":");
-        // Other networks have no place for the label of a text by AI, so they get the link to it.
-        return doc.generated ? "link" : post?.styles?.[name] ?? post?.copies ?? settings.copies?.[name] ?? USUAL_COPIES[name];
+        return post?.styles?.[name] ?? post?.copies ?? settings.copies?.[name] ?? USUAL_COPIES[name];
       };
       // The notes of a thread are sent by themselves; what else stands in it is a quote.
       const quotes = doc.transclusions?.some(({ id, origin }) => origin || posts.get(id)?.thread !== doc.id) ?? false;
+      const own = withoutAI(doc, post);
       return {
-        item: { ...doc, content_md: withLinkWords(doc.content_md, documents), language: post?.language ?? settings.language, quotes },
+        item: { ...own, content_md: withLinkWords(own.content_md, documents), language: post?.language ?? settings.language, quotes },
         styleOn,
         // A post whose file is gone is left alone.
         networks: post ? [...post.networks.filter((name) => name !== "discord"), ...chosenChannels(post, ledger[doc.id], clients)] : [],

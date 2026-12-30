@@ -4,7 +4,7 @@
 import { setTimeout as sleep } from "node:timers/promises";
 import { NetworkError, call } from "./http.js";
 import { LIMITS, THREAD_OPENING, onX, withSiteNames } from "./rules.js";
-import { shorten, spellLinks, split, titleOf, wordsFor } from "./text.js";
+import { cutWithLink, isLinked, shorten, spellLinks, split, titleOf, wordsFor } from "./text.js";
 import { isTraced, traceOf } from "./trace.js";
 
 const units = (text) => text.length;
@@ -42,7 +42,8 @@ const DELETE = `mutation ($input: DeletePostInput!) { deletePost(input: $input) 
   __typename ... on DeletePostSuccess { id } ... on MutationError { message } } }`;
 
 /**
- * The text of a copy, and `parts` if it is a thread. The link is left out only
+ * The text of a copy, and `parts` if it is a thread. `hasCard` says whether the
+ * link is at its end, where a link card fits. The link is left out only
  * where nothing else is: a text that does not fit is cut, and has the link.
  */
 export function composeForBuffer(name, item, page, characters = NETWORKS[name].characters) {
@@ -54,20 +55,26 @@ export function composeForBuffer(name, item, page, characters = NETWORKS[name].c
   const room = characters - measure({ text: page, href: page }) - 2;
   if (item.noLink || (item.asThread && mostParts > 1)) {
     const spelled = spellLinks(wordsFor(item).runs);
-    const parts = split(name === "x" ? withSiteNames(spelled) : spelled, (part) => (part || item.noLink ? characters : room), measure)
+    const isOpen = item.noLink || isLinked(spelled);
+    const parts = split(name === "x" ? withSiteNames(spelled) : spelled, (part) => (part || isOpen ? characters : room), measure)
       .map((part) => part.map((run) => run.text).join(""));
     if (parts[0] && parts.length <= mostParts) {
-      if (!item.noLink) parts[0] += `\n\n${page}`;
-      return { text: parts[0], title, hasLink: !item.noLink, ...(parts.length > 1 ? { parts } : {}) };
+      if (!isOpen) parts[0] += `\n\n${page}`;
+      return { text: parts[0], title, hasCard: parts[0].endsWith(page), ...(parts.length > 1 ? { parts } : {}) };
     }
   }
   const spelled = spellLinks(words.runs);
-  let limit = words.whole ? room : Math.min(room, THREAD_OPENING);
-  let { runs } = shorten(spelled, limit, measure);
-  // Cutting works in whole characters, some of which cost more than one.
-  while (size(runs) > room) ({ runs } = shorten(spelled, limit -= Math.max(1, Math.floor(limit / 50)), measure));
+  const runs = cutWithLink(words, (isOpen) => {
+    const most = isOpen ? characters : room;
+    let limit = words.whole ? most : Math.min(most, THREAD_OPENING);
+    let { runs: kept } = shorten(spelled, limit, measure);
+    // Cutting works in whole characters, some of which cost more than one.
+    while (size(kept) > most) ({ runs: kept } = shorten(spelled, limit -= Math.max(1, Math.floor(limit / 50)), measure));
+    return kept;
+  });
   const text = runs.map((run) => run.text).join("");
-  return { text: text ? `${text}\n\n${page}` : page, title, hasLink: true };
+  if (isLinked(runs)) return { text, title, hasCard: text.endsWith(page) };
+  return { text: text ? `${text}\n\n${page}` : page, title, hasCard: true };
 }
 
 /**
@@ -144,11 +151,11 @@ function client(name, { ask, read, wait, characters, findChannel }) {
     async create({ item, page, images }) {
       const { id } = await findChannel();
       const fitting = images.filter((image) => image.bytes.length <= (bytes[image.mime] ?? 0)).slice(0, most);
-      const { text, title, hasLink, parts } = composeForBuffer(name, item, page, characters);
+      const { text, title, hasCard, parts } = composeForBuffer(name, item, page, characters);
       // Buffer fetches the pictures itself. They cannot go together with a link card.
       const assets = fitting.map((image) => ({ image: { url: image.url, metadata: { altText: image.alt } } }));
       const metadata = parts ? { thread: parts.map((part, i) => ({ text: part, assets: i ? [] : assets })) }
-        : card && hasLink && !fitting.length ? { linkAttachment: { url: page, title } } : null;
+        : card && hasCard && !fitting.length ? { linkAttachment: { url: page, title } } : null;
       const { createPost: answer } = await ask(CREATE, {
         input: {
           channelId: id, text, schedulingType: "automatic", mode: "shareNow",

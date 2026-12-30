@@ -6,7 +6,7 @@ import { pageOf } from "../blyg/item.js";
 import { resolveUrl } from "../blyg/origin.js";
 import { NetworkError } from "./http.js";
 import { publicCopies } from "./names.js";
-import { wordsFor } from "./text.js";
+import { isLinked, wordsFor } from "./text.js";
 
 const MINUTE = 60_000;
 const FIRST_RETRY = 5 * MINUTE;
@@ -35,11 +35,13 @@ export function nextAction(item, copy, { selected, canEdit }) {
 /**
  * A post in the form that one network gets: "cut", "link", "thread" or
  * "nolink". Without a link nothing may be missing from the copy, so a post
- * that quotes another one, which stays on the blyg, keeps it.
+ * that quotes another one, which stays on the blyg, keeps it. A text by AI is
+ * missing from every copy, and has the link in its place whatever the style.
  */
 export function asCopy(item, style) {
   if (!style) return item;
-  const noLink = style === "nolink" && !item.quotes && wordsFor({ ...item, asThread: true }).runs.length > 0;
+  const { runs } = wordsFor({ ...item, asThread: true });
+  const noLink = style === "nolink" && (!item.quotes || isLinked(runs)) && runs.length > 0;
   return { ...item, asLink: style === "link", asThread: style === "thread" || noLink, noLink };
 }
 

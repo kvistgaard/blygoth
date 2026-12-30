@@ -31,6 +31,15 @@ export const bytesOf = (text) => new TextEncoder().encode(text).length;
 /** Both limits of Bluesky at once: a character counts for more when it takes over ten bytes. */
 export const onBluesky = (text) => Math.max(graphemes(text).length, bytesOf(text) * LIMITS.bluesky.characters / LIMITS.bluesky.bytes);
 
+/**
+ * On Bluesky a link needs no written address, so the site's name is enough. At
+ * the end it is left out where a link card (`hasCard`) follows.
+ */
+export const homeOnBluesky = (runs, hasCard) => {
+  const shown = hasCard && runs.at(-1)?.isHome ? runs.slice(0, runs.at(-2)?.text === "\n\n" ? -2 : -1) : runs;
+  return shown.map((run) => (run.isHome ? { ...run, text: new URL(run.href).host } : run));
+};
+
 /** X counts most scripts as 1, and emoji and the rest as 2. */
 const NARROW = /^[\u0000-\u10ff\u2000-\u200d\u2010-\u201f\u2032-\u2037]*$/;
 // X turns bare site names into links too, at the price of a full address.
@@ -52,8 +61,9 @@ export const withSiteNames = (runs) => runs.flatMap((run) => {
 const escapeText = (text) => text.replace(/[\\*_~`|<[\]]/g, "\\$&");
 
 /** Discord reads Markdown. Angle brackets keep it from adding a preview for every link. */
-function written({ text, href }) {
+function written({ text, href, isHome }) {
   if (!href) return escapeText(text);
+  if (isHome) return href;
   if (href === text) return `<${href}>`;
   // It shows a link as raw text if its label looks like an address.
   return text.includes("://") ? `${escapeText(text)} (<${href}>)` : `[${escapeText(text)}](<${href}>)`;

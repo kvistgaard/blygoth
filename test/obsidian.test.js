@@ -12,7 +12,7 @@ import { asCopy } from "../src/crosspost/engine.js";
 import { composeForMastodon, partsForMastodon } from "../src/crosspost/mastodon.js";
 import { composeForNostr } from "../src/crosspost/nostr.js";
 import { USUAL_COPIES } from "../src/crosspost/rules.js";
-import { fillGaps, withoutPlaces } from "../src/publish/gaps.js";
+import { fillGaps, withoutPassages, withoutPlaces } from "../src/publish/gaps.js";
 import { NETWORKS, keepTemplates, parsePost } from "../src/publish/sources.js";
 import { PLUGIN, buildPlugin } from "../scripts/obsidian.js";
 import { ID, ME } from "./helpers.js";
@@ -73,29 +73,34 @@ test("the plugin marks the places where blygoth cuts", () => {
     drawing: `${sentences(8)}\n\n[TK]\nDraw it, with [[b]]\n[= a-model, 2026-12-28T09:00:00Z]\n![A drawing](../pictures/a.png)\n[/TK]\n\n${sentences(30)}`,
     quote: `${sentences(5)}\n\n> ${sentences(5)}\n>\n> ${sentences(5)}\n> — Somebody\n\n${sentences(60)}`,
     "only a quote": `> ${"word ".repeat(150).trim()}`,
+    "by AI": `${sentences(4)}\n\n[TK]\nSum up\n[=]\n${sentences(20)}\n[/TK]\n\n${sentences(60)}\n\n[TK]\nAgain\n[=]\n${sentences(9)}\n[/TK]\n[TK]\nAnd again\n[=]\n${sentences(9)}\n[/TK]\n\n${sentences(30)}`,
+    "by AI later": `${sentences(20)}\n\n[TK]\nSum up\n[=]\n${sentences(20)}\n[/TK]`,
+    "by AI at first": `# A title\n\n[TK]\nSum up\n[=]\n${sentences(20)}\n[/TK]\n\n${sentences(70)}`,
     embed: `${sentences(8)}\n\n![[a drawing.png|What it shows]]\n\n${sentences(30)}`,
   };
   for (const [name, text] of Object.entries(texts)) {
     for (const style of [undefined, "cut", "thread", "no link"]) {
       const source = `---\nnetworks: ${NETWORKS.join(" ")}\ncopies: ${style ?? ""}\n---\n${text}\n`;
       const post = parsePost(ID.a, source);
-      const { text: filled } = fillGaps(post.body);
+      const { text: filled, passages } = fillGaps(post.body);
       const item = { id: ID.a, origin: ME, kind: post.kind ?? "fragment", content_md: withoutPlaces(filled) };
       const page = `${ME}${item.kind === "thread" ? "t" : "f"}/${ID.a}/`;
+      if (passages.length) Object.assign(item, { home: page, content_md: withoutPassages({ ...item, generated: passages }, post.body, page) });
       const shown = copiesOf(source);
       for (const network of NETWORKS) {
         const parts = sent(network, asCopy(item, post.copies ?? USUAL_COPIES[network]), page, name === "drawing" || name === "embed");
         const { says, cuts } = shown[network];
         const where = `${name}, ${style}, ${network}: ${says}`;
-        const isCut = parts.length === 1 && parts[0].includes("…");
+        // A cut right after the link in place of a text by AI has no dots.
+        const isCut = parts.length === 1 && (parts[0].includes("…") || (item.home && cuts.length === 1 && /(?:me\.example|\/)$/.test(parts[0]) && !parts[0].includes("few words.\n\nhttps")));
         assert.equal(cuts.length, isCut ? 1 : parts.length - 1, where);
         assert.equal(/ in (\d+) posts$/.exec(says)?.[1] ?? "1", String(parts.length), where);
         // The gap has nothing that a copy shows, and neither has the title.
-        const seen = (end) => bare(source.slice(source.indexOf("---\n", 4) + 4, end).replace(/\[TK\][\s\S]*?\[\/TK\]/, "").replace(/!\[\[.*\]\]/, "").replace(/^# .*/, ""));
+        const seen = (end) => bare(source.slice(source.indexOf("---\n", 4) + 4, end).replace(/\[TK\][\s\S]*?\[\/TK\]/g, "").replace(/!\[\[.*\]\]/, "").replace(/^# .*/, ""));
         const said = isCut ? [parts[0].replace(/…[\s\S]*/, "")] : parts;
         let before = "";
         for (const [i, at] of cuts.entries()) {
-          before += bare(said[i].replace(/\n\n(?:https:\S+|me\.example)$/, ""));
+          before += bare(said[i].replace(/(?:^A title\n\n|^|\n\n)(?:https:\S+|me\.example)(?=\n\n|$)/g, ""));
           // The cut may leave out the full stop before the ellipsis.
           assert.equal(seen(at).replace(/[.,;:]+$/, ""), before.replace(/[.,;:]+$/, ""), where);
         }
@@ -104,14 +109,15 @@ test("the plugin marks the places where blygoth cuts", () => {
   }
 });
 
-test("the plugin knows what a text by AI gets: only the title and the link", () => {
-  const post = (gap) => `---\nnetworks: bluesky\n---\nWords.\n\n${gap}\n`;
-  const isLink = (gap) => copiesOf(post(gap)).bluesky.says === "gets the title and the link";
-  assert.ok(isLink("[TK]\nSum up\n[=]\nText.\n[/TK]"));
-  assert.ok(isLink("[TK]\nNot filled yet\n[/TK]"));
-  assert.ok(!isLink("[TK]\nDraw\n[=]\n![A drawing](../pictures/a.png)\n[/TK]"));
-  assert.ok(!isLink("[TK]\nDraw\n[=]\n![[a.png]]\n[/TK]"));
-  assert.ok(!isLink("```\n[TK]\nSum up\n[=]\nText.\n[/TK]\n```"));
+test("the plugin counts a link in place of a text by AI", () => {
+  const says = (gap) => copiesOf(`---\nnetworks: bluesky\n---\nWords.\n\n${gap}\n\nMore.\n`).bluesky.says;
+  assert.equal(says("[TK]\nSum up\n[=]\nText.\n[/TK]"), "25 / 300");
+  assert.equal(says("[TK]\nNot filled yet\n[/TK]"), "25 / 300");
+  assert.equal(says("[TK]a[/TK]\n\n[TK]b[=]c[/TK]"), "25 / 300", "one link for two in a row");
+  assert.equal(says("[TK]\nDraw\n[=]\n![A drawing](../pictures/a.png)\n[/TK]"), "13 / 288");
+  assert.equal(says("[TK]\nDraw\n[=]\n![[a.png]]\n[/TK]"), "13 / 288");
+  assert.match(says("```\n[TK]\nSum up\n[=]\nText.\n[/TK]\n```"), /^4\d \/ 300$/);
+  assert.equal(copiesOf("---\nnetworks: bluesky\n---\nWords.\n[TK]a[/TK]").bluesky.says, "6 / 300", "the link card at the end takes no room");
 });
 
 test("the plugin follows the settings of a post and of the blyg", () => {

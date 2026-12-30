@@ -2,8 +2,8 @@
 // that key afterwards tells whether an interrupted attempt went through.
 import { randomInt } from "node:crypto";
 import { NetworkError, call } from "./http.js";
-import { LIMITS, onBluesky } from "./rules.js";
-import { shorten, split, titleOf, wordsFor } from "./text.js";
+import { LIMITS, homeOnBluesky, onBluesky } from "./rules.js";
+import { cutWithLink, isLinked, shorten, split, titleOf, wordsFor } from "./text.js";
 
 const { characters: TEXT_LIMIT, bytes: TEXT_BYTES } = LIMITS.bluesky;
 const IMAGE_BYTES = 1_000_000;
@@ -50,19 +50,30 @@ const weight = ({ text }) => onBluesky(text);
 
 /** The post as one text, or that `part` of it if it is sent as a thread. */
 export function composeForBluesky(item, page, { withImages, part = 0 }) {
-  const words = wordsFor(item);
+  const said = wordsFor(item);
+  // In several posts the link stands where the text by AI was, not in a card on the first.
+  const words = { ...said, runs: homeOnBluesky(said.runs, !withImages && (!item.asThread || said.runs.length === 1)) };
+  const hasCard = !withImages && (said.runs.length !== words.runs.length || !(item.noLink || isLinked(words.runs)));
   // With pictures there is no room for a link card, so the link goes in the text.
-  const link = withImages && !item.noLink ? [{ text: "\n\n" }, { text: new URL(page).host, href: page }] : [];
-  const room = TEXT_LIMIT - link.reduce((sum, run) => sum + run.text.length, 0);
+  const end = withImages && !item.noLink ? [{ text: "\n\n" }, { text: new URL(page).host, href: page }] : [];
+  const roomBefore = (link) => TEXT_LIMIT - link.reduce((sum, run) => sum + run.text.length, 0);
+  const title = titleOf(words.paragraphs) || new URL(page).host;
   if (item.asThread) {
+    const link = isLinked(words.runs) ? [] : end;
+    const room = roomBefore(link);
     const parts = split(words.runs, (index) => (index ? TEXT_LIMIT : room), weight);
-    return { ...richText([...parts[part], ...(part ? [] : link)]), title: titleOf(words.paragraphs) || new URL(page).host, count: parts.length };
+    return { ...richText([...parts[part], ...(part ? [] : link)]), title, hasCard, count: parts.length };
   }
-  let { runs } = shorten(words.runs, room);
-  for (let limit = room; Buffer.byteLength(richText([...runs, ...link]).text) > TEXT_BYTES; limit -= 20) {
-    ({ runs } = shorten(words.runs, limit));
-  }
-  return { ...richText([...runs, ...link]), title: titleOf(words.paragraphs) || new URL(page).host };
+  const runs = cutWithLink(words, (isOpen) => {
+    const link = isOpen ? [] : end;
+    const room = roomBefore(link);
+    let { runs: kept } = shorten(words.runs, room);
+    for (let limit = room; Buffer.byteLength(richText([...kept, ...link]).text) > TEXT_BYTES; limit -= 20) {
+      ({ runs: kept } = shorten(words.runs, limit));
+    }
+    return [...kept, ...link];
+  });
+  return { ...richText(runs), title, hasCard: hasCard || (!withImages && !isLinked(runs)) };
 }
 
 const fittingOf = (images) => images.filter((image) => image.bytes.length <= IMAGE_BYTES).slice(0, IMAGE_COUNT);
@@ -135,13 +146,13 @@ export function bluesky({ handle, appPassword, service = "https://bsky.social", 
         });
         uploaded.push({ alt: image.alt, image: data.blob });
       }
-      const { title, count, ...words } = composeForBluesky(item, page, { withImages: fitting.length > 0, part });
+      const { title, count, hasCard, ...words } = composeForBluesky(item, page, { withImages: fitting.length > 0, part });
       const record = {
         $type: COLLECTION, ...words, createdAt: new Date().toISOString(),
         ...(item.language ? { langs: [item.language] } : {}),
         ...(replyTo ? { reply: replyTo } : {}),
         ...(uploaded.length ? { embed: { $type: "app.bsky.embed.images", images: uploaded } }
-          : part || item.noLink ? {}
+          : part || !hasCard ? {}
             : { embed: { $type: "app.bsky.embed.external", external: { uri: page, title, description: "" } } }),
       };
       await authorised("com.atproto.repo.createRecord", {

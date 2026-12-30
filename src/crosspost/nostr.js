@@ -5,7 +5,7 @@ import { createHash } from "node:crypto";
 import { schnorr } from "../vendor/noble-secp256k1.js";
 import { NetworkError } from "./http.js";
 import { LIMITS, THREAD_OPENING } from "./rules.js";
-import { graphemes, shorten, spellLinks, wordsFor } from "./text.js";
+import { graphemes, isLinked, shorten, spellLinks, wordsFor } from "./text.js";
 import { isTraced, traceOf } from "./trace.js";
 
 /** Among those that Primal uses unless told otherwise. */
@@ -47,7 +47,7 @@ export function composeForNostr(item, page, images = []) {
   const { runs } = shorten(spellLinks(words.runs), words.whole ? CHARACTERS : THREAD_OPENING);
   const text = runs.map((run) => run.text).join("").replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g, "");
   return {
-    content: [text, images.map(({ url }) => url).join("\n"), !isWhole && page].filter(Boolean).join("\n\n"),
+    content: [text, images.map(({ url }) => url).join("\n"), !isWhole && !isLinked(runs) && page].filter(Boolean).join("\n\n"),
     tags: images.map(({ url, mime, alt }) => ["imeta", `url ${url}`, `m ${mime}`, ...(alt ? [`alt ${alt}`] : [])]),
   };
 }
