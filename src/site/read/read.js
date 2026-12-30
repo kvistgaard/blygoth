@@ -10,7 +10,7 @@ const TRIES = 5;
 const FEED_HTML_LIMIT = 20_000;
 
 const $ = (id) => document.getElementById(id);
-const { repository: REPOSITORY } = document.querySelector("main").dataset;
+const { repository: REPOSITORY, directory: DIRECTORY } = document.querySelector("main").dataset;
 const KEY = `blygoth-key:${REPOSITORY}`;
 const JOBS = `blygoth-jobs:${REPOSITORY}`;
 const WISHES = `blygoth-saves:${REPOSITORY}`;
@@ -20,6 +20,8 @@ const SAVED_AT_ONCE = 100;
 let timeline = null;
 let saved = null;
 let onlySaved = false;
+let finding = false;
+let directory = null;
 let count = PER_PAGE;
 let asked = null;
 
@@ -252,16 +254,66 @@ function showPosts() {
   const entries = listed();
   $("posts").replaceChildren(...entries.slice(0, count).map(article));
   if (!entries.length) $("posts").append(make("p", null, onlySaved ? "You have not saved any posts yet." : "There are no posts yet."));
-  $("older").hidden = entries.length <= count;
-  $("all").setAttribute("aria-pressed", !onlySaved);
-  $("saved").setAttribute("aria-pressed", onlySaved);
+  $("older").hidden = finding || entries.length <= count;
+  $("posts").hidden = finding;
+  $("directory").hidden = !finding;
+  $("all").setAttribute("aria-pressed", !onlySaved && !finding);
+  $("saved").setAttribute("aria-pressed", onlySaved && !finding);
+  $("find").setAttribute("aria-pressed", finding);
   showSaved();
 }
 
 function choose(which) {
   onlySaved = which;
+  finding = false;
   count = PER_PAGE;
   showPosts();
+}
+
+// Blygs to follow, from the directory of Blygger. The idea is Discover in
+// Blygger Studio (https://github.com/blygger/blygger-studio).
+
+/** One spelling for an address, to see whether two are the same. */
+const spelled = (address) => webAddress(address)?.replace(/^https?:\/\/(www\.)?/i, "").replace(/\/+$/, "").toLowerCase();
+
+async function find() {
+  finding = true;
+  showPosts();
+  if (directory) return;
+  $("blygs").replaceChildren(make("li", null, "Opening the list…"));
+  try {
+    const response = await fetch(DIRECTORY, { credentials: "omit" });
+    if (!response.ok) throw new Error(`blygger.com answered ${response.status}`);
+    const own = spelled(new URL("../", location.href).href);
+    directory = (await response.json()).blygs.filter(({ origin }) => webAddress(origin) && spelled(origin) !== own);
+    showDirectory();
+  } catch {
+    directory = null;
+    $("blygs").replaceChildren(make("li", null, "The list on blygger.com could not be opened. Please try again later."));
+  }
+}
+
+function showDirectory() {
+  if (!directory || !timeline) return;
+  const followed = new Set((timeline.following ?? []).map(({ address }) => spelled(address)));
+  const jobs = new Map(readJobs().map((job) => [job.address, job]));
+  $("blygs").replaceChildren(...directory.map(({ origin, title, feed, author, activity }) => {
+    const name = String(title || new URL(origin).host);
+    const about = make("span", "small");
+    if (author?.name && !name.includes(author.name)) about.append(`${author.name}. `);
+    if (Date.parse(activity?.lastPost)) about.append("Last post: ", days.format(new Date(activity.lastPost)).replace("Sept", "Sep"));
+    const words = make("div", null, link(origin, name), about);
+    const job = jobs.get(origin);
+    if (followed.has(spelled(origin)) || followed.has(spelled(feed))) return make("li", null, words, make("span", "small", "You follow it"));
+    if (job && !job.state) return make("li", null, words, make("span", "small", "Adding…"));
+    if (job?.state && job.state !== "done") about.append(make("span", "problem", "It could not be added. The reason is at the top of the page."));
+    const follow = button("Follow", () => {
+      saveJobs(readJobs().filter((old) => old.address !== origin));
+      addJob({ address: origin, name });
+    });
+    follow.setAttribute("aria-label", `Follow ${name}`);
+    return make("li", null, words, follow);
+  }));
 }
 
 function showFollowed() {
@@ -288,6 +340,7 @@ function showFollowed() {
 async function load() {
   const [newest] = await Promise.all([stored("timeline"), loadSaved()]);
   const isSame = JSON.stringify(newest) === JSON.stringify(timeline);
+  const isFirst = !timeline;
   timeline = newest;
   tell("");
   $("key").hidden = true;
@@ -296,6 +349,8 @@ async function load() {
   if (isSame) return showSaved();
   showPosts();
   showFollowed();
+  showDirectory();
+  if (isFirst && !timeline.following?.length) find();
 }
 
 // Messages and mistakes.
@@ -342,6 +397,7 @@ function showJobs() {
     if (job.state) item.append(" ", button("OK", () => removeJob(job.id)));
     return item;
   }));
+  showDirectory();
 }
 
 const pause = (ms) => new Promise((done) => { setTimeout(done, ms); });
@@ -486,6 +542,7 @@ $("yes").addEventListener("click", () => answered(true));
 $("no").addEventListener("click", () => answered(false));
 $("all").addEventListener("click", () => choose(false));
 $("saved").addEventListener("click", () => choose(true));
+$("find").addEventListener("click", find);
 $("older").addEventListener("click", () => {
   const entries = listed();
   $("posts").append(...entries.slice(count, count + PER_PAGE).map(article));

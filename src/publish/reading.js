@@ -6,11 +6,13 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { escapeHtml } from "./html.js";
 import { GENERATOR } from "./feed.js";
+import { DIRECTORY } from "../mentions/watch.js";
 
 const SITE = path.join(path.dirname(fileURLToPath(import.meta.url)), "../site/read");
 export const FOLDER = "read";
-// The page holds a key: it runs only its own scripts, and talks only to GitHub.
-const POLICY = "default-src 'none'; connect-src https://api.github.com; img-src 'self' https:; media-src https:; style-src 'self'; script-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'none'";
+// The page holds a key: it runs only its own scripts, and talks only to GitHub
+// and, without the key, to the directory of blygs.
+const POLICY = `default-src 'none'; connect-src https://api.github.com ${DIRECTORY}; img-src 'self' https:; media-src https:; style-src 'self'; script-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'none'`;
 
 /** GitHub's form for a new key, filled in as far as an address can do that. */
 function newKeyAddress(repository) {
@@ -53,7 +55,7 @@ function html(settings) {
 <h1 class="site-name">Reading</h1>
 <p class="back"><a href="../">${title}</a></p>
 </div></div>
-<main data-repository="${repository}">
+<main data-repository="${repository}" data-directory="${DIRECTORY}">
 <noscript><p>This page needs scripts.</p></noscript>
 <div id="ready" hidden>
 <div class="notes"><p id="message" role="status"></p><ul id="jobs" aria-live="polite"></ul></div>
@@ -88,7 +90,11 @@ function html(settings) {
 <p><button id="forget" type="button" class="action">Remove the key from this browser</button></p>
 <p class="small">You can delete it for good in <a href="https://github.com/settings/personal-access-tokens" target="_blank" rel="noopener">your settings on GitHub</a>.</p>
 </details>
-<p class="views"><button id="all" type="button">All posts</button><button id="saved" type="button">Saved</button></p>
+<p class="views"><button id="all" type="button">All posts</button><button id="saved" type="button">Saved</button><button id="find" type="button">Find blygs</button></p>
+<section id="directory" class="reading-tools" hidden>
+<p>These blygs are listed on <a href="https://blygger.com/" target="_blank" rel="noopener">blygger.com</a>, the most active first. Click a name to look at a blyg.</p>
+<ul id="blygs"></ul>
+</section>
 <div id="posts"></div>
 <p><button id="older" type="button" class="action" hidden>Older posts</button></p>
 </div>

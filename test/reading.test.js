@@ -139,6 +139,10 @@ test("the reading page in a browser", { skip: !chromium && "Playwright is not in
     const url = new URL(request.url());
     const headers = { "access-control-allow-origin": "*", "access-control-allow-headers": "authorization, content-type" };
     const json = (body, status = 200) => route.fulfill({ status, headers, json: body });
+    if (url.host === "blygger.com") {
+      assert.equal(await request.headerValue("authorization"), null);
+      return github.directory ? json({ blygs: github.directory }) : json({}, 503);
+    }
     if (url.host !== "api.github.com") return route.abort();
     if (request.method() === "OPTIONS") return route.fulfill({ status: 204, headers });
     if ((await request.headerValue("authorization")) !== "Bearer github_pat_good") return json({}, 401);
@@ -252,6 +256,33 @@ test("the reading page in a browser", { skip: !chromium && "Playwright is not in
     await page.getByText("You follow New site.").waitFor();
     assert.deepEqual(github.dispatched, Array(2).fill({ address: "https://site.example/post?id=1" }));
     assert.equal(await page.locator("#followed li").count(), 2);
+  });
+
+  await t.test("lists the blygs of the directory, and follows one with a click", async () => {
+    await page.click("#find");
+    await page.getByText("could not be opened").waitFor();
+    github.directory = [
+      { origin: "https://new.example/", title: "New site", feed: null },
+      { origin: "https://www.news.example/", title: "News blyg", feed: "https://news.example/rss" },
+      { origin: "https://ada.example/blyg/", title: "<b>Notes</b>", author: { name: "Ada" }, activity: { lastPost: "2026-12-20T10:00:00Z" } },
+      { origin: "javascript:window.hacked=1", title: "Bad" },
+      { origin: new URL("../", home).href, title: "My blyg" },
+    ];
+    await page.click("#find");
+    const rows = page.locator("#blygs li");
+    await rows.nth(2).waitFor();
+    assert.deepEqual(await rows.allTextContents(), ["New siteYou follow it", "News blygYou follow it", "<b>Notes</b>Ada. Last post: 20 Dec 2026Follow"]);
+    assert.equal(await page.locator("#posts").isVisible(), false);
+    github.dispatched.length = 0;
+    github.outcomes = ["failure"];
+    await page.getByLabel("Follow <b>Notes</b>").click();
+    await rows.nth(2).getByText("It could not be added.").waitFor();
+    assert.deepEqual(github.dispatched, [{ address: "https://ada.example/blyg/" }]);
+    await page.getByText("OK", { exact: true }).last().click();
+    await page.click("#all");
+    assert.equal(await page.locator("#directory").isVisible(), false);
+    assert.equal(await page.locator("article").count(), 3);
+    await clean();
   });
 
   await t.test("takes what Android shares, and says when nothing was found", async () => {
