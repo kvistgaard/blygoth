@@ -1,9 +1,9 @@
 {
   "id": "blygoth",
   "name": "blygoth",
-  "version": "0.6.4",
+  "version": "0.7.8",
   "minAppVersion": "1.5.0",
-  "description": "Names a new note in posts by date and time, however it is made, opens the choice of templates, lets you find a new thread by its title, and counts what each network gets.",
+  "description": "Names a new note in posts by date and time, however it is made, opens the choice of templates, lets you find a new thread by its title, counts what each network gets, and fills a gap with Claude Code when you ask.",
   "author": "blygoth",
   "isDesktopOnly": false
 }

@@ -9,7 +9,10 @@
 // While you write, the bar at the bottom counts what goes to each network of
 // the post, and a mark in the text shows where a copy is cut.
 //
-// Nothing is sent anywhere.
+// A gap for an AI has a button that fills it. Then, and only then, something is
+// sent: the request, the posts named in it and this post go to Claude, through
+// the Claude Code that the author has installed and signed in to. When the
+// request needs facts, Claude searches the web for them.
 //
 // This is the source. `node scripts/obsidian.js` puts it, with the parts of
 // blygoth that it imports, into the template as one file, which Obsidian needs.
@@ -17,8 +20,10 @@ import { LIMITS, THREAD_OPENING, USUAL_COPIES, asDiscordMarkdown, homeOnBluesky,
 import { TARGET, cutWithLink, graphemes, isLinked, shorten, split, wordsFor } from "../crosspost/text.js";
 import { changeEmbeds, embedsAsMarkdown } from "../publish/embeds.js";
 import { ANSWER, GAP, isPictures, withoutCode } from "../publish/gap-marks.js";
+import { locateClaude, pathFromRegistry } from "./claude.js";
+import { answerIn, changesFor, examplesFrom, gapsIn, readable, requestFor, signed, sourcesOf, stepIn } from "./fill.js";
 
-const { MarkdownView, Plugin, TFile, debounce, editorInfoField, moment } = require("obsidian");
+const { MarkdownView, Notice, Platform, Plugin, TFile, debounce, editorInfoField, moment } = require("obsidian");
 const { Decoration, ViewPlugin, WidgetType } = require("@codemirror/view");
 
 // Outside a folder too: that is where Obsidian puts it without the setting for new notes.
@@ -30,6 +35,19 @@ module.exports = class extends Plugin {
   onload() {
     this.bar = this.addStatusBarItem();
     this.registerEditorExtension(marksFor(this));
+    this.busy = new Map();
+    if (Platform.isDesktopApp) {
+      this.registerEditorExtension(buttonsFor(this));
+      this.addCommand({
+        id: "fill-gap",
+        name: "Fill the gap with AI",
+        editorCheckCallback: (checking, editor, { file }) => {
+          const gap = file?.path.startsWith("posts/") && gapAt(editor.getValue(), editor.posToOffset(editor.getCursor()));
+          if (gap && !checking) this.fill(file, gap);
+          return Boolean(gap);
+        },
+      });
+    }
     // While Obsidian starts, it reports every file as new.
     this.app.workspace.onLayoutReady(() => {
       this.registerEvent(this.app.vault.on("create", (file) => this.welcome(file)));
@@ -124,6 +142,81 @@ module.exports = class extends Plugin {
     const copies = view instanceof MarkdownView && this.copiesOf(view.file, view.getViewData());
     const counts = copies && copies.map(({ label, says }) => `${label} ${says}`).join(" · ");
     this.bar.setText(counts === "" ? "No network chosen" : counts || "");
+  }
+
+  /** Lets Claude write the passage of a gap, and puts it into the post. */
+  async fill(file, { asked, written, index }) {
+    const key = keyOf(file, index);
+    if (this.busy.has(key)) return;
+    try {
+      if (!asked) throw new Error("Write between [TK] and [/TK] what you want");
+      const text = this.viewOf(file)?.editor.getValue() ?? await this.app.vault.read(file);
+      const gap = gapsIn(text).find((one) => one.asked === asked && one.written === written);
+      if (!gap) return;
+      const sources = await Promise.all(sourcesOf(asked).map((name) => this.sourceFor(name, file)));
+      const progress = new Progress();
+      this.setBusy(key, progress);
+      const answer = answerIn(await askClaude(requestFor(text, gap, sources, await this.examplesFor(file)), (step) => progress.goTo(step)));
+      const at = new Date().toISOString().replace(/\.\d+Z$/, "Z");
+      if (!await this.write(file, gap, { ...answer, at })) {
+        await navigator.clipboard.writeText(signed({ ...answer, at }));
+        new Notice("The gap has changed in the meantime. The text for it is in the clipboard. Paste it with its first line, [= …], between your request and [/TK]. That line tells blygoth that AI wrote the text.", 0);
+      }
+    } catch (error) {
+      new Notice(`The gap is not filled. ${error.message}`, 0);
+    } finally {
+      this.setBusy(key, null);
+    }
+  }
+
+  /** In the file, also when the post is open: the editor does not let a plugin change its settings. */
+  async write(file, sent, answer) {
+    await this.viewOf(file)?.save();
+    let isWritten = false;
+    await this.app.vault.process(file, (text) => {
+      const changes = changesFor(text, sent, answer);
+      isWritten = Boolean(changes);
+      // From the end, so that the places before it stay right.
+      return (changes ?? []).reverse().reduce((whole, { from, to, text: words }) => whole.slice(0, from) + words + whole.slice(to), text);
+    });
+    return isWritten;
+  }
+
+  /** What a named post says. A thread is its opening and its published notes. */
+  async sourceFor(name, from) {
+    const { metadataCache, vault } = this.app;
+    if (!name) throw new Error("Name a post between [[ and ]], or take them out");
+    const file = metadataCache.getFirstLinkpathDest(name, from.path);
+    if (!file?.path.startsWith("posts/")) throw new Error(`There is no post “${name}”`);
+    const notes = vault.getMarkdownFiles().filter((other) => {
+      const { thread, state } = metadataCache.getFileCache(other)?.frontmatter ?? {};
+      const [, target] = /^\[\[([^\]|#]+)/.exec(typeof thread === "string" ? thread : "") ?? [];
+      return target && state === "publish" && other !== from && metadataCache.getFirstLinkpathDest(target, other.path) === file;
+    }).sort((a, b) => a.path.localeCompare(b.path));
+    const texts = await Promise.all([file, ...notes].map(async (one) => readable(await vault.cachedRead(one))));
+    return { name, text: texts.join("\n\n") };
+  }
+
+  /** How the author writes: the published posts that were changed last. */
+  async examplesFor(from) {
+    const { metadataCache, vault } = this.app;
+    const posts = vault.getMarkdownFiles()
+      .filter((file) => file !== from && file.path.startsWith("posts/") && metadataCache.getFileCache(file)?.frontmatter?.state === "publish")
+      .sort((a, b) => b.stat.mtime - a.stat.mtime);
+    return examplesFrom(await Promise.all(posts.slice(0, 40).map((file) => vault.cachedRead(file))));
+  }
+
+  viewOf(file) {
+    const views = this.app.workspace.getLeavesOfType("markdown").map(({ view }) => view);
+    return views.find((view) => view instanceof MarkdownView && view.file === file);
+  }
+
+  setBusy(key, progress) {
+    this.busy.get(key)?.stop();
+    if (progress) this.busy.set(key, progress);
+    else this.busy.delete(key);
+    // The buttons are drawn again at any change of the editor, also an empty one.
+    for (const { view } of this.app.workspace.getLeavesOfType("markdown")) view.editor?.cm?.dispatch({});
   }
 
   freeName() {
@@ -223,6 +316,157 @@ class Cut extends WidgetType {
     mark.setAttribute("aria-label", "A copy is cut here");
     return mark;
   }
+}
+
+/** By its place among the gaps, so that the author can change the request while Claude writes. */
+const keyOf = (file, index) => `${file.path}\n${index}`;
+
+/** The gap at a place in the text, or the only one. */
+function gapAt(text, place) {
+  const gaps = gapsIn(text);
+  return gaps.find(({ from, to }) => from <= place && place <= to) ?? (gaps.length === 1 ? gaps[0] : null);
+}
+
+/** A button after each `[/TK]`. */
+function buttonsFor(plugin) {
+  return ViewPlugin.fromClass(class {
+    constructor(view) {
+      this.draw(view);
+    }
+
+    update({ view }) {
+      this.draw(view);
+    }
+
+    draw({ state }) {
+      const file = state.field(editorInfoField, false)?.file;
+      const gaps = file?.path.startsWith("posts/") ? gapsIn(state.doc.toString()) : [];
+      this.decorations = Decoration.set(gaps.map((gap) => Decoration.widget({ widget: new FillButton(plugin, file, gap), side: 1 }).range(gap.to)));
+    }
+  }, { decorations: (buttons) => buttons.decorations });
+}
+
+/** What Claude is doing, and for how long, on the buttons of its gap. */
+class Progress {
+  constructor() {
+    Object.assign(this, { step: "Starting", since: Date.now(), buttons: new Set() });
+    this.clock = setInterval(() => this.show(), 1000);
+  }
+
+  goTo(step) {
+    this.step = step;
+    this.show();
+  }
+
+  showOn(button) {
+    this.buttons.add(button);
+    this.show();
+  }
+
+  show() {
+    const seconds = Math.floor((Date.now() - this.since) / 1000);
+    const text = `${this.step}… ${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
+    for (const button of this.buttons) button.setText(text);
+  }
+
+  stop() {
+    clearInterval(this.clock);
+  }
+}
+
+class FillButton extends WidgetType {
+  constructor(plugin, file, gap) {
+    super();
+    Object.assign(this, { plugin, file, gap, progress: plugin.busy.get(keyOf(file, gap.index)) });
+  }
+
+  eq({ file, gap, progress }) {
+    return file === this.file && progress === this.progress && gap.index === this.gap.index && gap.asked === this.gap.asked && gap.written === this.gap.written;
+  }
+
+  toDOM() {
+    const button = createEl("button", { cls: "blygoth-fill", text: this.gap.written ? "Write again" : "Fill with AI" });
+    button.disabled = Boolean(this.progress);
+    this.progress?.showOn(button);
+    // The cursor stays where it is.
+    button.addEventListener("mousedown", (event) => event.preventDefault());
+    button.addEventListener("click", () => this.plugin.fill(this.file, this.gap));
+    return button;
+  }
+
+  ignoreEvent() {
+    return true;
+  }
+}
+
+/** Where the installers of Claude Code put it. Obsidian does not always know the PATH of the terminal. */
+function findClaude() {
+  const isWindows = process.platform === "win32";
+  const { file, looked } = locateClaude({
+    env: process.env, home: require("os").homedir(), isWindows, fresh: isWindows ? freshPath() : "", fs: require("fs"), path: require("path"),
+  });
+  if (!file) throw new Error(`Claude Code was not found on this computer. Looked in: ${looked.join(", ")}`);
+  return file;
+}
+
+/** The PATH that a new terminal on Windows gets. */
+function freshPath() {
+  const { execFileSync } = require("child_process");
+  return ["HKCU\\Environment", "HKLM\\SYSTEM\\CurrentControlSet\\Control\\Session Manager\\Environment"].map((key) => {
+    try {
+      return pathFromRegistry(execFileSync("reg", ["query", key, "/v", "Path"], { encoding: "utf8", windowsHide: true, timeout: 5000, stdio: ["ignore", "pipe", "ignore"] }), process.env);
+    } catch {
+      return "";
+    }
+  }).join(";");
+}
+
+/** One question to Claude Code. It can search the web and read pages there, but not read or change anything on the computer. */
+function askClaude(request, onStep) {
+  const { spawn, execFile } = require("child_process");
+  const { tmpdir } = require("os");
+  return new Promise((done, fail) => {
+    const file = findClaude();
+    // Windows runs a .cmd file, which npm and others make, only through its shell. None of these words needs more than quotes there.
+    const isScript = /\.cmd$/i.test(file);
+    const words = [
+      "--print", "--output-format", "stream-json", "--verbose", "--include-partial-messages", "--tools", "WebSearch,WebFetch", "--allowedTools", "WebSearch,WebFetch", "--strict-mcp-config", "--setting-sources", "user",
+      "--disable-slash-commands", "--no-session-persistence", "--system-prompt", "You write a missing passage of a blog post in the voice of its author. What you write becomes part of the post and is not a reply to anyone.",
+    ];
+    const claude = spawn(isScript ? `"${file}"` : file, isScript ? words.map((word) => `"${word}"`) : words, {
+      cwd: tmpdir(), windowsHide: true, shell: isScript,
+    });
+    const limit = setTimeout(() => {
+      // With a shell in between, ending only the shell would leave Claude at work.
+      if (isScript) execFile("taskkill", ["/pid", String(claude.pid), "/t", "/f"], { windowsHide: true }, () => {});
+      else claude.kill();
+      fail(new Error("Claude took longer than ten minutes"));
+    }, 10 * 60 * 1000);
+    let output = "";
+    let line = "";
+    let trouble = "";
+    claude.stdout.setEncoding("utf8").on("data", (part) => {
+      output += part;
+      const lines = (line + part).split("\n");
+      line = lines.pop();
+      for (const one of lines) {
+        const step = stepIn(one);
+        if (step) onStep(step);
+      }
+    });
+    claude.stderr.setEncoding("utf8").on("data", (part) => { trouble += part; });
+    claude.on("error", (error) => {
+      clearTimeout(limit);
+      fail(error);
+    });
+    claude.on("close", (code) => {
+      clearTimeout(limit);
+      if (output.trim()) done(output);
+      else fail(new Error(trouble.trim().slice(0, 300) || `Claude Code ended with the code ${code}`));
+    });
+    claude.stdin.on("error", () => {}); // The reason is told at the close.
+    claude.stdin.end(request);
+  });
 }
 
 // What the networks get, by the rules of src/crosspost.

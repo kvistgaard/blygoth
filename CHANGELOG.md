@@ -13,14 +13,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A text written with AI can name the web pages it draws on
 - The page of a note in a thread links to the thread
 - The reading page lists the blygs on blygger.com, each with a button to follow it
+- A button in Obsidian that fills a gap for AI, with Claude Code on your own computer
 
 ### Changed
 
-- The Obsidian template for a gap for AI has the same properties as the one for a note
 - A quote is cross-posted in quotation marks, or as a quote on Discord
 - A text written with AI is not cross-posted: a link to the post stands in its place
 - Two thin dashed lines show where a text written with AI starts and ends
 - On a wide screen, the words about a text written with AI always stand beside it
+- The Obsidian template for a gap for AI is now a whole note, which can also go into a thread
 
 ### Fixed
 

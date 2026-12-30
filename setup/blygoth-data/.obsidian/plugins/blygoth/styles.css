@@ -5,3 +5,11 @@
   font-size: var(--font-ui-smaller);
   user-select: none;
 }
+
+/* The button that fills a gap for an AI. */
+.blygoth-fill {
+  height: auto;
+  margin-inline-start: 8px;
+  padding: 2px 10px;
+  font-size: var(--font-ui-smaller);
+}
