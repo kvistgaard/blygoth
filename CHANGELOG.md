@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Search in the user guide
+
 ### Changed
 
 - The Obsidian template for a gap for AI has the same properties as the one for a note

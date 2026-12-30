@@ -5,6 +5,7 @@ import { readFile, readdir } from "node:fs/promises";
 import path from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
+import { find } from "../docs/assets/search.js";
 import { buildPages } from "../src/publish/pages.js";
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -69,6 +70,20 @@ test("pictures of Obsidian show its present settings", async () => {
   const now = hash.digest("hex").slice(0, 16);
   assert.equal((await read(DOCS, "assets/pictures/taken-with.txt")).trim(), now,
     `The Obsidian settings or templates have changed. Look at docs/assets/pictures/obsidian-*.png, take new ones if they differ, and write ${now} into taken-with.txt`);
+});
+
+test("the search of the guide finds what readers may type", () => {
+  const parts = [["Hoppers", "A list of posts on one subject"], ["Withdraw a post", "Its page says so"], ["Pictures", "Shopping for a pin"], ["Try it", "Cross-posting to X"]]
+    .map(([title, text]) => ({ page: "Guide", title, text, url: title }));
+  const first = (query) => find(parts, query).found.map(({ title }) => title)[0];
+  assert.equal(first("hopper"), "Hoppers");
+  assert.equal(first("How do I delete a post?"), "Withdraw a post");
+  assert.equal(first("photos"), "Pictures");
+  assert.equal(first("crossposting"), "Try it");
+  assert.equal(first("twitter"), "Try it");
+  assert.equal(first("("), undefined);
+  assert.deepEqual(find(parts, "hopp").found.length, 1);
+  assert.equal(first("xyz"), undefined);
 });
 
 test("every page of the guide is in the menu once", async () => {

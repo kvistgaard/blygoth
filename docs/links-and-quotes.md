@@ -176,7 +176,10 @@ One paragraph that sums up [[first post]] and [[second post]]
 [/TK]
 ```
 
-In Obsidian, insert the template **Gap for AI**.
+In Obsidian, insert the template **Gap for AI**. You can use it in two ways:
+
+- **In a new, empty note.** It makes a complete draft, with the settings at the top and the gap below them.
+- **In a post that you have begun.** Click where the gap belongs before you insert it. What you have filled in at the top stays, such as the networks. Only `state` becomes `draft`, also in a post that is already online. The version that is online stays there until you write `publish` again.
 
 A post with an empty gap is not published, so you can't forget it.
 
