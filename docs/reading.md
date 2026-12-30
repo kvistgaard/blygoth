@@ -7,7 +7,11 @@
 
 ## Follow and read
 
-You can follow other blygs, and any site that has an RSS or Atom feed. A *feed* is a file in which a site lists its new posts for other programs. Blygoth collects these posts every few hours, and you read them on your *reading page*, a page of your blyg that only you can open.
+A *feed* is a file in which a site lists its new posts for other programs. The usual kind is called RSS, and every blyg has one. So you can follow a blyg with any RSS reader. If you already use one, you can stay with it: it shows the posts of a blyg like those of any other site.
+
+Blygoth has a reader too, your *reading page*. It is a page of your blyg that only you can open. It is not only for blygs: you can follow any site there that has an RSS or Atom feed. Blygoth collects the new posts every few hours.
+
+With blygs, your reading page does more than an ordinary reader. You can quote a post in a response with one click. A post that changes, or a thread that grows, is there once, in its newest version, while other readers usually list it again each time. And a post that its author withdraws disappears.
 
 If you have no reading page yet, [prepare it](#prepare-your-reading-page) first. You do this once.
 
