@@ -128,6 +128,7 @@ What a post says counts more than `settings.json`, and in a post a line for one 
 - `thread` and `no link` make several posts on Bluesky, Mastodon and X. The other networks get one post.
 - Blygoth divides a long text between paragraphs or sentences where it can. The pictures are in the first post.
 - A quote is sent in quotation marks, and on Discord as a quote. See [How a quote is cross-posted](links-and-quotes.md#how-a-quote-is-cross-posted).
+- A text written by AI is not sent. A link to the post stands in its place, also with `no link`. See [How a post with AI text is cross-posted](links-and-quotes.md#how-a-post-with-ai-text-is-cross-posted).
 - With `no link`, words that you linked stay in the copy without their link. An address that you wrote out stays.
 - With `no link`, the copy gets the link after all if something is missing from it: if the text doesn't fit, for example on LinkedIn after 3,000 characters, or if the post quotes another post.
 

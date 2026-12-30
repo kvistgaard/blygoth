@@ -236,8 +236,23 @@ The marks and your request are never published. A thin dashed line shows where t
 <p>My own words after it.</p>
 </figure>
 
-Social networks have no place for such a label. So they get only the title and the link of a post with AI text.
-
-The label is for text. A gap can also be filled with only a picture, such as a diagram. Then there is no label, and the post goes to the networks like any other, with the picture.
+The label is for text. A gap can also be filled with only a picture, such as a diagram. Then there is no label.
 
 If you change one of the posts it draws on, blygoth tells you that the passage may be out of date. It changes nothing by itself.
+
+### How a post with AI text is cross-posted
+
+Social networks have no place for such a label. So the text of the AI stays on your blyg. The networks get your own words, and a link to the post where the text of the AI would be:
+
+<figure class="example">
+<figcaption>The sample above, as it would arrive on Bluesky</figcaption>
+<div class="copy">
+<p>My own words before it.</p>
+<p><a href="#how-a-post-with-ai-text-is-cross-posted">you.github.io</a></p>
+<p>My own words after it.</p>
+</div>
+</figure>
+
+The link is there on every network, also if you chose `no link`. There is no second one at the end.
+
+If the whole post was written by AI, only the link goes out, and the title if it has one. A gap filled with only a picture is cross-posted like the rest of the post, with the picture.
