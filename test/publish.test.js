@@ -882,7 +882,7 @@ test("marks that cannot be read say what to do", async () => {
 
 test("a passage in someone else's quoted post has a label without sources", () => {
   const html = `<blockquote class="blyg-transclusion" data-blyg-id="${ONE}" data-blyg-version="1" data-blyg-origin="https://other.example/">\n<div class="blyg-tk-gen">\n<p>x</p>\n</div>\n</blockquote>`;
-  assert.match(labeller(new Map())(html), /<p>x<\/p>\n<p class="ai-label">Written with AI, as stated/);
+  assert.match(labeller(new Map())(html), /<p class="ai-label">Written with AI, as stated by the author<\/p>\n<p>x<\/p>/);
 });
 
 test("a drawing in ink can be told from other pictures by its address", async () => {

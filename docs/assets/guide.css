@@ -67,11 +67,6 @@ main > .item-content { font: 1.27rem/1.95rem var(--serif); }
 .example > :last-child, .example > :last-child > :last-child { margin-bottom: 0; }
 .example blockquote.blyg-transclusion:first-of-type { margin-top: 0; padding-top: 0; }
 .example blockquote.blyg-transclusion:first-of-type::before { display: none; }
-/* A figure has no margin for the label of an AI passage, so it stands below, as on a phone. */
-.example .blyg-tk-gen { display: block !important; width: auto !important; margin-bottom: 0; }
-.example .blyg-tk-gen::after { display: none; }
-.example .blyg-tk-gen > :last-child { margin-bottom: 0; }
-.example .ai-label { margin: .9rem 0 1.5rem; }
 .example .timestamps, .example .version-line, .example .version-note { margin: 0; font: var(--apparatus); color: var(--ink-soft); }
 /* A copy as a network shows it, with the card for the link. */
 .copy { font-size: 1.13rem; line-height: 1.7rem; }

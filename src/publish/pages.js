@@ -227,12 +227,14 @@ ${versionLine(doc, version)}</article>`;
     // Away from its thread, a note says where it comes from.
     const thread = hopper && documents.get(about(doc.id).thread);
     const from = thread && isNoteIn(doc, thread) ? `From the thread ${link(`${pageOf(thread)}#${placeOf(doc.id)}`, escapeHtml(titleOf(thread)))}` : "";
-    return `<article class="${doc.kind}"${language && language !== settings.language ? ` lang="${escapeHtml(language)}"` : ""}>
-${citation(doc)}<div class="item-content">
+    const more = `${chip ? `<span class="kind-chip">${chip}</span>\n` : ""}<p class="timestamps">${when}</p>
+${notes.newest ? "" : versionLine(doc, version)}${elsewhere ? `<p class="also-on">${elsewhere}</p>\n` : ""}${from ? `<p class="from-thread">${from}</p>\n` : ""}${hopperLine ? `<p class="in-hoppers">${hopperLine}</p>\n` : ""}<p>${permalink(doc)}</p>`;
+    // The words about a passage by AI also stand in the margin, below these. For that, these come first.
+    const hasLabel = html.includes('<p class="ai-label">');
+    return `<article class="${doc.kind}${hasLabel ? " with-label" : ""}"${language && language !== settings.language ? ` lang="${escapeHtml(language)}"` : ""}>
+${citation(doc)}${hasLabel ? `<div class="about">\n${more}\n</div>\n` : ""}<div class="item-content">
 ${html}</div>
-${chip ? `<span class="kind-chip">${chip}</span>\n` : ""}<p class="timestamps">${when}</p>
-${notes.newest ? "" : versionLine(doc, version)}${elsewhere ? `<p class="also-on">${elsewhere}</p>\n` : ""}${from ? `<p class="from-thread">${from}</p>\n` : ""}${hopperLine ? `<p class="in-hoppers">${hopperLine}</p>\n` : ""}<p>${permalink(doc)}</p>
-</article>`;
+${hasLabel ? "" : `${more}\n`}</article>`;
   }
 
   /** Only versions that are promised for good are ever named besides the current one. */

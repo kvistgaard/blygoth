@@ -83,10 +83,10 @@ export function withoutPassages({ content_md, generated }, body, home) {
 /** A post's HTML without its passages by AI, for places that cannot show the label. */
 export const htmlWithoutPassages = (html) => html.replace(/<div class="blyg-tk-gen">[\s\S]*?<\/div>\n?/g, "");
 
-const PASSAGE = /<div class="blyg-tk-gen">[\s\S]*?(?=<\/div>)/g;
+const PASSAGE = /<div class="blyg-tk-gen">\n?/g;
 
 /**
- * Gives a function that puts a line into each passage of a post's HTML, to tell
+ * Gives a function that puts a line at the top of each passage of a post's HTML, to tell
  * readers that AI wrote it and from which posts. The line is not in the post's
  * own files: those say it in `generated`.
  */
@@ -103,7 +103,7 @@ export function labeller(documents) {
 
   return function withLabels(html, generated = []) {
     const passages = [...generated];
-    const own = (part) => part.replace(PASSAGE, (inside) => inside + label(passages.shift()?.sources));
+    const own = (part) => part.replace(PASSAGE, (start) => start + label(passages.shift()?.sources));
     let out = "";
     let from = 0;
     for (const { start, innerStart, innerEnd, end, id, version, origin, partial } of bakesOf(html)) {

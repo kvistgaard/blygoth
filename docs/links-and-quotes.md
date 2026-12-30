@@ -224,15 +224,15 @@ Read the text and change what you like. Then publish the post yourself.
 
 ### What readers see
 
-The marks and your request are never published. A thin dashed line shows where the text of the AI starts, and another where it ends. Beside the text, readers see that it was written with AI, and from which posts and web pages. On a phone, and near the top of a post, the words stand below it, as here:
+The marks and your request are never published. A thin dashed line shows where the text of the AI starts, and another where it ends. Beside the text, readers see that it was written with AI, and from which posts and web pages. On a phone the words stand below it, as here:
 
 <figure class="example">
 <figcaption>A sample, because no post on Ivo's Blyg has such a passage</figcaption>
 <p>My own words before it.</p>
 <div class="blyg-tk-gen">
+<p class="ai-label">Written with AI from <a data-preview="A note about gentle guides" data-about="Note" href="#what-readers-see">A note about gentle guides</a> and <a data-preview="Internal and external references" data-about="Note" href="#what-readers-see">Internal and external references</a>, as stated by the author</p>
 <p>A guide helps most when it goes one step at a time, and links that look different show where they lead.</p>
 </div>
-<p class="ai-label">Written with AI from <a data-preview="A note about gentle guides" data-about="Note" href="#what-readers-see">A note about gentle guides</a> and <a data-preview="Internal and external references" data-about="Note" href="#what-readers-see">Internal and external references</a>, as stated by the author</p>
 <p>My own words after it.</p>
 </figure>
 

@@ -109,26 +109,23 @@ article > .stub-cite { grid-column: 1; margin-bottom: .8rem; }
 /* The blyg's own notes in a thread: ordinary text, one after another. The line below each one links to the note. */
 .item-content blockquote.blyg-transclusion:not([data-blyg-origin], .blyg-partial) { margin: 1.8rem 0 0; padding: 1.8rem 0 0; border: 0; color: inherit; position: relative; }
 .item-content blockquote.blyg-transclusion:not([data-blyg-origin], .blyg-partial)::before { content: ""; position: absolute; top: 0; left: 0; width: 5rem; border-top: 1px solid var(--rule); }
-/* A passage written by AI, between two thin dashed lines. The words that say so stand in the margin, beside it. */
-.item-content .blyg-tk-gen { margin: 1.5rem 0; }
+/* A passage written by AI, between two thin dashed lines. The words that say so stand below it, and where there is a margin, beside it. */
+.item-content .blyg-tk-gen { display: grid; grid-template-columns: minmax(0, 1fr); margin: 1.5rem 0; }
 .item-content .blyg-tk-gen::before { content: ""; display: block; margin-bottom: .9rem; border-top: 1px dashed var(--dash); }
-.item-content > .blyg-tk-gen:first-child, .item-content .blyg-tk-gen > :first-child { margin-top: 0; }
-.item-content .blyg-tk-gen > :nth-last-child(2) { margin-bottom: 0; }
-.item-content .ai-label { margin: .9rem 0 0; padding-top: .4rem; border-top: 1px dashed var(--dash); font: var(--apparatus); color: var(--ink-soft); }
-/* Near the top the margin holds the date and more, so there the words stay below the passage. */
+.item-content .blyg-tk-gen::after { content: ""; display: block; margin-top: .9rem; border-top: 1px dashed var(--dash); }
+.item-content > .blyg-tk-gen:first-child, .item-content .blyg-tk-gen > :first-child, .item-content .ai-label + * { margin-top: 0; }
+.item-content .blyg-tk-gen > :last-child { margin-bottom: 0; }
+.item-content .ai-label { order: 1; margin: .4rem 0 0; font: var(--apparatus); color: var(--ink-soft); }
+article > .about { order: 1; }
+.about > * { margin: 0; }
+/* The margin of a post with such words: they float beside their passage, or lower where the date and more, or other such words, still stand. */
 @media (min-width: 761px) {
-  :is(
-    .item-content > :nth-child(n+5).blyg-tk-gen,
-    .item-content > :nth-child(n+5) .blyg-tk-gen,
-    article:not(:has(> :nth-child(4))) > .item-content > :nth-child(n+3).blyg-tk-gen,
-    article:not(:has(> :nth-child(4))) > .item-content > :nth-child(n+3) .blyg-tk-gen
-  ) {
-    display: grid; grid-template-columns: minmax(0, 62%) minmax(0, 1fr); column-gap: var(--column-gap); width: calc(100% / .62);
-    &::after { content: ""; margin-top: .9rem; border-top: 1px dashed var(--dash); }
-    > *, &::before, &::after { grid-column: 1; }
-    > :is(ul, ol) { margin-top: 0; }
-    > .ai-label { grid-column: 2; grid-row: 2 / span 20; margin: .2rem 0 0; padding: 0; border: 0; }
-  }
+  article.with-label { --margin: calc(100% * 38 / 62); display: flow-root; }
+  article.with-label::before { display: block; }
+  article.with-label > :is(.item-content, .stub-cite) { width: 62%; }
+  article.with-label > .about { float: right; width: calc(38% - var(--column-gap)); margin: .35rem 0 .8rem; }
+  .with-label .blyg-tk-gen { display: block; }
+  .with-label .ai-label { float: right; clear: right; width: calc(var(--margin) - var(--column-gap)); margin: .2rem calc(-1 * var(--margin)) .6rem 0; }
 }
 .whole-thread { font: var(--apparatus); }
 .provenance { font: var(--apparatus); color: var(--ink-soft); }

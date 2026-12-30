@@ -18,6 +18,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A quote is cross-posted in quotation marks, or as a quote on Discord
 - A text written with AI is not cross-posted: a link to the post stands in its place
 - Two thin dashed lines show where a text written with AI starts and ends
+- On a wide screen, the words about a text written with AI always stand beside it
 
 ### Fixed
 
