@@ -85,6 +85,33 @@ Readers see the quote in grey, with a line beside it:
 </blockquote>
 </figure>
 
+To name the source, add a last line that begins with a dash:
+
+```markdown
+> IES defines an event as the spatiotemporal extent of all its participants
+>
+> – The author's name
+```
+
+### How a quote is cross-posted
+
+Bluesky, Mastodon, Substack Notes, X, LinkedIn and Nostr show only plain text. So blygoth puts the quote in quotation marks there, in a paragraph of its own. The source stands below it:
+
+<figure class="example">
+<figcaption>The quote above, as it would arrive on Bluesky</figcaption>
+<div class="copy">
+<p>The states approach to model events is great</p>
+<p>“IES defines an event as the spatiotemporal extent of all its participants”<br>
+– The author's name</p>
+</div>
+</figure>
+
+If you have put quotation marks around the whole quote yourself, blygoth adds none. The marks count as characters of the post.
+
+Discord can show quotes, so there it has a line beside it and no quotation marks.
+
+This is only for quotes with `>`. A post that you quote with `![[ ]]` is not part of the copy.
+
 ## Pictures
 
 In Obsidian, you can [drag a picture into the text](obsidian.md#add-a-picture). Everywhere else:
