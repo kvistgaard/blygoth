@@ -224,7 +224,7 @@ Read the text and change what you like. Then publish the post yourself.
 
 ### What readers see
 
-The marks and your request are never published. Beside the text, readers see that it was written with AI, and from which posts. On a phone, and near the top of a post, the words stand below it, as here:
+The marks and your request are never published. A thin dashed line shows where the text of the AI starts, and another where it ends. Beside the text, readers see that it was written with AI, and from which posts. On a phone, and near the top of a post, the words stand below it, as here:
 
 <figure class="example">
 <figcaption>A sample, because no post on Ivo's Blyg has such a passage</figcaption>
