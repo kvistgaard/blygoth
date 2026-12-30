@@ -20,9 +20,6 @@ jobs:
   guide:
     runs-on: ubuntu-latest
     timeout-minutes: 10
-    environment:
-      name: github-pages
-      url: ${{ steps.online.outputs.page_url }}
     steps:
       - uses: actions/checkout@v7
       - run: node --test test/docs.test.js
@@ -33,5 +30,16 @@ jobs:
           source: docs
           destination: _site
       - uses: actions/upload-pages-artifact@v5
+
+  # A job of its own, because GitHub needs a moment until it finds what was
+  # just uploaded. Right after the upload, this step failed now and then.
+  online:
+    needs: guide
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment:
+      name: github-pages
+      url: ${{ steps.online.outputs.page_url }}
+    steps:
       - id: online
         uses: actions/deploy-pages@v5
