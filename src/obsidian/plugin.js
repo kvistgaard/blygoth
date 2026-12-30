@@ -310,7 +310,7 @@ function countOn(label, rules, words, { noLink, form, seen, from }) {
   const room = noLink ? rules.all : rules.room;
   // An address that is written after its label has no place of its own in the text.
   const runs = spells ? words.runs.flatMap((run) => (run.href && run.href !== run.text
-    ? [{ text: run.text }, { text: " (", isAdded: true }, { text: run.href, href: run.href, isAdded: true }, { text: ")", isAdded: true }] : [run])) : words.runs;
+    ? [{ ...run, href: undefined }, { text: " (", isAdded: true }, { text: run.href, href: run.href, isAdded: true }, { text: ")", isAdded: true }] : [run])) : words.runs;
   const place = placesIn(seen, runs);
   const sizeOf = (some) => some.reduce((sum, run) => sum + measure(run), 0);
   const size = Math.ceil(sizeOf(runs));
@@ -327,7 +327,7 @@ function countOn(label, rules, words, { noLink, form, seen, from }) {
   for (let less = limit; (lengthOfAll ?? sizeOf)(kept) > room;) {
     ({ runs: kept, cut } = shorten(runs, less -= Math.max(1, Math.floor(less / 50)), measure));
   }
-  return { label, says: `${size} / ${limit}`, cuts: cut ? [from + place(lengthOf(kept.slice(0, -1)))] : [] };
+  return { label, says: `${size} / ${limit}`, cuts: cut ? [from + place(lengthOf(kept.slice(0, kept.findLastIndex(({ text }) => text === "…"))))] : [] };
 }
 
 /** Spaces are left out, because a cut may drop them. */

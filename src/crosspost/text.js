@@ -50,8 +50,42 @@ function absolute(href, base) {
   }
 }
 
+const QUOTE_LINE = /^ {0,3}> ?/;
+const NEW_BLOCK = /^ {0,3}(?:[-*+]\s|\d+[.)]\s|#{1,6}\s|`{3}|~{3}|([-*_])(?:\s*\1){2,}\s*$)/;
+const DASH = /^\s*([-–—―]|--)\s*(?=[^\s–—―-])/;
+const PAIRS = ["“”", "„“", "„”", "«»", "»«", "\"\""];
+
+const mark = (text) => ({ text, isAdded: true });
+
+/**
+ * The paragraphs of a quote in quotation marks, unless its author wrote them:
+ * each paragraph opens with one, and the last one closes. A last line that
+ * begins with a dash says whose words they are and stays outside. `quote` in a
+ * run holds the mark that is needed if the text ends there; what `isAdded`
+ * does not stand in the post.
+ */
+function quoted(lines, base, depth) {
+  const written = lines.findLastIndex((line) => line.trim());
+  const others = lines.slice(0, Math.max(written, 0)).filter((line) => line.trim());
+  const dash = DASH.exec(lines[written] ?? "")?.[1];
+  // Several lines with the same dash are a list or a dialogue.
+  const source = dash && others.length && !others.some((line) => DASH.exec(line)?.[1] === dash) ? lines[written].trim() : null;
+  const paragraphs = paragraphsOf(lines.slice(0, source === null ? lines.length : written).join("\n"), base, depth + 1);
+  if (!paragraphs.length) return source === null ? [] : paragraphsOf(source, base, depth + 1);
+  const words = paragraphs.map(plain).join("\n").trim();
+  const hasMarks = PAIRS.some(([open, close]) => words.length > 2 && words.startsWith(open) && words.endsWith(close) && !words.slice(1, -1).includes(close));
+  const [open, close] = hasMarks ? ["", ""] : depth % 2 ? ["‘", "’"] : ["“", "”"];
+  const result = paragraphs.map((runs) => [...(open ? [mark(open)] : []), ...runs.map((run) => ({ ...run, quote: (run.quote ?? "") + close }))]);
+  if (close) result.at(-1).push(mark(close));
+  if (source !== null) result.at(-1).push({ text: "\n" }, ...inline(source, base));
+  return result;
+}
+
+/** With its closing mark, if the text ends inside a quote. */
+const closed = (runs) => (runs.at(-1)?.quote ? [...runs, mark(runs.at(-1).quote)] : runs);
+
 /** Paragraphs of runs. Quotes of other posts are left to the original. */
-export function paragraphsOf(markdown, base) {
+export function paragraphsOf(markdown, base, depth = 0) {
   const paragraphs = [];
   let lines = [];
   let fence = null;
@@ -63,13 +97,26 @@ export function paragraphsOf(markdown, base) {
     }
     lines = [];
   };
+  let quote = null;
+  const endQuote = () => {
+    if (quote) paragraphs.push(...quoted(quote, base, depth));
+    quote = null;
+  };
   for (const raw of markdown.split(/\r?\n/)) {
-    const mark = /^ {0,3}(`{3,}|~{3,})/.exec(raw)?.[1];
+    if (quote) {
+      // A line without the sign still belongs to the paragraph before it.
+      if (QUOTE_LINE.test(raw) || (raw.trim() && quote.at(-1).trim() && !NEW_BLOCK.test(raw) && !DIRECTIVE_LINE.test(raw))) {
+        quote.push(raw.replace(QUOTE_LINE, ""));
+        continue;
+      }
+      endQuote();
+    }
+    const fenceMark = /^ {0,3}(`{3,}|~{3,})/.exec(raw)?.[1];
     if (fence) {
-      if (mark?.startsWith(fence)) { fence = null; end(); } else lines.push({ hard: true, runs: [{ text: raw }] });
+      if (fenceMark?.startsWith(fence)) { fence = null; end(); } else lines.push({ hard: true, runs: [{ text: raw }] });
       continue;
     }
-    if (mark) { end(); fence = mark; continue; }
+    if (fenceMark) { end(); fence = fenceMark; continue; }
     if (!raw.trim()) { end(); afterDirective = false; continue; }
     if (DIRECTIVE_LINE.test(raw)) { end(); afterDirective = true; continue; }
     if (afterDirective && (afterDirective === "quote" || /^ {0,3}>/.test(raw))) { afterDirective = "quote"; continue; }
@@ -77,10 +124,10 @@ export function paragraphsOf(markdown, base) {
     if (/^ {0,3}([-*_])(?:\s*\1){2,}\s*$/.test(raw)) { end(); continue; }
     const heading = /^ {0,3}#{1,6}\s+(.*?)\s*#*\s*$/.exec(raw);
     if (heading) { end(); lines.push({ runs: inline(heading[1], base) }); end(); continue; }
-    const quote = /^ {0,3}>\s?(.*)$/.exec(raw);
+    if (QUOTE_LINE.test(raw) && depth < 5) { end(); quote = [raw.replace(QUOTE_LINE, "")]; continue; }
     const bullet = /^\s*(?:[-*+]|(\d+[.)]))\s+(.*)$/.exec(raw);
     const previousBreaks = lines.at(-1)?.breaks ?? false;
-    const text = (bullet?.[2] ?? quote?.[1] ?? raw).trim().replace(/\\$/, "");
+    const text = (bullet?.[2] ?? raw).trim().replace(/\\$/, "");
     const prefix = bullet ? `${bullet[1] ?? "•"} ` : "";
     lines.push({
       hard: Boolean(bullet) || previousBreaks,
@@ -89,34 +136,41 @@ export function paragraphsOf(markdown, base) {
     });
   }
   end();
+  endQuote();
   return paragraphs;
 }
 
 const joinParagraphs = (paragraphs) => paragraphs.flatMap((runs, i) => (i ? [{ text: "\n\n" }, ...runs] : runs));
 const plain = (runs) => runs.map((run) => run.text).join("");
 
-/** Runs cut to `limit` as `measure` counts them, at a word where possible. */
+/**
+ * Runs cut to `limit` as `measure` counts them, at a word where possible. After
+ * the ellipsis comes the closing mark of a quote that is cut.
+ */
 export function shorten(runs, limit, measure = (run) => graphemes(run.text).length) {
   const total = runs.reduce((sum, run) => sum + measure(run), 0);
   if (total <= limit) return { runs, cut: false };
   const kept = [];
-  let room = limit - 1; // for the ellipsis
+  const most = Math.max(0, ...runs.map((run) => (run.quote ? measure({ text: run.quote }) : 0)));
+  let room = limit - 1 - most; // for the ellipsis and that mark
   for (const run of runs) {
     const size = measure(run);
     if (size <= room) { kept.push(run); room -= size; continue; }
     if (!run.href) {
       const part = graphemes(run.text).slice(0, room).join("");
       const word = part.replace(/\s+\S*$/, "");
-      kept.push({ text: word.length > part.length / 2 ? word : part });
+      kept.push({ ...run, text: word.length > part.length / 2 ? word : part });
     }
     break;
   }
-  while (kept.length && !kept.at(-1).text.trim()) kept.pop();
+  // Nor may it end with a mark that has just opened a quote.
+  while (kept.length && (!kept.at(-1).text.trim() || (kept.at(-1).isAdded && /^[“‘]$/.test(kept.at(-1).text)))) kept.pop();
   if (kept.length) {
     const last = kept.at(-1);
     kept[kept.length - 1] = { ...last, text: last.text.replace(/[\s.,;:]+$/, "") };
   }
-  return { runs: [...kept, { text: "…" }], cut: true };
+  const { quote } = kept.at(-1) ?? {};
+  return { runs: closed([...kept, { text: "…", ...(quote !== undefined && { quote }) }]), cut: true };
 }
 
 /**
@@ -174,13 +228,13 @@ export function split(runs, limitOf, measure = (run) => graphemes(run.text).leng
 /** For networks without labelled links: a label followed by its address. */
 export function spellLinks(runs) {
   return runs.flatMap((run) => (run.href && run.href !== run.text
-    ? [{ text: `${run.text} (` }, { text: run.href, href: run.href }, { text: ")" }]
+    ? [{ ...run, href: undefined, text: `${run.text} (` }, { ...run, text: run.href }, { ...run, href: undefined, text: ")" }]
     : [run]));
 }
 
 /** The post's first heading or line, for a link card. */
 export function titleOf(paragraphs, limit = 100) {
-  return paragraphs.length ? plain(shorten(paragraphs[0].map(({ text }) => ({ text })), limit).runs) : "";
+  return paragraphs.length ? plain(shorten(closed(paragraphs[0]).map(({ href, ...run }) => run), limit).runs) : "";
 }
 
 /**
@@ -191,11 +245,11 @@ export function titleOf(paragraphs, limit = 100) {
  */
 export function wordsFor(item) {
   const written = paragraphsOf(item.content_md, item.origin);
-  const paragraphs = item.noLink ? written.map((runs) => runs.map((run) => (run.href === run.text ? run : { text: run.text }))) : written;
+  const paragraphs = item.noLink ? written.map((runs) => runs.map((run) => (run.href === run.text ? run : { ...run, href: undefined }))) : written;
   if (item.asLink) return { runs: [{ text: titleOf(paragraphs) }], paragraphs, whole: true };
   if (item.kind !== "thread") return { runs: joinParagraphs(paragraphs), paragraphs, whole: true };
   // The title of a thread stays on the blyg: elsewhere it starts like any other thread.
   const text = /^\s{0,3}#{1,6}\s/.test(item.content_md) ? paragraphs.slice(1) : paragraphs;
   if (item.asThread) return { runs: joinParagraphs(text), paragraphs: text, whole: true };
-  return { runs: joinParagraphs(text.slice(0, 1)), paragraphs: text, whole: false };
+  return { runs: closed(joinParagraphs(text.slice(0, 1))), paragraphs: text, whole: false };
 }

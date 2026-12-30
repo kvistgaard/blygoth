@@ -58,6 +58,12 @@ test("the words arrive as written, with links and without accidental formatting"
   assert.equal(content, `A \\*star\\* and [a link](<https://a.example/x_y>)\n\n\\# no heading @everyone\n\n<https://b.example/>\n\n${page}`);
 });
 
+test("shows a quote as a quote, without marks of ours", () => {
+  const { content } = composeForDiscord(post({ content_md: "Mine\n\n> One [link](https://a.example/).\n>\n> # Two\n> - three\n> — Me\n\nEnd" }), page);
+  assert.equal(content, `Mine\n\n> One [link](<https://a.example/>).\n\n> Two\n\n> • three\n— Me\n\nEnd\n\n${page}`);
+  assert.match(composeForDiscord(post({ content_md: `> ${"word ".repeat(600)}` }), page).content, /^> word .*word…\n\nhttps/);
+});
+
 test("long posts are cut to 2,000 characters, and threads to their opening", () => {
   for (const words of ["дума_ ", "👩‍👩‍👧 ", "[x](https://a.example/a/long/address) "]) {
     const { content } = composeForDiscord(post({ content_md: words.repeat(900) }), page);

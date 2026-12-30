@@ -24,6 +24,17 @@ test("turns Markdown into the text a reader would see", () => {
     [`See [[${ID.b} | that note]] now`]: "See that note now",
     [`Mine\n![[${ID.b}]]\n> quoted\nlazy\n\nAlso mine`]: "Mine\n\nAlso mine",
     "```\n*code*\n```": "*code*",
+    "Mine\n\n> Some *quoted*\n> words\n\nMore": "Mine\n\n“Some quoted words”\n\nMore",
+    "Mine\n> quoted\nlazy\n# Title": "Mine\n\n“quoted lazy”\n\nTitle",
+    "> One.\n>\n> Two.\n> — Somebody, *A book*": "“One.\n\n“Two.”\n— Somebody, A book",
+    "> One.\n> - Somebody": "“One.”\n- Somebody",
+    "> – Hello\n> – Hi": "“– Hello – Hi”",
+    "> Two things:\n> - one\n> - two": "“Two things:\n• one\n• two”",
+    '> "Has marks"\n> — Me': '"Has marks"\n— Me',
+    "> „One.\n>\n> „Two.“": "„One.\n\n„Two.“",
+    '> "One" and "two"': '“"One" and "two"”',
+    "> Outer\n>\n> > inner": "“Outer\n\n“‘inner’”",
+    "> ![a cat](cat.png)": "",
   };
   for (const [markdown, expected] of Object.entries(cases)) assert.equal(spoken(post({ content_md: markdown })), expected);
 });
@@ -53,6 +64,18 @@ test("a thread is announced by its opening, without its title", () => {
   const thread = post({ kind: "thread", content_md: "# On autonomy\n\nThe opening.\n\nThe rest." });
   assert.deepEqual(composeForBluesky(thread, page, { withImages: false }), { text: "The opening.", title: "The opening." });
   assert.equal(composeForMastodon(thread, page), `The opening.\n\n${page}`);
+});
+
+test("a quote that is cut still ends with its mark", () => {
+  const long = "word ".repeat(100).trim();
+  const { text, title } = composeForBluesky(post({ content_md: `> ${long}` }), page, { withImages: false });
+  assert.match(text, /^“word .*word…”$/);
+  assert.ok(graphemes(text).length <= 300);
+  assert.match(title, /^“word .*word…”$/);
+  assert.match(composeForMastodon(post({ content_md: `> See [this ${long}](https://a.example/)\n\nEnd` }), page, { characters: 100, perUrl: 23 }), /^“See this word .*word…”\n\nhttps/);
+  assert.match(composeForMastodon(post({ content_md: `> "${long}"` }), page, { characters: 100, perUrl: 23 }), /^"word .*word…\n\nhttps/, "marks of the author's own are left alone");
+  const opening = post({ kind: "thread", content_md: "# Title\n\n> One.\n>\n> Two." });
+  assert.equal(composeForMastodon(opening, page), `“One.”\n\n${page}`);
 });
 
 test("record keys are valid, increasing and unique", () => {

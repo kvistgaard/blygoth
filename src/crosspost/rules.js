@@ -58,5 +58,20 @@ function written({ text, href }) {
   // It shows a link as raw text if its label looks like an address.
   return text.includes("://") ? `${escapeText(text)} (<${href}>)` : `[${escapeText(text)}](<${href}>)`;
 }
-/** Also without the signs that would start a heading, a quote or a list at the start of a line. */
-export const asDiscordMarkdown = (runs) => runs.map(written).join("").replace(/^(\s*)([#>+-])/gm, "$1\\$2");
+/**
+ * Also without the signs that would start a heading, a quote or a list at the
+ * start of a line. It shows a quote as one, so our quotation marks are left out.
+ */
+export function asDiscordMarkdown(runs) {
+  const blocks = [];
+  for (const run of runs) {
+    const isQuote = run.quote !== undefined;
+    if (run.isAdded) continue;
+    if (blocks.at(-1)?.isQuote !== isQuote) blocks.push({ isQuote, text: "" });
+    blocks.at(-1).text += written(run);
+  }
+  return blocks.map(({ isQuote, text }) => {
+    const safe = text.replace(/^(\s*)([#>+-])/gm, "$1\\$2");
+    return isQuote ? safe.replace(/^/gm, "> ") : safe;
+  }).join("");
+}

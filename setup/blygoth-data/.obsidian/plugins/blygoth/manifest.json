@@ -1,7 +1,7 @@
 {
   "id": "blygoth",
   "name": "blygoth",
-  "version": "0.6.1",
+  "version": "0.6.2",
   "minAppVersion": "1.5.0",
   "description": "Names a new note in posts by date and time, however it is made, opens the choice of templates, lets you find a new thread by its title, and counts what each network gets.",
   "author": "blygoth",

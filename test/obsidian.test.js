@@ -61,7 +61,8 @@ function sent(network, item, page, withImages) {
   const { text, parts = [text] } = composeForBuffer(network, item, page);
   return parts;
 }
-const bare = (text) => text.replace(/\s/g, "");
+/** Without spaces, and without the marks that a quote has on the blyg or in a copy. */
+const bare = (text) => text.replace(/[\s>“”]/g, "");
 
 test("the plugin marks the places where blygoth cuts", () => {
   const sentences = (count) => Array.from({ length: count }, (_, i) => `Sentence ${i} has a few words.${i % 5 === 4 ? "\n\n" : " "}`).join("").trim();
@@ -70,6 +71,8 @@ test("the plugin marks the places where blygoth cuts", () => {
     Cyrillic: "Здравей свят ".repeat(80).trim(), emoji: "👩‍👩‍👧 word ".repeat(60).trim(), sites: "See example.com now. ".repeat(40).trim(),
     thread: `# A title\n\n${sentences(40)}`,
     drawing: `${sentences(8)}\n\n[TK]\nDraw it, with [[b]]\n[= a-model, 2026-12-28T09:00:00Z]\n![A drawing](../pictures/a.png)\n[/TK]\n\n${sentences(30)}`,
+    quote: `${sentences(5)}\n\n> ${sentences(5)}\n>\n> ${sentences(5)}\n> — Somebody\n\n${sentences(60)}`,
+    "only a quote": `> ${"word ".repeat(150).trim()}`,
     embed: `${sentences(8)}\n\n![[a drawing.png|What it shows]]\n\n${sentences(30)}`,
   };
   for (const [name, text] of Object.entries(texts)) {
