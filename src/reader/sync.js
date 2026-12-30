@@ -302,14 +302,18 @@ export const entryOf = (state, id, item, document) => ({
 });
 
 /** The newest posts of everything followed, and what that is, for the reading page and the app. */
-export async function writeTimeline({ store, limit = 500 }) {
+export async function writeTimeline({ store, limit = 500, ofEach = 20 }) {
   const states = await subscriptions(store);
+  const newestFirst = (a, b) => b.item.at.localeCompare(a.item.at) || a.id.localeCompare(b.id);
   const newest = states
     .flatMap((state) => Object.entries(state.items)
       .filter(([, item]) => item.kind !== "withdrawn")
-      .map(([id, item]) => ({ state, id, item })))
-    .sort((a, b) => b.item.at.localeCompare(a.item.at) || a.id.localeCompare(b.id))
-    .slice(0, limit);
+      .map(([id, item]) => ({ state, id, item }))
+      .sort(newestFirst)
+      .map((one, place) => ({ ...one, place })))
+    .sort(newestFirst)
+    // A site that writes seldom keeps its last posts beside those that write a lot.
+    .filter(({ place }, index) => index < limit || place < ofEach);
   const entries = [];
   for (const { state, id, item } of newest) {
     const document = await store.read(itemName(state.key, id));

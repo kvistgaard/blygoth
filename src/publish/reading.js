@@ -59,6 +59,22 @@ function html(settings) {
 <noscript><p>This page needs scripts.</p></noscript>
 <div id="ready" hidden>
 <div class="notes"><p id="message" role="status"></p><ul id="jobs" aria-live="polite"></ul></div>
+<section id="key" class="reading-tools" hidden>
+<p class="asked">Here you read the blygs and sites that you follow.</p>
+<p>Their new posts come to this page by themselves, and only you can see it. Your list is in your private repository on GitHub, so each browser needs a key to it, once.</p>
+<p id="waiting" hidden></p>
+<ol>
+<li><a href="${escapeHtml(newKeyAddress(settings.reading_page))}" target="_blank" rel="noopener">Open GitHub's form for a new key</a>. It is mostly filled in.</li>
+<li>Under “Repository access”, choose “Only select repositories” and then ${name}.</li>
+<li>Click “Generate token”, copy the key and paste it here.</li>
+</ol>
+<form id="key-form"><input id="key-value" type="password" aria-label="Key" placeholder="github_pat_…" autocomplete="off" spellcheck="false" required><button class="action main">Open</button></form>
+<details><summary>What the key can do</summary>
+<p>With it, one can read everything in ${name}, unpublished posts too, and start or stop its workflows, such as Follow and Publish. It cannot change your posts or open your other repositories. It stays in this browser, and is sent only to GitHub.</p>
+</details>
+</section>
+<div id="reading" hidden>
+<p class="views"><button id="all" type="button">Posts</button><button id="saved" type="button">Saved</button><button id="find" type="button">Follow</button></p>
 <section id="ask" class="reading-tools" hidden>
 <div class="ask">
 <p class="asked">Follow <strong id="asked-host"></strong>?</p>
@@ -66,36 +82,22 @@ function html(settings) {
 <p><button id="yes" type="button" class="action main">Follow</button> <button id="no" type="button" class="action">Not now</button></p>
 </div>
 </section>
-<section id="key" class="reading-tools" hidden>
-<p>This page is private. It shows the posts that are collected in the repository ${repository}, and opens with a key from GitHub, once in each browser.</p>
-<ol>
-<li><a href="${escapeHtml(newKeyAddress(settings.reading_page))}" target="_blank" rel="noopener">Open GitHub's form for a new key</a>. It is mostly filled in.</li>
-<li>Under “Repository access”, choose “Only select repositories” and then ${name}.</li>
-<li>Click “Generate token”, copy the key and paste it here.</li>
-</ol>
-<form id="key-form"><input id="key-value" type="password" aria-label="Key" placeholder="github_pat_…" autocomplete="off" spellcheck="false" required><button class="action main">Open</button></form>
-<h2>What the key can do</h2>
-<p>With it, one can read everything in ${name}, unpublished posts too, and start or stop its workflows, such as Follow and Publish. It cannot change your posts or open your other repositories. It stays in this browser, and is sent only to GitHub.</p>
-</section>
-<div id="reading" hidden>
-<details class="reading-tools">
-<summary>Follow, and what you follow</summary>
-<form id="follow-form"><input id="address" type="text" inputmode="url" aria-label="Address of a site, blyg or feed" placeholder="Address of a site, blyg or feed" autocomplete="off" autocapitalize="off" spellcheck="false" required><button class="action main">Follow</button></form>
-<h2>With one click</h2>
-<p>On a computer, drag this to your bookmarks bar: <a id="bookmark" class="bookmark" href="${escapeHtml(bookmarkFor(new URL(`${FOLDER}/`, settings.origin).href))}">Follow</a> Click it there when you are on a site you want to follow.</p>
-<p>On Android, open this page in Chrome and choose “Add to home screen” and “Install” in its menu. Then use Share on any site and choose blygoth.</p>
-<h2>What you follow</h2>
-<ul id="followed"></ul>
-<h2>The key</h2>
+<section id="following" class="reading-tools" hidden>
+<form id="follow-form"><input id="address" type="text" inputmode="url" aria-label="Address of a site, a blyg or an RSS feed" placeholder="Address of a site, blyg or feed" autocomplete="off" autocapitalize="off" spellcheck="false" required><button class="action main">Follow</button></form>
+<p class="small on-computer">Or stay on the site: drag this to your bookmarks bar, and click it there. <a id="bookmark" class="bookmark" href="${escapeHtml(bookmarkFor(new URL(`${FOLDER}/`, settings.origin).href))}">Follow</a></p>
+<p class="small on-phone">Or stay on the site: Share, then blygoth. For this, first open this page in Chrome on Android, and choose “Add to home screen” and “Install” in its menu.</p>
+<h2>You follow</h2>
+<ul id="followed" class="rows"></ul>
+<h2>Find blygs</h2>
+<p>From the list at <a href="https://blygger.com/" target="_blank" rel="noopener">blygger.com</a>, <span id="order">those added last first</span>. Click a name to look at a blyg.</p>
+<p><button id="reorder" type="button" class="action">Most active first</button></p>
+<ul id="blygs" class="rows"></ul>
+<details><summary>The key in this browser</summary>
 <p><button id="forget" type="button" class="action">Remove the key from this browser</button></p>
 <p class="small">You can delete it for good in <a href="https://github.com/settings/personal-access-tokens" target="_blank" rel="noopener">your settings on GitHub</a>.</p>
 </details>
-<p class="views"><button id="all" type="button">All posts</button><button id="saved" type="button">Saved</button><button id="find" type="button">Find blygs</button></p>
-<section id="directory" class="reading-tools" hidden>
-<p>From the list at <a href="https://blygger.com/" target="_blank" rel="noopener">blygger.com</a>, <span id="order">those added last first</span>. Click a name to look at a blyg.</p>
-<p><button id="reorder" type="button" class="action">Most active first</button></p>
-<ul id="blygs"></ul>
 </section>
+<div id="only" class="only" hidden></div>
 <div id="posts"></div>
 <p><button id="older" type="button" class="action" hidden>Older posts</button></p>
 </div>

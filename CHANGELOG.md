@@ -13,10 +13,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A text written with AI can name the web pages it draws on
 - The page of a note in a thread links to the thread
 - The reading page lists the blygs on blygger.com, each with a button to follow it
+- The reading page can show the posts of one site, and does so when you have just followed it
 - A button in Obsidian that fills a gap for AI, with Claude Code on your own computer
 
 ### Changed
 
+- The reading page has three parts: Posts, Saved and Follow
+- The first visit to the reading page starts with what the page is for
 - A quote is cross-posted in quotation marks, or as a quote on Discord
 - A text written with AI is not cross-posted: a link to the post stands in its place
 - Two thin dashed lines show where a text written with AI starts and ends

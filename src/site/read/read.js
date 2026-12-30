@@ -21,6 +21,10 @@ let timeline = null;
 let saved = null;
 let onlySaved = false;
 let finding = false;
+/** The site whose posts are shown alone, by the key of its subscription. */
+let only = null;
+/** The site that was just agreed to, until the reader does something else. */
+let arriving = null;
 let directory = null;
 let byActivity = false;
 let count = PER_PAGE;
@@ -81,6 +85,7 @@ function button(words, action) {
 }
 
 const days = new Intl.DateTimeFormat("en-GB", { dateStyle: "medium" });
+const day = (iso) => days.format(new Date(iso)).replace("Sept", "Sep");
 const hours = new Intl.DateTimeFormat("en-GB", { timeStyle: "short" });
 function time(iso) {
   const at = new Date(iso);
@@ -171,6 +176,7 @@ function showSaved() {
 
 /** What the page lists now; a post that was just saved is there at once. */
 function listed() {
+  if (only) return timeline.entries.filter(({ subscription }) => subscription === only);
   if (!onlySaved) return timeline.entries;
   const wishes = readWishes();
   const coming = timeline.entries.filter((entry) => wishes[referenceOf(entry)] && !isStored(referenceOf(entry)));
@@ -242,7 +248,13 @@ function article(entry) {
     const line = make("p", null, toggle);
     short.append(line);
   }
-  element.append(make("p", "source", post.source));
+  if (isFollowed(post.subscription) && post.subscription !== only) {
+    const name = make("button", "name", post.source);
+    name.type = "button";
+    name.title = `Only the posts of ${post.source}`;
+    name.addEventListener("click", () => showOnly(post.subscription));
+    element.append(make("p", "source", name));
+  } else element.append(make("p", "source", post.source));
   if (post.author && post.author !== post.source) element.append(make("p", null, post.author));
   element.append(make("p", null, time(post.at)));
   if (post.link) element.append(make("p", null, link(post.link, "Open the original")));
@@ -255,9 +267,12 @@ function showPosts() {
   const entries = listed();
   $("posts").replaceChildren(...entries.slice(0, count).map(article));
   if (!entries.length) $("posts").append(make("p", null, onlySaved ? "You have not saved any posts yet." : "There are no posts yet."));
+  const site = timeline.following?.find((followed) => followed.key === only);
+  $("only").hidden = finding || !site;
+  $("only").replaceChildren(...(site ? aboutSite(site) : []));
   $("older").hidden = finding || entries.length <= count;
   $("posts").hidden = finding;
-  $("directory").hidden = !finding;
+  $("following").hidden = !finding;
   $("all").setAttribute("aria-pressed", !onlySaved && !finding);
   $("saved").setAttribute("aria-pressed", onlySaved && !finding);
   $("find").setAttribute("aria-pressed", finding);
@@ -267,8 +282,20 @@ function showPosts() {
 function choose(which) {
   onlySaved = which;
   finding = false;
+  only = null;
   count = PER_PAGE;
   showPosts();
+}
+
+const isFollowed = (subscription) => Boolean(timeline.following?.some(({ key: followed }) => followed === subscription));
+
+function showOnly(subscription) {
+  onlySaved = false;
+  finding = false;
+  only = subscription;
+  count = PER_PAGE;
+  showPosts();
+  $("reading").scrollIntoView();
 }
 
 // Blygs to follow, from the directory of Blygger. The idea is Discover in
@@ -279,6 +306,7 @@ const spelled = (address) => webAddress(address)?.replace(/^https?:\/\/(www\.)?/
 
 async function find() {
   finding = true;
+  only = null;
   showPosts();
   if (directory) return;
   $("blygs").replaceChildren(make("li", null, "Opening the list…"));
@@ -307,7 +335,7 @@ function showDirectory() {
     const name = String(title || new URL(origin).host);
     const about = make("span", "small");
     if (author?.name && !name.includes(author.name)) about.append(`${author.name}. `);
-    if (Date.parse(activity?.lastPost)) about.append("Last post: ", days.format(new Date(activity.lastPost)).replace("Sept", "Sep"));
+    if (Date.parse(activity?.lastPost)) about.append("Last post: ", day(activity.lastPost));
     const words = make("div", null, link(origin, name), about);
     const job = jobs.get(origin);
     if (followed.has(spelled(origin)) || followed.has(spelled(feed))) return make("li", null, words, make("span", "small", "You follow it"));
@@ -322,25 +350,37 @@ function showDirectory() {
   }));
 }
 
-function showFollowed() {
-  $("followed").replaceChildren(...(timeline.following ?? []).map((followed) => {
-    const address = webAddress(followed.address);
-    const name = make("span", null, address ? link(address, followed.title) : followed.title);
-    const item = make("li", null, name, " ");
-    const stop = button("Stop following", () => {
-      const sure = button("Yes, stop", () => {
-        question.replaceWith(stop);
-        addJob({ unfollow: followed.key, name: followed.title });
-      });
-      const no = button("No", () => { question.replaceWith(stop); stop.focus(); });
-      const question = make("span", null, "Its posts leave this page. ", sure, " ", no);
-      stop.replaceWith(question);
-      no.focus();
+/** What stands above the posts of one site. */
+function aboutSite(followed) {
+  const address = webAddress(followed.address);
+  const stop = button("Stop following", () => {
+    const sure = button("Yes, stop", () => {
+      question.replaceWith(stop);
+      addJob({ unfollow: followed.key, name: followed.title });
     });
-    item.append(stop);
-    if (followed.problem) item.append(make("p", "problem", `The last check failed: ${followed.problem}`));
-    return item;
+    const no = button("No", () => { question.replaceWith(stop); stop.focus(); });
+    const question = make("span", null, "Its posts leave this page. ", sure, " ", no);
+    stop.replaceWith(question);
+    no.focus();
+  });
+  return [make("h2", null, address ? link(address, followed.title) : followed.title), stop,
+    ...(followed.problem ? [make("p", "problem", `The last check failed: ${followed.problem}`)] : [])];
+}
+
+function showFollowed() {
+  const following = timeline.following ?? [];
+  $("followed").replaceChildren(...following.map((followed) => {
+    const name = make("button", "name", followed.title);
+    name.type = "button";
+    name.addEventListener("click", () => showOnly(followed.key));
+    // The newest come first.
+    const last = timeline.entries.find(({ subscription }) => subscription === followed.key);
+    const about = make("span", "small", last ? "Last post: " : "No posts yet", ...(last ? [day(last.at)] : []));
+    const words = make("div", null, name, about);
+    if (followed.problem) words.append(make("span", "problem", "The last check failed."));
+    return make("li", null, words);
   }));
+  if (!following.length) $("followed").append(make("li", null, "Nothing yet."));
 }
 
 async function load() {
@@ -348,10 +388,12 @@ async function load() {
   const isSame = JSON.stringify(newest) === JSON.stringify(timeline);
   const isFirst = !timeline;
   timeline = newest;
+  if (only && !isFollowed(only)) only = null;
   tell("");
   $("key").hidden = true;
   $("reading").hidden = false;
   // Drawing the page again would close the post that is being read.
+  $("waiting").hidden = true;
   if (isSame) return showSaved();
   showPosts();
   showFollowed();
@@ -387,8 +429,10 @@ function fail(error) {
 // finds out later how they ended.
 
 function addJob(job) {
-  saveJobs([...readJobs(), { id: crypto.randomUUID(), tries: 0, ...job }]);
+  const id = crypto.randomUUID();
+  saveJobs([...readJobs(), { id, tries: 0, ...job }]);
   work();
+  return id;
 }
 
 function showJobs() {
@@ -400,6 +444,7 @@ function showJobs() {
     }[job.state] ?? (job.unfollow ? `Removing ${job.name}. This takes about half a minute.` : `Adding ${job.name}. This takes about half a minute.`);
     const item = make("li", null, words);
     if (job.state === "nothing") item.append(link(`https://github.com/${REPOSITORY}/actions/runs/${job.run}`, "See why"), " ");
+    if (job.site && timeline && isFollowed(job.site) && job.site !== only) item.append(" ", button("See its posts", () => { removeJob(job.id); showOnly(job.site); }));
     if (job.state) item.append(" ", button("OK", () => removeJob(job.id)));
     return item;
   }));
@@ -434,7 +479,12 @@ async function carryOut(job) {
     if (conclusion === "success") {
       await load();
       const added = timeline.following?.find((followed) => !before.has(followed.key));
-      return { state: "done", ...(added && !job.unfollow && { name: added.title }) };
+      if (job.unfollow) return { state: "done" };
+      // It may have been followed already.
+      const site = added ?? timeline.following?.find((followed) => spelled(followed.address) === spelled(job.address));
+      if (site && arriving === job.id) showOnly(site.key);
+      arriving = null;
+      return { state: "done", ...(site && { name: site.title, site: site.key }) };
     } else if (conclusion === "cancelled" && ++tries < TRIES) {
       // Only one run can wait on GitHub: a newer one, such as the regular check, takes its place.
       run = null;
@@ -475,7 +525,12 @@ function addressIn(...texts) {
 
 /** Any site can open this page with an address, so nothing is followed before a click. */
 function ask() {
-  if (!asked || !key()) return;
+  if (!asked) return;
+  if (!key()) {
+    $("waiting").textContent = `To follow ${new URL(asked).host}, first make the key.`;
+    $("waiting").hidden = false;
+    return;
+  }
   $("asked-host").textContent = new URL(asked).host;
   $("asked-address").textContent = asked;
   $("ask").hidden = false;
@@ -497,7 +552,7 @@ function takeAddress() {
 
 function answered(follow) {
   $("ask").hidden = true;
-  if (follow) addJob({ address: asked, name: new URL(asked).host });
+  if (follow) arriving = addJob({ address: asked, name: new URL(asked).host });
   asked = null;
 }
 
@@ -573,6 +628,8 @@ $("bookmark").addEventListener("click", (event) => {
   tell("Drag this to your bookmarks bar, then click it there when you are on a site you want to follow.");
 });
 addEventListener("hashchange", takeAddress);
+// Whoever reads on should not be taken elsewhere when a site has been added.
+for (const event of ["pointerdown", "keydown", "wheel", "touchmove"]) addEventListener(event, () => { arriving = null; }, { capture: true, passive: true });
 // Another tab did something, or removed the key.
 addEventListener("storage", (event) => {
   if (event.key === JOBS) {

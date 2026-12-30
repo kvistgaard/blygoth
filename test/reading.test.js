@@ -68,6 +68,19 @@ test("the timeline says what is followed and how each post opens", async () => {
   assert.deepEqual(following.map(({ title, address, problem }) => ({ title, address, problem })), [{ title: "Other blyg", address: OTHER, problem: null }]);
 });
 
+test("a site that writes seldom keeps its last posts in the timeline", async () => {
+  const web = fakeWeb();
+  const rare = "https://rare.example/";
+  onWeb(web, OTHER, [makeItem(ID.a), makeItem(ID.b)]);
+  onWeb(web, rare, [ID.c, ID.d].map((id, day) => makeItem(id, { origin: rare, published: `2020-01-0${day + 1}T00:00:00Z`, updated: `2020-01-0${day + 1}T00:00:00Z` })));
+  const store = await tempStore();
+  for (const origin of [OTHER, rare]) await follow(origin, { store, fetchUrl: web });
+  await checkAll({ store, fetchUrl: web });
+  const ids = (await writeTimeline({ store, limit: 1, ofEach: 1 })).map(({ id }) => id);
+  assert.equal(ids.length, 2);
+  assert.equal(ids[1], ID.d);
+});
+
 test("saved posts stay after unfollowing, follow changes, and go when withdrawn", async () => {
   const web = fakeWeb();
   onWeb(web, OTHER, [makeItem(ID.a), makeItem(ID.b), makeItem(ID.c)]);
@@ -165,6 +178,7 @@ test("the reading page in a browser", { skip: !chromium && "Playwright is not in
     }
     if (name === "actions/runs/save") return json({ status: "completed", conclusion: github.saves.length === 1 ? "cancelled" : "success" });
     if (name.startsWith("actions/runs/")) {
+      await github.hold?.promise;
       const conclusion = github.outcomes.shift() ?? "success";
       if (conclusion === "success") github.timeline.following.push({ key: `new${github.runs}`, title: "New site", address: "https://new.example/" });
       return json({ status: "completed", conclusion });
@@ -184,6 +198,7 @@ test("the reading page in a browser", { skip: !chromium && "Playwright is not in
     await page.locator("#key").waitFor();
     assert.equal(await page.locator("#reading").isVisible(), false);
     assert.equal(await page.locator("#ask").isVisible(), false);
+    await page.getByText("To follow site.example, first make the key.").waitFor();
     await page.fill("#key-value", "ghp_old");
     await page.click("#key-form button");
     assert.match(await page.textContent("#message"), /right kind/);
@@ -256,6 +271,30 @@ test("the reading page in a browser", { skip: !chromium && "Playwright is not in
     await page.getByText("You follow New site.").waitFor();
     assert.deepEqual(github.dispatched, Array(2).fill({ address: "https://site.example/post?id=1" }));
     assert.equal(await page.locator("#followed li").count(), 2);
+    // Its posts are shown alone.
+    assert.equal(await page.locator("#only h2").textContent(), "New site");
+    assert.equal(await page.locator("article").count(), 0);
+    await page.click("#all");
+    assert.equal(await page.locator("article").count(), 3);
+  });
+
+  await t.test("shows the posts of one site, and does not take away whoever reads on", async () => {
+    await page.locator("article .name").first().click();
+    assert.equal(await page.locator("#only h2").textContent(), "News");
+    assert.deepEqual(await page.locator("article .source").allTextContents(), ["News", "News"]);
+    await page.goto(`${home}#follow=https://again.example/`);
+    await page.locator("#ask").waitFor();
+    github.hold = Promise.withResolvers();
+    await page.click("#yes");
+    await page.click("#saved");
+    github.hold.resolve();
+    github.hold = null;
+    await page.getByText("See its posts").last().waitFor();
+    assert.equal(await page.locator("#only").isVisible(), false);
+    await page.getByText("See its posts").last().click();
+    assert.equal(await page.locator("#only h2").textContent(), "New site");
+    github.timeline.following.pop();
+    await page.click("#all");
   });
 
   await t.test("lists the blygs of the directory, and follows one with a click", async () => {
@@ -302,19 +341,22 @@ test("the reading page in a browser", { skip: !chromium && "Playwright is not in
 
   await t.test("stops following after a second click, and explains a key that may only read", async () => {
     github.dispatchStatus = 403;
-    await page.click("summary");
-    await page.locator("#followed li").first().getByText("Stop following").click();
+    await page.click("#find");
+    await page.locator("#followed .name").first().click();
+    await page.getByText("Stop following").click();
     await page.getByText("Yes, stop").click();
     await page.getByText("the key may not start workflows").waitFor();
     github.dispatchStatus = 200;
     github.dispatched.length = 0;
-    await page.locator("#followed li").first().getByText("Stop following").click();
+    await page.getByText("Stop following").click();
     await page.getByText("Yes, stop").click();
     await page.getByText("You no longer follow News.").waitFor();
     assert.deepEqual(github.dispatched, [{ unfollow: "k1" }]);
   });
 
   await t.test("stays empty inside another page, and forgets the key", async () => {
+    await page.click("#find");
+    await page.getByText("The key in this browser").click();
     await page.click("#forget");
     await page.locator("#key").waitFor();
     assert.equal(await page.locator("article").count(), 0);
