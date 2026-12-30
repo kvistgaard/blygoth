@@ -457,7 +457,7 @@ test("a note finds its thread by title", async () => {
 
 test("the templates are drafts without mistakes", async () => {
   const folder = new URL("../setup/blygoth-data/templates/", import.meta.url);
-  for (const name of ["Note.md", "Thread.md", "Note in a thread.md"]) {
+  for (const name of ["Note.md", "Thread.md", "Note in a thread.md", "Gap for AI.md"]) {
     assert.equal(parsePost(null, await readFile(new URL(name, folder), "utf8")).state, "draft");
   }
 });
