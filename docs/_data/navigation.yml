@@ -5,21 +5,21 @@
     - { title: What blygoth does, file: index }
     - { title: Set up your blyg, file: setup }
     - { title: Your first post, file: first-post }
-- name: Where you write
+- name: Writing
   pages:
     - { title: On GitHub, file: github }
     - { title: In Obsidian, file: obsidian }
-- name: What you write
-  pages:
     - { title: "Notes, threads, hoppers", file: notes-and-threads }
     - { title: "Links, quotes, pictures, AI", file: links-and-quotes }
     - { title: "Change, pin, withdraw", file: change }
-- name: Networks and other blygs
+- name: Reading
+  pages:
+    - { title: Follow and respond, file: reading }
+- name: Cross-posting
   pages:
     - { title: Connect your accounts, file: networks }
     - { title: Choose what is sent, file: copies }
-    - { title: Follow and respond, file: reading }
-- name: Look it up
+- name: Reference
   pages:
     - { title: Settings, file: settings }
     - { title: If something goes wrong, file: help }
