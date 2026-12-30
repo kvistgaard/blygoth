@@ -214,12 +214,6 @@ From now on, write `networks: nostr` in a post to send a copy there.
 
 Blygoth sends your notes to three well-known relays, the servers of Nostr. You don't have to do anything about it. If you want others, add a variable with the name `NOSTR_RELAYS` and their addresses, on the tab **Variables** beside **Secrets**.
 
-## Replace a key
-
-1. In the repository with your posts, click **Settings**, then **Secrets and variables** on the left, and then **Actions**.
-2. In the list of secrets, click the pencil beside the name.
-3. Paste the new key, and click **Update secret**.
-
 ## Try it
 
 1. Write a short note with the network in its settings, and publish it.
@@ -230,6 +224,12 @@ Blygoth sends your notes to three well-known relays, the servers of Nostr. You d
    - A copy on **Discord** is never named, because only the members of the server can open it.
 
 If a network is not mentioned in the run at all, blygoth has no key for it. Compare the names of the secret and the variable with this page, letter by letter. Bluesky and Mastodon need both. When you have corrected it, the copy is sent by itself, at the next regular check. This also goes for older posts that already name the network.
+
+## Replace a key
+
+1. In the repository with your posts, click **Settings**, then **Secrets and variables** on the left, and then **Actions**.
+2. In the list of secrets, click the pencil beside the name.
+3. Paste the new key, and click **Update secret**.
 
 ## What has been tried
 

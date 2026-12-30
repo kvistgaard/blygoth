@@ -95,7 +95,7 @@ With `no link`, the copy is the same as with `thread`, but without the card.
 
 ### For one network only
 
-Write a line with the name of the network, and one of the four words after it:
+Add another line to the settings of the post, with the name of the network, a colon and one of the four words. Don't write it after `copies:`.
 
 ```markdown
 networks: bluesky mastodon

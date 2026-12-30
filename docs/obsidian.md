@@ -40,27 +40,6 @@ The pencil icon in Obsidian also makes a note, but calls it *Untitled*. If **Ctr
 
 Change `draft` to `publish` beside `state`, and send it to GitHub. After a few minutes the post is on your blyg.
 
-## Let blygoth help while you write
-
-You can skip this. Everything on this page works without it. The template brings a plugin, which is an addition to Obsidian. It sends nothing anywhere. When it is on:
-
-- **Ctrl+N** and the pencil icon both make a note with the date and time as its name, and the list of templates opens at once.
-- The bar at the bottom of the window counts the characters for each network of the post, such as *Bluesky 214 / 300*.
-- A small pair of scissors in the text shows where the copy for a network is cut, or where its next part begins.
-- A new thread can be linked to by its title, and has a template of its own, before you publish it.
-
-To switch it on:
-
-1. Open the settings of Obsidian, with the cogwheel at the bottom left.
-2. Click **Community plugins** in the column on the left. If you see **Exit Restricted mode** or **Turn on community plugins**, click it.
-3. Under **Installed plugins**, click the switch beside **blygoth**.
-
-To switch it off, click the same switch again.
-
-For Mastodon it counts up to 500 characters, which most servers allow. If your server allows more, blygoth sends more than the plugin shows.
-
-If you set up your blyg before the plugin was in the template, you don't have it yet. Download [blygoth as a ZIP file](https://github.com/kvistgaard/blygoth/archive/refs/heads/main.zip) and unpack it. Inside, open `setup`, `blygoth-data`, `.obsidian` and `plugins`, and copy the folder `blygoth` into the folder `.obsidian/plugins` of `my-blyg`. If there is no folder `plugins`, make it first. Folders that begin with a dot are hidden: on a Mac, press **Cmd+Shift+.** to see them; on Windows, choose **View → Show → Hidden items**. Then close Obsidian and open it again.
-
 ## Start a thread
 
 Do the same, but choose the template **Thread**, and write your title in place of the word *Title*.
@@ -125,3 +104,24 @@ If you set up your blyg before 29 December 2026, first tell Obsidian where pictu
 ## Pin or withdraw a post
 
 To keep the current version online for good, insert the template **Pin this version** into the post. To take a post down, change its `state` to `withdrawn`. Read [Change, pin, withdraw](change.md) first, because a pin can't be taken back.
+
+## Let blygoth help while you write
+
+You can skip this. Everything on this page works without it. The template brings a plugin, which is an addition to Obsidian. It sends nothing anywhere. When it is on:
+
+- **Ctrl+N** and the pencil icon both make a note with the date and time as its name, and the list of templates opens at once.
+- The bar at the bottom of the window counts the characters for each network of the post, such as *Bluesky 214 / 300*.
+- A small pair of scissors in the text shows where the copy for a network is cut, or where its next part begins.
+- A new thread can be linked to by its title, and has a template of its own, before you publish it.
+
+To switch it on:
+
+1. Open the settings of Obsidian, with the cogwheel at the bottom left.
+2. Click **Community plugins** in the column on the left. If you see **Exit Restricted mode** or **Turn on community plugins**, click it.
+3. Under **Installed plugins**, click the switch beside **blygoth**.
+
+To switch it off, click the same switch again.
+
+For Mastodon it counts up to 500 characters, which most servers allow. If your server allows more, blygoth sends more than the plugin shows.
+
+If you set up your blyg before the plugin was in the template, you don't have it yet. Download [blygoth as a ZIP file](https://github.com/kvistgaard/blygoth/archive/refs/heads/main.zip) and unpack it. Inside, open `setup`, `blygoth-data`, `.obsidian` and `plugins`, and copy the folder `blygoth` into the folder `.obsidian/plugins` of `my-blyg`. If there is no folder `plugins`, make it first. Folders that begin with a dot are hidden: on a Mac, press **Cmd+Shift+.** to see them; on Windows, choose **View → Show → Hidden items**. Then close Obsidian and open it again.

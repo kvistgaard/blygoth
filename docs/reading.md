@@ -52,11 +52,15 @@ Beside each post are two icons:
 
 ### Answer any page
 
-A thread can be an answer to a post or to any page on the web. Add its address to the settings:
+You read something on the web and want to answer it with a thread:
 
-```markdown
-answers: https://example.com/an-article
-```
+1. Copy the address of the page.
+2. Start a thread, [on GitHub](github.md#start-a-thread) or [in Obsidian](obsidian.md#start-a-thread).
+3. Add a line with the address to its settings:
+
+   ```markdown
+   answers: https://example.com/an-article
+   ```
 
 ## Responses to you
 

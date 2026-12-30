@@ -63,8 +63,9 @@ This works after you [connect your accounts](networks.md). You need nothing else
 
 ## Add a picture
 
-1. Click **Upload a picture**, drop the file there and click **Commit changes**.
-2. In your post, write what the picture shows and the name of its file:
+1. If you are in the middle of a post, save it first as a draft, with **Commit changes**. Otherwise you lose what you have written.
+2. In the repository, click **Upload a picture**, drop the file there and click **Commit changes**.
+3. Open your post again in the folder `posts`, and click the pencil. Where the picture belongs, write what the picture shows and the name of its file:
 
    ```markdown
    ![A path through the woods](../pictures/woods.jpg)
