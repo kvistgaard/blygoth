@@ -7,9 +7,53 @@
 
 ## Follow and read
 
-You can follow other blygs, and any site that has an RSS or Atom feed. Blygoth collects their new posts every few hours, and you read them on a page that only you can open.
+You can follow other blygs, and any site that has an RSS or Atom feed. A *feed* is a file in which a site lists its new posts for other programs. Blygoth collects these posts every few hours, and you read them on your *reading page*, a page of your blyg that only you can open.
 
-### Switch the reading page on
+If you have no reading page yet, [prepare it](#prepare-your-reading-page) first. You do this once.
+
+### Follow a site
+
+You are on a blyg or another site, and you want to read what comes next.
+
+**On a computer:**
+
+1. Click **RSS** on the site. On a blyg made with blygoth it is at the bottom of the page. The browser shows the feed, which looks like code, or on some sites like a simple list.
+2. Click **Follow** in your bookmarks bar.
+3. Your reading page opens and asks whether you want to follow this site. Click **Follow**.
+
+After about half a minute, you see the posts of that site.
+
+If you don't find **RSS** on a site, click **Follow** in your bookmarks bar all the same. Many sites have a feed without showing it, and blygoth looks for it. If the browser downloads the feed instead of showing it, go back to the site and click **Follow** there.
+
+**On an Android phone:**
+
+1. On the site, open the menu of the browser and choose **Share**, and then blygoth.
+2. Your reading page asks whether you want to follow this site. Tap **Follow**.
+
+**On any device,** you can also copy the address of the site, open **Follow** on your reading page, enter the address in the field at the top and click **Follow**.
+
+### Read, save and respond
+
+Open your reading page. Under **Posts** are the new posts of all the sites that you follow. Click the name beside a post to see only the posts of that site, and **Posts** to see all of them again.
+
+Beside each post are two icons:
+
+- **The arrow** starts a response. It opens a new draft on GitHub that already quotes the post, or for a site that is not a blyg, names its address. Write your text, change `draft` to `publish` and click **Commit changes**.
+- **The bookmark** saves the post in a private list. Click **Saved** at the top to see it. Saved posts stay there when you no longer follow the site, but disappear if the author withdraws them.
+
+### Find blygs
+
+On your reading page, open **Follow**. Under **Find blygs** are the blygs that are listed on [blygger.com](https://blygger.com/). Those that were added last come first; click **Most active first** to change that. Click a name to look at a blyg, and **Follow** beside it to follow it.
+
+### Stop following
+
+On your reading page, open **Follow**. Under **You follow**, click the name of the site, then **Stop following**, and then **Yes, stop**. Its posts leave your reading page, except those that you saved.
+
+### Prepare your reading page
+
+You do this once.
+
+**Switch it on.**
 
 1. In the repository with your posts, open the file `settings.json` and click the pencil. After the first `{`, add this line, with your name on GitHub and the name of that repository:
 
@@ -18,7 +62,10 @@ You can follow other blygs, and any site that has an RSS or Atom feed. Blygoth c
    ```
 
 2. Click **Commit changes**, and once more in the window that opens. After a few minutes, the page is on your blyg at `/read/`, such as `https://you.github.io/blyg/read/`. Your blyg has no link to it, so keep a bookmark.
-3. Open the page. It asks for a key. Click its link **Open GitHub's form for a new key**, and go through the form:
+
+**Open it with a key.** The page needs a key to your private repository. You do this once in each browser.
+
+1. Open the page, and click **Open GitHub's form for a new key**. Go through the form:
 
    | Field | What to enter |
    |---|---|
@@ -26,29 +73,15 @@ You can follow other blygs, and any site that has an RSS or Atom feed. Blygoth c
    | **Repository access** | Choose **Only select repositories**, and then the repository with your posts |
    | **Permissions** | Leave them. The right ones are chosen already. |
 
-4. Click **Generate token**. If GitHub shows what you chose and asks again, click **Generate token** once more.
-5. Copy the key, paste it on the reading page, and click **Open**. You do this once in each browser.
+2. Click **Generate token**. If GitHub shows what you chose and asks again, click **Generate token** once more.
+3. Copy the key, paste it on the reading page, and click **Open**.
 
 The page itself is public, but it is empty without the key. With the key, one can read everything in your repository, drafts too, so don't use it on a computer that is not yours. The key works for a year at most. Then you make a new one.
 
-### Follow a site
+**Put Follow where you need it.**
 
-On the reading page, open **Follow, and what you follow**. There are three ways:
-
-- **Enter the address** of the site.
-- **With one click, on a computer.** Drag the link **Follow** to your bookmarks bar. When you are on a site that you like, click it.
-- **With Share, on Android.** Open the reading page in Chrome, and choose **Add to home screen** and **Install** in its menu. Then use **Share** on any site and choose blygoth.
-
-It takes about half a minute until the posts are there.
-
-You can also follow without the page. In the repository with your posts, click the tab **Actions** at the top, and then **Follow** on the left. Click **Run workflow**. In the small window, enter the address of the site in the first field, **Address of a blyg or feed to follow**. Leave the branch as it is and the second field empty, and click the green button **Run workflow**.
-
-### Read, save and respond
-
-Beside each post are two icons:
-
-- **The arrow** starts a response. It opens a new draft on GitHub that already quotes the post, or for a site that is not a blyg, names its address. Write your text, change `draft` to `publish` and save it.
-- **The bookmark** saves the post in a private list. Click **Saved** at the top to see it. Saved posts stay there when you no longer follow the site, but disappear if the author withdraws them.
+- **On a computer:** on the reading page, open the part **Follow**, and drag the button **Follow** with the dashed border to your bookmarks bar. If you don't see the bar, press **Ctrl+Shift+B**, or **Cmd+Shift+B** on a Mac.
+- **On an Android phone:** open the reading page in Chrome, and choose **Add to home screen** and **Install** in its menu. From then on, blygoth is among the choices of **Share**.
 
 ### Answer any page
 
