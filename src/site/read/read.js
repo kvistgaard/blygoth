@@ -22,6 +22,7 @@ let saved = null;
 let onlySaved = false;
 let finding = false;
 let directory = null;
+let byActivity = false;
 let count = PER_PAGE;
 let asked = null;
 
@@ -297,7 +298,12 @@ function showDirectory() {
   if (!directory || !timeline) return;
   const followed = new Set((timeline.following ?? []).map(({ address }) => spelled(address)));
   const jobs = new Map(readJobs().map((job) => [job.address, job]));
-  $("blygs").replaceChildren(...directory.map(({ origin, title, feed, author, activity }) => {
+  // The list itself has the most active first.
+  const added = ({ listedAt }) => Date.parse(listedAt) || 0;
+  const ordered = byActivity ? directory : directory.toSorted((a, b) => added(b) - added(a));
+  $("order").textContent = byActivity ? "the most active first" : "those added last first";
+  $("reorder").textContent = byActivity ? "Those added last first" : "Most active first";
+  $("blygs").replaceChildren(...ordered.map(({ origin, title, feed, author, activity }) => {
     const name = String(title || new URL(origin).host);
     const about = make("span", "small");
     if (author?.name && !name.includes(author.name)) about.append(`${author.name}. `);
@@ -543,6 +549,10 @@ $("no").addEventListener("click", () => answered(false));
 $("all").addEventListener("click", () => choose(false));
 $("saved").addEventListener("click", () => choose(true));
 $("find").addEventListener("click", find);
+$("reorder").addEventListener("click", () => {
+  byActivity = !byActivity;
+  showDirectory();
+});
 $("older").addEventListener("click", () => {
   const entries = listed();
   $("posts").append(...entries.slice(count, count + PER_PAGE).map(article));

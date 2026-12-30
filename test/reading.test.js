@@ -262,8 +262,8 @@ test("the reading page in a browser", { skip: !chromium && "Playwright is not in
     await page.click("#find");
     await page.getByText("could not be opened").waitFor();
     github.directory = [
-      { origin: "https://new.example/", title: "New site", feed: null },
-      { origin: "https://www.news.example/", title: "News blyg", feed: "https://news.example/rss" },
+      { origin: "https://new.example/", title: "New site", feed: null, listedAt: "2026-11-01T00:00:00Z" },
+      { origin: "https://www.news.example/", title: "News blyg", feed: "https://news.example/rss", listedAt: "2026-12-01T00:00:00Z" },
       { origin: "https://ada.example/blyg/", title: "<b>Notes</b>", author: { name: "Ada" }, activity: { lastPost: "2026-12-20T10:00:00Z" } },
       { origin: "javascript:window.hacked=1", title: "Bad" },
       { origin: new URL("../", home).href, title: "My blyg" },
@@ -271,6 +271,8 @@ test("the reading page in a browser", { skip: !chromium && "Playwright is not in
     await page.click("#find");
     const rows = page.locator("#blygs li");
     await rows.nth(2).waitFor();
+    assert.match(await rows.first().textContent(), /^News blyg/);
+    await page.getByText("Most active first").click();
     assert.deepEqual(await rows.allTextContents(), ["New siteYou follow it", "News blygYou follow it", "<b>Notes</b>Ada. Last post: 20 Dec 2026Follow"]);
     assert.equal(await page.locator("#posts").isVisible(), false);
     github.dispatched.length = 0;

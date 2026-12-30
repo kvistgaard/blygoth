@@ -92,7 +92,8 @@ function html(settings) {
 </details>
 <p class="views"><button id="all" type="button">All posts</button><button id="saved" type="button">Saved</button><button id="find" type="button">Find blygs</button></p>
 <section id="directory" class="reading-tools" hidden>
-<p>These blygs are listed on <a href="https://blygger.com/" target="_blank" rel="noopener">blygger.com</a>, the most active first. Click a name to look at a blyg.</p>
+<p>From the list at <a href="https://blygger.com/" target="_blank" rel="noopener">blygger.com</a>, <span id="order">those added last first</span>. Click a name to look at a blyg.</p>
+<p><button id="reorder" type="button" class="action">Most active first</button></p>
 <ul id="blygs"></ul>
 </section>
 <div id="posts"></div>
