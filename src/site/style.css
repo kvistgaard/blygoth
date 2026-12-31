@@ -141,10 +141,10 @@ article > .about { order: 1; }
 [id^="first-"] { scroll-margin-top: 40vh; }
 
 footer.older { margin-top: 2.2rem; font-size: 1.25rem; }
-/* The colophon, and the theme switch (theme.js) at the bottom right. */
-.foot { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 0 1.3rem; margin: 5rem 0 0; font: var(--apparatus); color: var(--ink-soft); }
+/* The colophon, and on the same line the theme switch (theme.js), where the text ends on the right. */
+.foot { display: flex; justify-content: space-between; align-items: baseline; gap: 0 1.3rem; max-width: 62%; margin: 5rem 0 0; font: var(--apparatus); color: var(--ink-soft); }
 .colophon { margin: 0; }
-.theme { min-height: 44px; margin-left: auto; padding: 0; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; }
+.theme { flex: none; min-height: 44px; margin-left: auto; padding: 0; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; }
 .theme span { text-decoration: var(--pencil) underline 1px; text-underline-offset: .3rem; }
 .theme:hover { color: var(--ink); }
 
@@ -158,6 +158,6 @@ footer.older { margin-top: 2.2rem; font-size: 1.25rem; }
   .masthead { --title: 3rem; margin-top: 2.6rem; }
   article.fragment, article.thread { grid-template-columns: minmax(0, 1fr); }
   article > *, article > .item-content { grid-column: 1; grid-row: auto; }
-  .responses, .hopper { max-width: none; }
+  .responses, .hopper, .foot { max-width: none; }
 }
 @media print { .theme, .preview, footer.older { display: none; } }
