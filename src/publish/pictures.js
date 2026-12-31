@@ -3,7 +3,7 @@
 import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
-import { crc32 } from "node:zlib";
+import { crc32, inflateSync } from "node:zlib";
 import { PostError } from "./markdown.js";
 
 export const MIME = { jpg: "image/jpeg", png: "image/png", gif: "image/gif", webp: "image/webp" };
@@ -17,11 +17,87 @@ function typeOf(bytes) {
 }
 
 /**
- * Whether a picture is a drawing in ink: a PNG with at most 16 shades of grey,
- * which no photo has. The style sheet knows it by the "-ink" in its address, and
- * shows it light on dark in the dark theme.
+ * Whether a picture is a drawing in ink: a PNG with nothing but greys, at least
+ * half of it white paper, and something dark on it. Only what it shows counts,
+ * because every program stores the same drawing in its own way. The style sheet
+ * knows it by the "-ink" in its address, and shows it light on dark in the dark theme.
  */
-const isInk = (bytes, type) => type === "png" && bytes[24] <= 4 && bytes[25] === 0;
+function isInk(bytes, type) {
+  if (type !== "png") return false;
+  let [all, paper, darkest] = [0, 0, 255];
+  try {
+    for (const [red, green, blue, alpha] of pixelsOf(bytes)) {
+      all++;
+      if (alpha === 0) { paper++; continue; }
+      if (Math.max(red, green, blue) - Math.min(red, green, blue) > 4) return false;
+      const shade = 255 - (255 - green) * (alpha / 255);
+      if (shade >= 250) paper++;
+      if (shade < darkest) darkest = shade;
+    }
+  } catch { return false; /* damaged: browsers may still show a part of it */ }
+  return paper >= all / 2 && darkest < 128;
+}
+
+// Where each of the seven passes of an interlaced PNG starts, and its steps.
+const PASSES = [[0, 0, 8, 8], [4, 0, 8, 8], [0, 4, 4, 8], [2, 0, 4, 4], [0, 2, 2, 4], [1, 0, 2, 2], [0, 1, 1, 2]];
+const CHANNELS = { 0: 1, 2: 3, 3: 1, 4: 2, 6: 4 };
+
+/** The pixels of a PNG as [red, green, blue, alpha], the same array each time. */
+function* pixelsOf(png) {
+  const chunks = { IDAT: [] };
+  for (let at = 8; at + 12 <= png.length; at += png.readUInt32BE(at) + 12) {
+    const name = png.toString("latin1", at + 4, at + 8);
+    const data = slice(png, at + 8, png.readUInt32BE(at));
+    if (name === "IDAT") chunks.IDAT.push(data);
+    else chunks[name] ??= data;
+  }
+  const { IHDR, PLTE, tRNS } = chunks;
+  const [width, height, depth, colour] = [IHDR.readUInt32BE(0), IHDR.readUInt32BE(4), IHDR[8], IHDR[9]];
+  const bits = CHANNELS[colour] * depth;
+  const back = Math.max(1, bits >> 3);
+  const data = inflateSync(Buffer.concat(chunks.IDAT), { maxOutputLength: 2 ** 29 });
+  const value = (row, i) => (depth === 8 ? row[i] : depth === 16 ? row.readUInt16BE(i * 2)
+    : (row[(i * depth) >> 3] >> (8 - depth - ((i * depth) & 7))) & (2 ** depth - 1));
+  const clear = tRNS && colour !== 3 ? Array.from({ length: tRNS.length / 2 }, (_, i) => tRNS.readUInt16BE(i * 2)) : null;
+  const full = 2 ** depth - 1;
+  const pixel = [0, 0, 0, 255];
+  let at = 0;
+  for (const [left, top, across, down] of IHDR[12] ? PASSES : [[0, 0, 1, 1]]) {
+    const columns = Math.ceil((width - left) / across);
+    const rows = Math.ceil((height - top) / down);
+    if (columns <= 0 || rows <= 0) continue;
+    const size = Math.ceil((columns * bits) / 8);
+    let above = Buffer.alloc(size);
+    for (let y = 0; y < rows; y++) {
+      const filter = data[at];
+      const row = slice(data, at + 1, size);
+      at += size + 1;
+      for (let i = 0; filter && i < size; i++) {
+        const [a, b, c] = [i < back ? 0 : row[i - back], above[i], i < back ? 0 : above[i - back]];
+        row[i] += filter === 1 ? a : filter === 2 ? b : filter === 3 ? (a + b) >> 1 : paeth(a, b, c);
+      }
+      above = row;
+      for (let x = 0; x < columns; x++) {
+        if (colour === 3) {
+          const entry = value(row, x);
+          for (let i = 0; i < 3; i++) pixel[i] = PLTE.readUInt8(entry * 3 + i);
+          pixel[3] = tRNS?.[entry] ?? 255;
+        } else {
+          const [n, colours] = [CHANNELS[colour], colour & 2 ? 3 : 1];
+          for (let i = 0; i < 3; i++) pixel[i] = (value(row, x * n + (colours === 3 ? i : 0)) * 255) / full;
+          pixel[3] = colour & 4 ? (value(row, x * n + colours) * 255) / full
+            : clear?.every((level, i) => level === value(row, x * n + i)) ? 0 : 255;
+        }
+        yield pixel;
+      }
+    }
+  }
+}
+
+function paeth(a, b, c) {
+  const [toA, toB, toC] = [Math.abs(b - c), Math.abs(a - c), Math.abs(a + b - 2 * c)];
+  return toA <= toB && toA <= toC ? a : toB <= toC ? b : c;
+}
 
 /** Which way up a photo is, from its Exif data. */
 function orientationOf(exif) {

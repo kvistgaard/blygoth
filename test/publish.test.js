@@ -5,11 +5,12 @@ import { mkdir, mkdtemp, readFile, readdir, rename, rm, writeFile } from "node:f
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
+import { crc32, deflateSync } from "node:zlib";
 import { contentHash } from "../src/blyg/item.js";
 import { keyOf } from "../src/reader/sync.js";
 import { fillGaps, labeller, withoutPlaces } from "../src/publish/gaps.js";
 import { firstBlocks, sanitize, textContent } from "../src/publish/html.js";
-import { withoutPrivateData } from "../src/publish/pictures.js";
+import { placePictures, withoutPrivateData } from "../src/publish/pictures.js";
 import { publish } from "../src/publish/publish.js";
 import { annotations, stateOfPosts, summary } from "../src/publish/report.js";
 import { newId, parsePost, readSettings } from "../src/publish/sources.js";
@@ -887,10 +888,23 @@ test("a passage in someone else's quoted post has a label without sources", () =
   assert.match(labeller(new Map())(html), /<p class="ai-label">Written with AI, as stated by the author<\/p>\n<p>x<\/p>/);
 });
 
+/** A PNG of 2 by 3 pixels, from the bytes of its rows. */
+function drawing(depth, colour, rows, { more = [], interlaced = 0, filter = 0 } = {}) {
+  const chunk = (name, data) => {
+    const body = Buffer.concat([Buffer.from(name), Buffer.from(data)]);
+    const [length, crc] = [Buffer.alloc(4), Buffer.alloc(4)];
+    length.writeUInt32BE(body.length - 4);
+    crc.writeUInt32BE(crc32(body));
+    return Buffer.concat([length, body, crc]);
+  };
+  const lines = Buffer.from(rows.flatMap((row) => [filter, ...[row].flat()]));
+  return Buffer.concat([Buffer.from("89504e470d0a1a0a", "hex"), chunk("IHDR", [0, 0, 0, 2, 0, 0, 0, 3, depth, colour, 0, 0, interlaced]),
+    ...more.map(([name, data]) => chunk(name, data)), chunk("IDAT", deflateSync(lines)), chunk("IEND", [])]);
+}
+
 test("a drawing in ink can be told from other pictures by its address", async () => {
   const site = await blyg();
-  // One white pixel in 16 greys.
-  const ink = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABBAAAAAD/jnZUAAAACklEQVR4nGP4AAAA8gDxnPEd5gAAAABJRU5ErkJggg==", "base64");
+  const ink = drawing(4, 0, [0xff, 0xf0, 0xff]);
   await writeFile(path.join(site.folder, "pictures", "flow.png"), ink);
   await writeFile(path.join(site.folder, "pictures", "dot.png"), PNG);
   await site.write(ID.a, "", "![dot](../pictures/dot.png)\n\n[TK]\nDraw the flow\n[= claude-opus-5-6, 2026-12-22T12:00:00Z]\n![A post goes to the blyg](../pictures/flow.png)\n[/TK]");
@@ -906,4 +920,32 @@ test("a drawing in ink can be told from other pictures by its address", async ()
   assert.doesNotMatch(page, /blyg-tk-gen|ai-label|Draw the flow/);
   assert.equal(fillGaps("[TK]a[=]![x](../pictures/x.png)\nand words[/TK]").passages.length, 1);
   await assertConformant(site);
+});
+
+test("a drawing in ink is known by what it shows, however a program saved it", async () => {
+  const site = await blyg();
+  const isInk = async (bytes) => {
+    await writeFile(path.join(site.folder, "pictures", "x.png"), bytes);
+    return [...(await placePictures("![x](../pictures/x.png)", site.folder)).files.keys()][0].endsWith("-ink.png");
+  };
+  const [W, K, R] = [[255, 255, 255], [17, 17, 17], [255, 0, 0]];
+  const list = (...colours) => ({ more: [["PLTE", colours.flat()]] });
+  // White paper with one dark pixel, in every way of storing it.
+  for (const [way, bytes] of Object.entries({
+    "16 greys": drawing(4, 0, [0xff, 0xf0, 0xff]),
+    "256 greys": drawing(8, 0, [[255, 255], [255, 0], [255, 255]]),
+    "65536 greys": drawing(16, 0, [[255, 255, 255, 255], [255, 255, 0, 0], [255, 255, 255, 255]]),
+    "a list of colours": drawing(4, 3, [0x00, 0x01, 0x00], list(W, K)),
+    "full colours": drawing(8, 2, [[...W, ...W], [...W, ...K], [...W, ...W]]),
+    "full colours, rows as differences": drawing(8, 2, [[...W, 0, 0, 0], [...W, 18, 18, 18], [...W, 0, 0, 0]], { filter: 1 }),
+    "see-through paper": drawing(8, 6, [Array(8).fill(0), [0, 0, 0, 0, ...K, 255], Array(8).fill(0)]),
+    "see-through paper in a list": drawing(4, 3, [0x00, 0x01, 0x00], { more: [["PLTE", [...K, ...K]], ["tRNS", [0, 255]]] }),
+    "interlaced": drawing(8, 0, [255, 255, 255, 255, [255, 0]], { interlaced: 1 }),
+  })) assert.equal(await isInk(bytes), true, way);
+  for (const [what, bytes] of Object.entries({
+    "a colour": drawing(4, 3, [0x00, 0x01, 0x00], list(W, R)),
+    "a dark picture": drawing(8, 0, [[0, 0], [0, 255], [0, 0]]),
+    "white on nothing": drawing(8, 6, [Array(8).fill(0), [0, 0, 0, 0, ...W, 255], Array(8).fill(0)]),
+    "nothing dark": drawing(8, 0, [[255, 255], [255, 200], [255, 255]]),
+  })) assert.equal(await isInk(bytes), false, what);
 });

@@ -30,6 +30,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - A link to an address with brackets in it is cross-posted without a stray bracket
+- A drawing in ink is light in the dark theme however the PNG was saved
 
 ## [0.2.0] – 2026-12-29
 

@@ -160,19 +160,20 @@ Social networks get your file as it is, dark on white, and there it stays a whit
 
 #### How to make such a drawing
 
-Blygoth does this with a PNG file that has only shades of grey, at most 16 of them, and no transparent parts. Few drawing programs save such a file by themselves, but one command makes it from any picture:
+Draw with any program, in black and greys on a white or transparent background, and save the drawing as a PNG file. Blygoth does the rest. A drawing with colours, or one saved as JPEG, stays as it is, on its white paper.
 
-1. Draw with any program, in dark lines on a white or transparent background. Colours become grey, so don't let the meaning depend on them.
-2. Save the drawing as a PNG file, such as `drawing.png`.
-3. Install [ImageMagick](https://imagemagick.org/download/), a free program that changes pictures. You do this once. On Windows, open the program Terminal and enter `winget install ImageMagick.Q16-HDRI`. On a Mac with [Homebrew](https://brew.sh/), enter `brew install imagemagick`.
-4. Open a terminal in the folder with the drawing. On Windows, click with the right mouse button in the folder and choose **Open in Terminal**. On a Mac, click the folder with the right mouse button and choose **Services → New Terminal at Folder**.
-5. Enter this line, with the name of your file in place of `drawing.png`, and a new name at the end:
+If your drawing has colours, one command makes them grey. Don't let the meaning depend on them.
+
+1. Save the drawing as a PNG file, such as `drawing.png`.
+2. Install [ImageMagick](https://imagemagick.org/download/), a free program that changes pictures. You do this once. On Windows, open the program Terminal and enter `winget install ImageMagick.Q16-HDRI`. On a Mac with [Homebrew](https://brew.sh/), enter `brew install imagemagick`.
+3. Open a terminal in the folder with the drawing. On Windows, click with the right mouse button in the folder and choose **Open in Terminal**. On a Mac, click the folder with the right mouse button and choose **Services → New Terminal at Folder**.
+4. Enter this line, with the name of your file in place of `drawing.png`, and a new name at the end:
 
    ```bash
    magick drawing.png -background white -flatten -colorspace gray -depth 4 grey.png
    ```
 
-6. Use the new file, `grey.png`, in your post like any other picture.
+5. Use the new file, `grey.png`, in your post like any other picture.
 
 If the computer answers that it doesn't know `magick`, close the terminal and open it again. Some versions of Linux have an older ImageMagick, where the first word is `convert`.
 
@@ -184,7 +185,7 @@ Don't do this with photos. They would lose their colours, and in the dark theme 
 
 You don't need to know this to use it.
 
-- **Blygoth recognises the drawing.** When it publishes a PNG file, it looks at how the file is stored: greyscale, with 4 bits or fewer for each point, which gives 16 shades at most. Photos are practically never stored like that. It ends the address of such a picture with `-ink.png`.
+- **Blygoth recognises the drawing.** When it publishes a PNG file, it looks at the picture itself: only black, white and greys, with at least half of it white paper. How your program saved the file makes no difference. It ends the address of such a picture with `-ink.png`.
 - **The style sheet does the rest.** It finds pictures with that ending and leaves all others alone:
 
   - In the light theme, `mix-blend-mode: multiply` lets the colour of the page show through the white paper.
