@@ -7,6 +7,7 @@ import { pageOf, parseItem } from "../blyg/item.js";
 import { ITEM_ID } from "../blyg/origin.js";
 import { syndicationOf } from "../crosspost/engine.js";
 import { shownResponses } from "../mentions/shown.js";
+import { highlightCode } from "./code.js";
 import { buildFeed, buildIndex, buildManifest } from "./feed.js";
 import { historyOf } from "./history.js";
 import { buildHopperFeed, fillHoppers, keepHoppers, listedHoppers, readHoppers } from "./hoppers.js";
@@ -109,7 +110,7 @@ export async function publish({ folder, output, store, trial = false, now = Date
   const files = new Map(pictures);
   for (const name of ["style.css", "theme.js", "times.js", "preview.js"]) files.set(name, await readFile(path.join(SITE, name)));
   const responses = settings.responses ? shownResponses((await store.read("mentions"))?.mentions) : new Map();
-  for (const [name, html] of buildPages({ settings, documents, pins, about, copies: (id) => ledger[id] ?? {}, responses, metadata, hoppers: filled.shown })) files.set(name, html);
+  for (const [name, html] of buildPages({ settings, documents, pins, about, copies: (id) => ledger[id] ?? {}, responses, metadata, hoppers: filled.shown })) files.set(name, await highlightCode(html));
   for (const [name, pin] of pins) files.set(`items/${name}.json`, json(pin));
   for (const [id, doc] of documents) files.set(`items/${id}.json`, json(doc));
   for (const [name, content] of await readingFiles(settings)) files.set(name, content);

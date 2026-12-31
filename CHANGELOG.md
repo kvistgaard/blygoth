@@ -17,6 +17,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A button in Obsidian that fills a gap for AI, with Claude Code on your own computer
 - A list of your pictures in Obsidian, which opens when you type `![`
 - Obsidian asks what a picture shows when you add it
+- Code is shown in colours when its language is named, as on GitHub
 
 ### Changed
 

@@ -115,6 +115,20 @@ Discord can show quotes, so there it has a line beside it and no quotation marks
 
 This is only for quotes with `>`. A post that you quote with `![[ ]]` is not part of the copy.
 
+## Code
+
+Put three backticks on a line of their own before the code and after it. Name the language right after the first three:
+
+````markdown
+```sparql
+SELECT ?cat WHERE { ?cat a ex:Cat }
+```
+````
+
+Readers see the code in colours, in the light and the dark theme. Blygoth uses the same rules for the languages as GitHub, and the same names: `sparql`, `turtle`, `json`, `yaml`, `python`, `javascript` and many more. Without a name, or with one that blygoth doesn't know, the code is shown without colours.
+
+The social networks get the code as plain text.
+
 ## Pictures
 
 ### Drag a picture into a post

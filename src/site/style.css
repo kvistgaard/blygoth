@@ -97,6 +97,31 @@ article > .stub-cite { grid-column: 1; margin-bottom: .8rem; }
 .item-content :is(pre, table) { display: block; max-width: 100%; margin: 0 0 1.1rem; overflow-x: auto; }
 .item-content :is(pre, code) { background: var(--paper-sunk); font-size: 1.1rem; }
 .item-content pre { padding: .8rem 1rem; line-height: 1.6rem; }
+/* Colours in code: those of GitHub, in the light and the dark theme (code.js). */
+.pl-c { color: light-dark(#59636e, #9198a1); }
+.pl-c1, .pl-s .pl-v { color: light-dark(#0550ae, #79c0ff); }
+.pl-e, .pl-en { color: light-dark(#6639ba, #d2a8ff); }
+.pl-smi, .pl-s .pl-s1 { color: light-dark(#1f2328, #f0f6fc); }
+.pl-ent { color: light-dark(#0550ae, #7ee787); }
+.pl-k { color: light-dark(#cf222e, #ff7b72); }
+.pl-s, .pl-pds, .pl-s .pl-pse .pl-s1, .pl-sr, .pl-sr .pl-cce, .pl-sr .pl-sre, .pl-sr .pl-sra { color: light-dark(#0a3069, #a5d6ff); }
+.pl-v, .pl-smw { color: light-dark(#953800, #ffa657); }
+.pl-bu { color: light-dark(#82071e, #f85149); }
+.pl-ii { color: light-dark(#f6f8fa, #f0f6fc); background-color: light-dark(#82071e, #8e1519); }
+.pl-c2 { color: light-dark(#f6f8fa, #f0f6fc); background-color: light-dark(#cf222e, #b62324); }
+.pl-sr .pl-cce { font-weight: bold; color: light-dark(#116329, #7ee787); }
+.pl-ml { color: light-dark(#3b2300, #f2cc60); }
+.pl-mh, .pl-mh .pl-en, .pl-ms { font-weight: bold; color: light-dark(#0550ae, #1f6feb); }
+.pl-mi { font-style: italic; color: light-dark(#1f2328, #f0f6fc); }
+.pl-mb { font-weight: bold; color: light-dark(#1f2328, #f0f6fc); }
+.pl-md { color: light-dark(#82071e, #ffdcd7); background-color: light-dark(#ffebe9, #67060c); }
+.pl-mi1 { color: light-dark(#116329, #aff5b4); background-color: light-dark(#dafbe1, #033a16); }
+.pl-mc { color: light-dark(#953800, #ffdfb6); background-color: light-dark(#ffd8b5, #5a1e02); }
+.pl-mi2 { color: light-dark(#d1d9e0, #f0f6fc); background-color: light-dark(#0550ae, #1158c7); }
+.pl-mdr { font-weight: bold; color: light-dark(#8250df, #d2a8ff); }
+.pl-ba { color: light-dark(#59636e, #9198a1); }
+.pl-sg { color: light-dark(#818b98, #3d444d); }
+.pl-corl { text-decoration: underline; color: light-dark(#0a3069, #a5d6ff); }
 .item-content :is(td, th) { padding: .2rem 1rem .2rem 0; vertical-align: top; }
 .item-content :is(td, th):not([align]) { text-align: left; }
 .item-content blockquote { margin: 0 0 1.1rem; padding-left: calc(1.4rem - 1px); border-left: 2px solid var(--rule); color: var(--ink-quote); }

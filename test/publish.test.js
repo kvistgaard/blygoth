@@ -88,6 +88,17 @@ test("a note is published once, and again only when it changes", async () => {
   await assertConformant(site);
 });
 
+test("the pages have colours in code, the post itself and the feed do not", async () => {
+  const site = await blyg();
+  await site.write(ID.a, "", "```sparql\nSELECT ?cat WHERE { ?cat a ?b }\n```");
+  assert.deepEqual((await site.run()).problems, []);
+  const colour = '<span class="pl-k">SELECT</span>';
+  for (const page of ["index.html", `f/${ID.a}/index.html`]) assert.ok((await site.read(page)).includes(colour), page);
+  assert.match((await site.item(ID.a)).content_html, /<pre><code class="language-sparql">SELECT \?cat/);
+  assert.ok(!(await site.read("feed.xml")).includes("pl-k"));
+  await assertConformant(site);
+});
+
 test("a draft is not published, and a broken post does not hold up the others", async () => {
   const site = await blyg();
   await writeFile(path.join(site.folder, "posts", `${ID.a}.md`), "No settings, so a draft.");
