@@ -61,10 +61,9 @@
 {%- if found and next == nil -%}{%- assign next = entry -%}{%- endif -%}
 {%- if entry.file == file -%}{%- assign found = true -%}{%- endif -%}
 {%- endfor -%}{%- endfor %}
-{% if next %}<p class="next">Next: <a href="{{ next.file | prepend: '/' | append: '.html' | relative_url }}">{{ next.title }}</a></p>{% endif %}
+<div class="foot">{% if next %}<p class="next">Next: <a href="{{ next.file | prepend: '/' | append: '.html' | relative_url }}">{{ next.title }}</a></p>{% endif %}</div>
 </main>
 </div>
-<div class="foot"></div>
 </div>
 </body>
 </html>

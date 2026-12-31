@@ -59,7 +59,10 @@ main > .item-content { font: 1.27rem/1.95rem var(--serif); }
 /* The list "On this page". */
 .item-content #markdown-toc { margin: -.6rem 0 2.4rem; padding: 0; list-style: none; }
 .item-content #markdown-toc li { margin: 0; }
-.next { margin: 3rem 0 0; font-size: 1.27rem; }
+/* The next page on the left, and on the same line the theme switch, where the text ends on the right. */
+.foot { flex-wrap: nowrap; align-items: baseline; margin-top: 3rem; }
+.next { margin: 0; font-size: 1.27rem; color: var(--ink); }
+.foot .theme { flex: none; }
 
 /* A piece of a real blyg, in its own look. */
 .example { margin: 1.6rem 0 2rem; padding: 1.3rem 1.6rem 1.1rem; border: 1px solid var(--rule); border-radius: 4px; }
