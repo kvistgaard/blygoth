@@ -119,25 +119,29 @@ This is only for quotes with `>`. A post that you quote with `![[ ]]` is not par
 
 ### Drag a picture into a post
 
-This works in Obsidian.
+This works in Obsidian, best with [the plugin of blygoth switched on](obsidian.md#let-blygoth-help-while-you-write):
 
-1. Drag the picture from any folder of your computer into the text of your post. You can also copy a picture and paste it there. Obsidian puts the file into the folder `pictures` and writes a line like this:
+1. Drag the picture from any folder of your computer into the text of your post. You can also copy a picture and paste it there. Obsidian puts the file into the folder `pictures`.
+2. A small window asks what the picture shows. Write a few words, and press **Enter**.
 
-   ```markdown
-   ![[woods.jpg]]
-   ```
+![A small window in Obsidian, with the picture, the question What does the picture show?, and the answer A path through the woods](assets/pictures/obsidian-describe.png)
 
-   The line is right as it is, and blygoth shows the picture in its place.
+These words are for people who can't see the picture. They also go to the social networks. If you press **Escape** instead, the picture stays without them. The post is published all the same, and the run under **Actions** reminds you.
 
-2. Say what the picture shows. Before the two closing brackets, add an upright line, `|`, and your words:
+**Without the plugin**, you can drag and paste pictures too. Obsidian then writes a line like the first one here. It is right as it is. To say what the picture shows, add an upright line, `|`, and your words before the closing brackets, as in the second:
 
-   ```markdown
-   ![[woods.jpg|A path through the woods]]
-   ```
+```markdown
+![[woods.jpg]]
+![[woods.jpg|A path through the woods]]
+```
 
-If the picture is already in the folder `pictures`, you can drag it from the list of files in Obsidian. If you set up your blyg before 29 December 2026, first [tell Obsidian where pictures go](obsidian.md#add-a-picture).
+If you set up your blyg before 29 December 2026, first [tell Obsidian where pictures go](obsidian.md#add-a-picture).
 
-The words after the upright line are for people who can't see the picture. They also go to the social networks. If you leave them out, the post is published, and the run under **Actions** reminds you.
+### Choose a picture that you have
+
+With the plugin switched on, type `![` in your post. A list of the pictures in the folder `pictures` opens, the newest first. Type a part of the name to make the list shorter, choose a picture with the arrow keys, and press **Enter**. The same small window asks what it shows.
+
+![The beginning of a line in Obsidian, and below it a list of three pictures, each with a small preview: woods.jpg, garden.jpg and cross-posting.png](assets/pictures/obsidian-pictures.png)
 
 ### Write the line yourself
 

@@ -78,21 +78,20 @@ The list knows the title or first words of a post after you publish it and bring
 
 ## Add a picture
 
-1. Drag the picture into the text of your post, or copy it and paste it there. Obsidian puts the file into the folder `pictures` and writes a line like this:
+Drag the picture into the text of your post, or copy it and paste it there. Obsidian puts the file into the folder `pictures`.
 
-   ```markdown
-   ![[woods.jpg]]
-   ```
+If [the plugin of blygoth](#let-blygoth-help-while-you-write) is switched on, a small window asks what the picture shows, for people who can't see it. Write a few words and press **Enter**. To use a picture that is already in the folder, type `![` and choose it from the list:
 
-   Leave the line as it is. Blygoth shows the picture in its place.
+![The beginning of a line in Obsidian, and below it a list of three pictures, each with a small preview: woods.jpg, garden.jpg and cross-posting.png](assets/pictures/obsidian-pictures.png)
 
-2. After the name, add an upright line, `|`, and say what the picture shows, for people who can't see it:
+Without the plugin, Obsidian writes the first of these lines. Leave it as it is, or add what the picture shows, as in the second:
 
-   ```markdown
-   ![[woods.jpg|A path through the woods]]
-   ```
+```markdown
+![[woods.jpg]]
+![[woods.jpg|A path through the woods]]
+```
 
-If you leave the description out, the post is published all the same, and the run under **Actions** reminds you. The picture has to be a JPEG, PNG, GIF or WebP file. More in [Pictures](links-and-quotes.md#pictures).
+The picture has to be a JPEG, PNG, GIF or WebP file. More in [Pictures](links-and-quotes.md#pictures).
 
 If you set up your blyg before 29 December 2026, first tell Obsidian where pictures go: open **Settings → Files and links**. Beside **Default location for new attachments**, choose **In the folder specified below**. In the field **Attachment folder path** below it, enter `pictures`.
 
@@ -115,6 +114,7 @@ You can skip this. Everything on this page works without it. The template brings
 - The bar at the bottom of the window counts the characters for each network of the post, such as *Bluesky 214 / 300*.
 - A small pair of scissors in the text shows where the copy for a network is cut, or where its next part begins.
 - A new thread can be linked to by its title, and has a template of its own, before you publish it.
+- When you [add a picture](#add-a-picture), it asks what the picture shows, and after `![` it lists the pictures that you have.
 - The button **Fill with AI** writes a passage that you [left open for AI](links-and-quotes.md#let-ai-fill-a-gap). It needs Claude Code on your computer.
 
 To switch it on:
@@ -127,4 +127,4 @@ To switch it off, click the same switch again.
 
 For Mastodon it counts up to 500 characters, which most servers allow. If your server allows more, blygoth sends more than the plugin shows.
 
-If you set up your blyg before 31 December 2026, you have an older plugin or none. To get the new one, download [blygoth as a ZIP file](https://github.com/kvistgaard/blygoth/archive/refs/heads/main.zip) and unpack it. Inside, open `setup`, `blygoth-data`, `.obsidian` and `plugins`, and copy the folder `blygoth` into the folder `.obsidian/plugins` of `my-blyg`. If there is no folder `plugins`, make it first. If there is an older folder `blygoth`, replace it. Copy the file `Note with a gap for AI.md` too, from the folder `templates` in `blygoth-data` into the folder `templates` of `my-blyg`, and delete `Gap for AI.md` there if you have it. Folders that begin with a dot are hidden: on a Mac, press **Cmd+Shift+.** to see them; on Windows, choose **View → Show → Hidden items**. Then close Obsidian and open it again.
+If you set up your blyg before 1 January 2027, you may have an older plugin or none. To get the new one, download [blygoth as a ZIP file](https://github.com/kvistgaard/blygoth/archive/refs/heads/main.zip) and unpack it. Inside, open `setup`, `blygoth-data`, `.obsidian` and `plugins`, and copy the folder `blygoth` into the folder `.obsidian/plugins` of `my-blyg`. If there is no folder `plugins`, make it first. If there is an older folder `blygoth`, replace it. Copy the file `Note with a gap for AI.md` too, from the folder `templates` in `blygoth-data` into the folder `templates` of `my-blyg`, and delete `Gap for AI.md` there if you have it. Folders that begin with a dot are hidden: on a Mac, press **Cmd+Shift+.** to see them; on Windows, choose **View → Show → Hidden items**. Then close Obsidian and open it again.
