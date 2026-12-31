@@ -13,3 +13,8 @@
   padding: 2px 10px;
   font-size: var(--font-ui-smaller);
 }
+.suggestion-item.blygoth-picture { display: flex; align-items: center; gap: 0.75em; }
+.blygoth-picture img { width: 3.5em; height: 2.5em; object-fit: contain; background: white; border-radius: 2px; }
+.blygoth-description img { display: block; max-width: 100%; max-height: 30vh; margin: 0 auto 1em; background: white; }
+.blygoth-description input { width: 100%; }
+.blygoth-description p { margin-bottom: 0; color: var(--text-muted); font-size: var(--font-ui-smaller); }

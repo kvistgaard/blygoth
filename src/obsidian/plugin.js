@@ -14,6 +14,9 @@
 // the Claude Code that the author has installed and signed in to. When the
 // request needs facts, Claude searches the web for them.
 //
+// A picture that is dragged or pasted into a post is written with its place, as
+// in other editors, and a list of the pictures opens after `![`. Both ask what the picture shows.
+//
 // This is the source. `node scripts/obsidian.js` puts it, with the parts of
 // blygoth that it imports, into the template as one file, which Obsidian needs.
 import { LIMITS, THREAD_OPENING, USUAL_COPIES, asDiscordMarkdown, homeOnBluesky, onBluesky, onX, styleOf, withSiteNames } from "../crosspost/rules.js";
@@ -22,8 +25,9 @@ import { changeEmbeds, embedsAsMarkdown } from "../publish/embeds.js";
 import { ANSWER, GAP, isPictures, withoutCode } from "../publish/gap-marks.js";
 import { locateClaude, pathFromRegistry } from "./claude.js";
 import { answerIn, changesFor, examplesFrom, gapsIn, readable, requestFor, signed, sourcesOf, stepIn } from "./fill.js";
+import { isPicture, pictureAt, pictureLine, picturesFor, restOf } from "./pictures.js";
 
-const { MarkdownView, Notice, Platform, Plugin, TFile, debounce, editorInfoField, moment } = require("obsidian");
+const { EditorSuggest, MarkdownView, Modal, Notice, Platform, Plugin, TFile, debounce, editorInfoField, moment } = require("obsidian");
 const { Decoration, ViewPlugin, WidgetType } = require("@codemirror/view");
 
 // Outside a folder too: that is where Obsidian puts it without the setting for new notes.
@@ -36,6 +40,8 @@ module.exports = class extends Plugin {
     this.bar = this.addStatusBarItem();
     this.registerEditorExtension(marksFor(this));
     this.busy = new Map();
+    this.registerEditorSuggest(new Pictures(this.app));
+    this.writePlaces();
     if (Platform.isDesktopApp) {
       this.registerEditorExtension(buttonsFor(this));
       this.addCommand({
@@ -56,6 +62,33 @@ module.exports = class extends Plugin {
       this.registerEvent(this.app.workspace.on("file-open", () => this.showCount()));
       this.nameThreads();
       this.readSettings();
+    });
+  }
+
+  /**
+   * Obsidian asks here for the link to a file that is dragged or pasted. If it
+   * should stop asking, it writes `![[name.png]]`, which blygoth reads as well.
+   */
+  writePlaces() {
+    const { app } = this;
+    const { fileManager, workspace } = app;
+    const usual = fileManager.generateMarkdownLink;
+    const ours = function (file, from, ...more) {
+      const theirs = usual.call(this, file, from, ...more);
+      if (!from?.startsWith("posts/") || !isPicture(file)) return theirs;
+      const line = pictureLine(file);
+      setTimeout(() => {
+        // Once the line stands in the text.
+        const editor = workspace.activeEditor?.editor;
+        const at = editor?.getCursor();
+        if (at && editor.getLine(at.line).slice(0, at.ch).endsWith(line)) new Description(app, file, editor, { line: at.line, ch: at.ch - line.length }).open();
+      }, 100);
+      // Obsidian may add the sign for a picture later.
+      return theirs.startsWith("!") ? line : line.slice(1);
+    };
+    fileManager.generateMarkdownLink = ours;
+    this.register(() => {
+      if (fileManager.generateMarkdownLink === ours) fileManager.generateMarkdownLink = usual;
     });
   }
 
@@ -229,6 +262,80 @@ module.exports = class extends Plugin {
 
 /** Ends a passage by AI that is blanked out: a sign that nobody types. */
 const PASSED = "\uE006";
+/** The list of pictures. */
+class Pictures extends EditorSuggest {
+  onTrigger(cursor, editor, file) {
+    if (!file?.path.startsWith("posts/")) return null;
+    const found = pictureAt(editor.getLine(cursor.line).slice(0, cursor.ch));
+    // Without a fitting picture, the words are a description.
+    if (!found || !picturesFor(this.app.vault.getFiles(), found.query).length) return null;
+    this.words = found.words;
+    return { start: { line: cursor.line, ch: found.start }, end: cursor, query: found.query };
+  }
+
+  getSuggestions({ query }) {
+    return picturesFor(this.app.vault.getFiles(), query).slice(0, 50);
+  }
+
+  renderSuggestion(file, item) {
+    item.addClass("blygoth-picture");
+    item.createEl("img", { attr: { src: this.app.vault.getResourcePath(file), alt: "", loading: "lazy" } });
+    item.createSpan({ text: file.path.slice("pictures/".length) });
+  }
+
+  selectSuggestion(file) {
+    const { editor, start, end } = this.context;
+    const line = editor.getLine(end.line);
+    const rest = restOf(line.slice(0, end.ch), line.slice(end.ch));
+    const written = pictureLine(file, this.words);
+    editor.replaceRange(written, start, { line: end.line, ch: end.ch + rest });
+    editor.setCursor({ line: start.line, ch: start.ch + written.length });
+    this.close();
+    if (!this.words) new Description(this.app, file, editor, start).open();
+  }
+}
+
+/**
+ * Asks what a picture shows, and writes it between the brackets. Obsidian shows
+ * the picture in place of its line, so it could not be written there.
+ */
+class Description extends Modal {
+  constructor(app, file, editor, start) {
+    super(app);
+    Object.assign(this, { file, editor, start });
+  }
+
+  onOpen() {
+    this.setTitle("What does the picture show?");
+    this.contentEl.addClass("blygoth-description");
+    this.contentEl.createEl("img", { attr: { src: this.app.vault.getResourcePath(this.file), alt: "" } });
+    const field = this.contentEl.createEl("input", { type: "text", attr: { "aria-label": "Description" } });
+    this.contentEl.createEl("p", { text: "For people who can't see it. Press Enter when done, or Escape to leave it out." });
+    field.addEventListener("keydown", (event) => {
+      if (event.key !== "Enter" || event.isComposing) return;
+      event.preventDefault();
+      this.write(field.value.trim());
+      this.close();
+    });
+    field.focus();
+  }
+
+  write(words) {
+    const { editor, file, start } = this;
+    const written = pictureLine(file);
+    const end = { line: start.line, ch: start.ch + written.length };
+    if (!words || editor.getRange(start, end) !== written) return;
+    const line = pictureLine(file, words);
+    editor.replaceRange(line, start, end);
+    editor.setCursor({ line: start.line, ch: start.ch + line.length });
+  }
+
+  onClose() {
+    this.contentEl.empty();
+    this.editor.focus();
+  }
+}
+
 const HEAD = /^---[ \t]*\r?\n([\s\S]*?\n)---[ \t]*\r?\n/;
 
 /** The title of a thread that is not published yet, as plain text, or null. */

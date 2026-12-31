@@ -15,9 +15,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The reading page lists the blygs on blygger.com, each with a button to follow it
 - The reading page can show the posts of one site, and does so when you have just followed it
 - A button in Obsidian that fills a gap for AI, with Claude Code on your own computer
+- A list of your pictures in Obsidian, which opens when you type `![`
+- Obsidian asks what a picture shows when you add it
 
 ### Changed
 
+- With the plugin, a picture dragged or pasted in Obsidian is written with its place, `![](../pictures/name.png)`
 - The theme switch is a word at the bottom right of the page: auto, light or dark
 - The reading page has three parts: Posts, Saved and Follow
 - The first visit to the reading page starts with what the page is for

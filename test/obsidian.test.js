@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
-import { mkdtemp, mkdir, readFile, writeFile } from "node:fs/promises";
+import { copyFile, mkdtemp, mkdir, readFile, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -13,6 +13,8 @@ import { composeForMastodon, partsForMastodon } from "../src/crosspost/mastodon.
 import { composeForNostr } from "../src/crosspost/nostr.js";
 import { USUAL_COPIES } from "../src/crosspost/rules.js";
 import { fillGaps, withoutPassages, withoutPlaces } from "../src/publish/gaps.js";
+import { placePictures } from "../src/publish/pictures.js";
+import { pictureAt, pictureLine, picturesFor, restOf } from "../src/obsidian/pictures.js";
 import { NETWORKS, keepTemplates, parsePost } from "../src/publish/sources.js";
 import { PLUGIN, buildPlugin } from "../scripts/obsidian.js";
 import { ID, ME } from "./helpers.js";
@@ -23,7 +25,7 @@ let plugin;
 before(async () => {
   const folder = await mkdtemp(path.join(tmpdir(), "plugin-"));
   const stubs = {
-    obsidian: "class Plugin {} class MarkdownView {} class TFile {} module.exports = { Plugin, MarkdownView, TFile };",
+    obsidian: "class Plugin {} class EditorSuggest {} class Modal {} class MarkdownView {} class TFile {} module.exports = { EditorSuggest, Modal, Plugin, MarkdownView, TFile };",
     "@codemirror/view": "class WidgetType {} module.exports = { WidgetType, ViewPlugin: {}, Decoration: {} };",
   };
   for (const [name, text] of Object.entries(stubs)) {
@@ -128,6 +130,27 @@ test("the plugin follows the settings of a post and of the blyg", () => {
   assert.match(copiesOf(source, { copies: { bluesky: "thread" } }).bluesky.says, /in 2 posts/);
   assert.equal(copiesOf(source).linkedin.says, "gets the title and the link");
   assert.match(copiesOf("---\nnetworks: x\n---\nword", { x_limit: 25_000 }).x.says, /\/ 25000$/);
+});
+
+test("the plugin knows when a picture is being written, and writes it with its place", async () => {
+  const at = (text) => { const { words, query, start } = pictureAt(text) ?? {}; return [words, query, start]; };
+  assert.deepEqual(at("Text ![sea"), ["", "sea", 5]);
+  assert.deepEqual(at("![The sea](../pictures/s"), ["The sea", "s", 0]);
+  assert.deepEqual(at("![](/pictures/"), ["", "", 0]);
+  for (const place of ["", ".", "..", "../", "../pictures", "/pictures/"]) assert.equal(pictureAt(`![](${place}`).query, "", place);
+  for (const none of ["![[sea", "![sea]", "![sea](a.png)", "[sea"]) assert.equal(pictureAt(none), null, none);
+  assert.deepEqual([["![s", "] more"], ["![s", "](old.png) more"], ["![](s", ") more"], ["![](s", " more"], ["![s", " more"]].map(([a, b]) => restOf(a, b)), [1, 10, 1, 0, 0]);
+  const files = ["pictures/a sea (1).png", "pictures/trip/Sea.jpg", "pictures/a.svg", "posts/sea.md"].map((name, mtime) => ({ path: name, stat: { mtime } }));
+  assert.deepEqual(picturesFor(files, "sea").map(({ path: name }) => name), ["pictures/trip/Sea.jpg", "pictures/a sea (1).png"]);
+  const line = pictureLine(files[0]);
+  assert.equal(line, "![](../pictures/a%20sea%20%281%29.png)");
+
+  assert.match(pictureLine(files[0], "a [b]"), /^!\[a \(b\)\]\(/);
+
+  const vaultFolder = await mkdtemp(path.join(tmpdir(), "pictures-"));
+  await mkdir(path.join(vaultFolder, "pictures"));
+  await copyFile(new URL("../docs/assets/pictures/obsidian-link.png", import.meta.url), path.join(vaultFolder, "pictures/a sea (1).png"));
+  assert.equal((await placePictures(line, vaultFolder)).files.size, 1, "blygoth finds what the plugin writes");
 });
 
 test("the plugin writes the same templates for threads as Publish", async () => {
