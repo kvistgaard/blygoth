@@ -103,6 +103,7 @@ function html(settings) {
 </div>
 </div>
 </main>
+<div class="foot"></div>
 </div>
 </body>
 </html>

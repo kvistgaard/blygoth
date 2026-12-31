@@ -3,7 +3,7 @@
 .blyg { width: auto; max-width: 1240px; padding: 1rem 3rem 5rem; }
 .blyg-header { justify-content: flex-start; font-size: 1.1rem; }
 .guide-name { font-size: 1.6rem; color: var(--ink); }
-/* The GitHub logo stands at the right end of the menu, or beside the theme switch on a phone. */
+/* The GitHub logo stands at the right end of the menu, or at the right edge on a phone. */
 @media (min-width: 901px) { .guide-name { width: calc(14rem - 34px); } }
 .blyg .guide-name, .blyg .menu a { text-decoration: none; }
 .github { display: grid; place-items: center; width: 44px; height: 44px; margin-left: -2rem; }
@@ -92,8 +92,7 @@ main > .item-content { font: 1.27rem/1.95rem var(--serif); }
   .blyg { padding: 1rem 6% 4rem; }
   .guide { grid-template-columns: minmax(0, 1fr); margin-top: 1rem; }
   .blyg-header { column-gap: .4rem; }
-  .github { margin-left: auto; }
-  .theme { margin-left: 0; }
+  .github { margin: 0 -10px 0 auto; }
   .search { order: 1; flex: 1 0 100%; margin: .3rem 0 0; }
   .search-results { width: 100%; max-height: 70vh; }
   .search-results a { grid-template-columns: 1fr; }

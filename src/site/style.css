@@ -46,12 +46,6 @@ body { margin: 0; background: var(--page); color: var(--ink); font-family: var(-
   display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center;
   gap: .4rem 2rem; min-height: 44px; font: var(--apparatus); color: var(--ink-soft);
 }
-.theme {
-  display: grid; place-items: center; width: 44px; height: 44px; margin: 0 -10px 0 auto; padding: 0;
-  border: 0; background: none; color: var(--ink-soft); cursor: pointer;
-}
-.theme:hover { color: var(--ink); }
-.theme svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
 
 .masthead { --title: clamp(2.4rem, 1.9rem + 2.4vw, 3.2rem); margin: 4rem 0 1rem; }
 .site-name { margin: 0 0 1rem; font-weight: 400; font-size: var(--title); line-height: 1; }
@@ -147,7 +141,12 @@ article > .about { order: 1; }
 [id^="first-"] { scroll-margin-top: 40vh; }
 
 footer.older { margin-top: 2.2rem; font-size: 1.25rem; }
-.colophon { margin: 5rem 0 0; font: var(--apparatus); color: var(--ink-soft); }
+/* The colophon, and the theme switch (theme.js) at the bottom right. */
+.foot { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 0 1.3rem; margin: 5rem 0 0; font: var(--apparatus); color: var(--ink-soft); }
+.colophon { margin: 0; }
+.theme { min-height: 44px; margin-left: auto; padding: 0; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; }
+.theme span { text-decoration: var(--pencil) underline 1px; text-underline-offset: .3rem; }
+.theme:hover { color: var(--ink); }
 
 @media (max-width: 1000px) {
   .blyg { width: auto; padding: 1rem 6% 4rem; }

@@ -139,7 +139,7 @@ The words in the square brackets are for people who can't see the picture. They 
 
 ### Drawings in light and dark
 
-Readers see your blyg in light or in dark, as their device is set or as they choose with the small icon at the top right. A drawing on white paper would be a bright box on a dark page. Blygoth prevents that: you make one drawing, in dark ink on white, and it fits both.
+Readers see your blyg in light or in dark, as their device is set or as they choose with the word after “Theme” at the bottom right. A drawing on white paper would be a bright box on a dark page. Blygoth prevents that: you make one drawing, in dark ink on white, and it fits both.
 
 This is the same file, shown twice:
 
@@ -176,7 +176,7 @@ Blygoth does this with a PNG file that has only shades of grey, at most 16 of th
 
 If the computer answers that it doesn't know `magick`, close the terminal and open it again. Some versions of Linux have an older ImageMagick, where the first word is `convert`.
 
-To see whether it worked, open the post on your blyg and change the theme with the icon at the top right. If the drawing stays a white box, the post still has the old file.
+To see whether it worked, open the post on your blyg and change the theme with the word after “Theme” at the bottom right. If the drawing stays a white box, the post still has the old file.
 
 Don't do this with photos. They would lose their colours, and in the dark theme they would look like a negative.
 

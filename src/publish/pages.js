@@ -90,7 +90,7 @@ ${subtitle ? `<p class="author-bio">${subtitle}</p>\n` : ""}</div></div>
 <main>
 ${body.replaceAll(`src="${escapeHtml(origin)}media/`, `src="${up}media/`)}
 </main>
-<p class="colophon"><a href="${up}feed.xml">RSS</a> · Published with ${settings.link_to_blygoth ? link(HOME, "blygoth") : "blygoth"}, using the <a href="https://blygger.org/">Blygger protocol</a></p>
+<div class="foot"><p class="colophon"><a href="${up}feed.xml">RSS</a> · Published with ${settings.link_to_blygoth ? link(HOME, "blygoth") : "blygoth"}, using the <a href="https://blygger.org/">Blygger protocol</a></p></div>
 </div>
 </body>
 </html>

@@ -18,6 +18,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- The theme switch is a word at the bottom right of the page: auto, light or dark
 - The reading page has three parts: Posts, Saved and Follow
 - The first visit to the reading page starts with what the page is for
 - A quote is cross-posted in quotation marks, or as a quote on Discord
