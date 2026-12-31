@@ -7,7 +7,7 @@
 const SMALL = new Set("a an and are at can do does for how i in is it my of on or the to what when where which why with you your".split(" "));
 /** What readers may call something that the guide calls by another name. */
 const ALSO = {
-  delete: ["deleting", "withdraw"], remove: ["withdraw"], image: ["picture"], photo: ["picture"], twitter: ["x"],
+  delete: ["deleting", "withdraw"], remove: ["withdraw"], image: ["picture"], photo: ["picture"], screenshot: ["picture"], drop: ["drag"], dragging: ["drag"], twitter: ["x"],
   edit: ["change"], token: ["key"], password: ["key"], tag: ["hopper"], category: ["hopper"], install: ["set up"], error: ["wrong"],
 };
 const MOST = 8;

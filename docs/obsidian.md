@@ -84,7 +84,9 @@ The list knows the title or first words of a post after you publish it and bring
    ![[woods.jpg]]
    ```
 
-2. After the name, add an upright line and say what the picture shows, for people who can't see it:
+   Leave the line as it is. Blygoth shows the picture in its place.
+
+2. After the name, add an upright line, `|`, and say what the picture shows, for people who can't see it:
 
    ```markdown
    ![[woods.jpg|A path through the woods]]

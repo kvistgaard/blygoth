@@ -117,21 +117,44 @@ This is only for quotes with `>`. A post that you quote with `![[ ]]` is not par
 
 ## Pictures
 
-In Obsidian, you can [drag a picture into the text](obsidian.md#add-a-picture). Everywhere else:
+### Drag a picture into a post
+
+This works in Obsidian.
+
+1. Drag the picture from any folder of your computer into the text of your post. You can also copy a picture and paste it there. Obsidian puts the file into the folder `pictures` and writes a line like this:
+
+   ```markdown
+   ![[woods.jpg]]
+   ```
+
+   The line is right as it is, and blygoth shows the picture in its place.
+
+2. Say what the picture shows. Before the two closing brackets, add an upright line, `|`, and your words:
+
+   ```markdown
+   ![[woods.jpg|A path through the woods]]
+   ```
+
+If the picture is already in the folder `pictures`, you can drag it from the list of files in Obsidian. If you set up your blyg before 29 December 2026, first [tell Obsidian where pictures go](obsidian.md#add-a-picture).
+
+The words after the upright line are for people who can't see the picture. They also go to the social networks. If you leave them out, the post is published, and the run under **Actions** reminds you.
+
+### Write the line yourself
+
+You need this on GitHub, where pictures [are uploaded first](github.md#add-a-picture), and in other programs. It works in Obsidian too.
 
 1. Put the file into the folder `pictures`.
-2. In your post, write what it shows and the name of the file:
+2. In your post, write what it shows in square brackets, and the name of the file in round ones:
 
    ```markdown
    ![A path through the woods](../pictures/woods.jpg)
    ```
 
-The words in the square brackets are for people who can't see the picture. They also go to the social networks. If you leave them out, the post is published, and the run under **Actions** reminds you.
+Here capital letters count: `Woods.JPG` and `woods.jpg` are two different names.
 
 ### What you should know
 
 - Blygoth takes JPEG, PNG, GIF and WebP files. Photos from some phones are HEIC files, so save those as JPEG first.
-- In this way of writing, capital letters count: `Woods.JPG` and `woods.jpg` are two different names.
 - Photos often remember where they were taken. Blygoth removes this and other private data from the picture before it publishes it. The file in your private repository stays as it is.
 - If you add a picture on GitHub, use **Upload a picture**, and don't paste it into the editor.
 - A drawing or a diagram can [fit both the light and the dark theme](#drawings-in-light-and-dark).
