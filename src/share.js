@@ -12,7 +12,7 @@ import { sendMentions } from "./mentions/send.js";
 import { withoutPassages } from "./publish/gaps.js";
 import { captionOf } from "./publish/html.js";
 import { heldItems } from "./publish/items.js";
-import { notesIn } from "./publish/markdown.js";
+import { notesIn, wholeQuotesIn } from "./publish/markdown.js";
 import { USUAL_COPIES } from "./crosspost/rules.js";
 
 const BARE_LINK = /(?<!!)\[\[([0-9a-hjkmnp-tv-z]{26})\]\]/g;
@@ -79,19 +79,26 @@ function withLinkWords(content, documents) {
   });
 }
 
-/** The text with the address of each note that is shown in it, in place of the note's words. */
-function withPermalinks(content, documents) {
+/**
+ * The text with the address of each note that is shown in it, in place of the
+ * note. Those for which `isMember(id)` is true, the thread's own, have copies of their own.
+ */
+function withPermalinks(content, documents, isMember) {
   const noteOf = (id) => {
     const doc = documents.get(id);
     return doc && doc.kind !== "withdrawn" ? { id, kind: doc.kind, origin: null, html: doc.content_html } : null;
   };
+  const places = [
+    ...[...notesIn(content, noteOf)].map(({ id, index, whole }) => ({ id, from: index, to: index + whole.length, around: "" })),
+    ...[...wholeQuotesIn(content)].filter(({ id }) => noteOf(id)?.kind === "fragment" && !isMember(id)).map((quote) => ({ ...quote, around: "\n" })),
+  ].sort((one, other) => one.from - other.from);
   let text = "";
-  let from = 0;
-  for (const { id, index, whole } of notesIn(content, noteOf)) {
-    text += `${content.slice(from, index)}<${pageOf(documents.get(id))}>`;
-    from = index + whole.length;
+  let end = 0;
+  for (const { id, from, to, around } of places) {
+    text += `${content.slice(end, from)}${around}<${pageOf(documents.get(id))}>${around}`;
+    end = to;
   }
-  return text + content.slice(from);
+  return text + content.slice(end);
 }
 
 /**
@@ -119,11 +126,16 @@ export async function share({ documents, posts, settings, clients, store, fetchU
         const [name] = network.split(":");
         return post?.styles?.[name] ?? post?.copies ?? settings.copies?.[name] ?? USUAL_COPIES[name];
       };
-      // The notes of a thread are sent by themselves; what else stands in it is a quote.
-      const quotes = doc.transclusions?.some(({ id, origin }) => origin || posts.get(id)?.thread !== doc.id) ?? false;
+      // The notes of a thread are sent by themselves. So is one whose file is gone, as far as anybody knows.
+      const isMember = (id) => !posts.has(id) || posts.get(id).thread === doc.id;
       const own = withoutAI(doc, post);
+      const content_md = withPermalinks(own.content_md, documents, isMember);
+      // What else stands in a thread is a quote, which stays on the blyg, unless the copy has its address.
+      const named = new Set([...wholeQuotesIn(own.content_md)].map(({ id }) => id));
+      const quotes = doc.transclusions?.some(({ id, origin, selector }) => origin || selector
+        || (posts.get(id)?.thread !== doc.id && !(posts.has(id) && named.has(id) && documents.get(id)?.kind === "fragment"))) ?? false;
       return {
-        item: { ...own, content_md: withLinkWords(withPermalinks(own.content_md, documents), documents), language: post?.language ?? settings.language, quotes },
+        item: { ...own, content_md: withLinkWords(content_md, documents), language: post?.language ?? settings.language, quotes },
         styleOn,
         // A post whose file is gone is left alone.
         networks: post ? [...post.networks.filter((name) => name !== "discord"), ...chosenChannels(post, ledger[doc.id], clients)] : [],

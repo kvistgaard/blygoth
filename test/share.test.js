@@ -119,3 +119,25 @@ test("only networks with an account are offered, and a workflow that lacks a lin
   assert.deepEqual(connected({ ...env, DISCORD_WEBHOOKS: "" }, ["mastodon", "discord"]), ["bluesky"]);
   assert.deepEqual(connected({ ...env, BUFFER_API_KEY: "b" }, ["discord"]), ["bluesky", "discord", "substack", "x", "linkedin"]);
 });
+
+test("a thread's copy has the address of a note that it shows, but not of its own notes or of quotes", async () => {
+  const sent = [];
+  const client = {
+    name: "x", canEdit: true, prepare: () => ({}), findEarlier: async () => null,
+    async create({ item }) { sent.push([wordsFor(item).runs.map(({ text }) => text).join(""), Boolean(item.noLink)]); return { remoteId: "1", url: "https://x.com/x" }; },
+  };
+  const note = (id, more) => mine(id, { kind: "fragment", content_html: "<p>Words.</p>\n", ...more });
+  const send = async (content_md, transclusions) => {
+    const documents = new Map([
+      [ID.a, mine(ID.a, { kind: "thread", content_md, transclusions })], [ID.b, note(ID.b)], [ID.c, note(ID.c)],
+    ]);
+    const posts = new Map([[ID.a, { networks: ["x"], thread: null, language: null }], [ID.b, { networks: [], thread: null }], [ID.c, { networks: [], thread: ID.a }]]);
+    await share({ documents, posts, settings: { language: "en" }, clients: [client], store: await tempStore(), fetchUrl: fakeWeb({}), isLive: async () => true, now: Date.parse("2026-12-05T10:00:00Z") });
+    return sent.at(-1);
+  };
+  const [b, c, d] = [ID.b, ID.c, ID.d].map((id) => ({ id, version: 1 }));
+  assert.deepEqual(await send(`# A\n\nLook:\n![[${ID.b}]]\nMore.\n\n![[${ID.c}]]`, [b, c]), [`Look:\n\n${ME}f/${ID.b}/\n\nMore.`, true]);
+  // Some words of a note, and posts of others, stay on the blyg, so the copy links to it.
+  assert.deepEqual(await send(`# A\n\nLook:\n\n![[${ID.b}]]\n> Words`, [{ ...b, selector: { exact: "Words" } }]), ["Look:", false]);
+  assert.deepEqual(await send(`# A\n\nLook:\n\n![[${ID.d}]]`, [{ ...d, origin: OTHER }]), ["Look:", false]);
+});

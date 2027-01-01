@@ -125,8 +125,9 @@ test("a note shown in a text counts with its address, and a cut is found behind 
   const note = `${ME}f/${"0".repeat(26)}/`;
   const count = (body, more = "") => countOf(`---\nnetworks: bluesky\n${more}---\n${body}`, { origin: ME }, () => "Title", (name) => name === "lamp")[0];
   assert.equal(count("See ![[lamp]] and [[thread]]").says, `${`See ${note} and Title`.length} / 300`);
-  // In a thread, a line of its own is a quote, which is no part of the copy.
-  assert.equal(count("# A\n\nSee.\n\n![[lamp]]").says, "4 / 300");
+  assert.equal(count("# A\n\nSee.\n![[lamp]]\nMore.", "copies: thread\n").says, `${6 + note.length + 2 + 5} / 300`);
+  // In a thread, any other quote is no part of the copy.
+  for (const quote of ["![[thread]]", "![[lamp]]\n> light"]) assert.equal(count(`# A\n\nSee.\n\n${quote}`, "copies: thread\n").says, "4 / 300");
   for (const more of ["kind: note\n", ""]) assert.equal(count("See.\n\n![[lamp]]", more).says, `${6 + note.length} / 300`);
   // Only a thread quotes a thread, or some words.
   for (const quote of ["![[thread]]", "![[lamp]]\n> light"]) assert.equal(count(`See.\n\n${quote}`).says, "4 / 300");

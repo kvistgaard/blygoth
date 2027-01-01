@@ -285,7 +285,11 @@ export function createWriter({ repository, github, textsTogether, startWorkflow,
   function showNetworks(work, post) {
     const { text } = partsOf(work.source);
     const wordsFor = (name) => library?.named(name)?.caption ?? null;
-    const isNote = (name) => !(post?.isByQuote && post.kind === "thread") && Boolean(library?.textOf(name));
+    // The notes of a thread have copies of their own.
+    const isNote = (name) => {
+      const note = library?.named(name);
+      return note?.kind === "fragment" && !(work.file && note.thread && threadOf(note)?.file === work.file);
+    };
     const counts = text.trim() && settings ? new Map(copiesOf(withSetting(work.source, "networks", NETWORKS.join(" ")), settings, wordsFor, isNote).map((copy) => [copy.label, copy])) : new Map();
     $("networks").parentElement.hidden = !offered.length;
     const places = new Map();
@@ -652,8 +656,8 @@ export function createWriter({ repository, github, textsTogether, startWorkflow,
   };
 
   const dayOf = ({ published }) => (published ? new Date(published.created).toLocaleDateString("en-GB", { dateStyle: "medium" }) : "Draft");
-  function threadTitle(post) {
-    try { return library.threadOf(post)?.title; } catch { return null; /* it is named wrong */ }
+  function threadOf(post) {
+    try { return library.threadOf(post); } catch { return null; /* it is named wrong */ }
   }
   /** What is offered while one types in the text: threads after `[[`, notes after `((`, and both after `![[`, as in Obsidian. */
   async function suggest({ sign, words }) {
@@ -662,7 +666,7 @@ export function createWriter({ repository, github, textsTogether, startWorkflow,
     const isPossible = canLinkTo();
     return search(library.posts, words, { most: MOST_SUGGESTED, isWanted: (post) => (!wanted || post.kind === wanted) && isPossible(post) }).map((post) => {
       const { shown, places } = excerpt(post.kind === "thread" && post.title ? post.title : post.words, words, 130);
-      const title = post.kind === "thread" ? null : threadTitle(post);
+      const title = post.kind === "thread" ? null : threadOf(post)?.title;
       return { name: post.name, label: shown, places, detail: [title, dayOf(post)].filter(Boolean).join(" · ") };
     });
   }

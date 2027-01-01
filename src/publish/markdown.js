@@ -90,6 +90,17 @@ export function* notesIn(content, noteOf) {
   }
 }
 
+/** The lines of a published thread that quote all of a post, as `{ id, from, to }`. */
+export function* wholeQuotesIn(content) {
+  const lines = withoutCode(content).split("\n");
+  let from = 0;
+  for (const [number, line] of lines.entries()) {
+    const id = DIRECTIVE.exec(line)?.[1];
+    if (id && !/^ {0,3}>/.test(lines[number + 1] ?? "")) yield { id, from, to: from + line.length };
+    from += line.length + 1;
+  }
+}
+
 /** The words that stand for a note, or null for what cannot be shown in a note. */
 export function wordsIfShown(note) {
   try {

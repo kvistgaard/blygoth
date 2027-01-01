@@ -82,13 +82,15 @@ export function copiesOf(source, settings, wordsOf, isNote) {
   const plainText = embedsAsMarkdown(own).trim();
   const note = `${settings.origin}f/${ANY_ID}/`;
   const textLines = plainText.split("\n");
-  const isByQuote = textLines.some((line, number) => WHOLE_QUOTE.test(line)
+  // A line with all of one's own note has its address in a copy, in a thread too; any other quote stays on the blyg.
+  const quotes = textLines.map((line, number) => WHOLE_QUOTE.test(line)
     && !(isNote(/!\[\[([^[\]|]*)/.exec(line)?.[1].trim() ?? "") && !/^ {0,3}>/.test(textLines[number + 1] ?? "")));
-  const kind = !setting("thread") && (setting("kind") === "thread" || (setting("kind") !== "note" && (/^# /.test(plainText) || isByQuote || setting("answers")))) ? "thread" : "fragment";
-  const body = textLines.map((line) => {
-    const isQuote = kind === "thread" && WHOLE_QUOTE.test(line);
-    return line.replace(/(!?)\[\[([^[\]|\n]+?)[ \t]*(\|[^\]\n]*)?\]\]/g, (whole, sign, name, label) => (
-      `${isQuote ? sign : ""}[[${ANY_ID}${label ?? `|${ELSEWHERE}${(sign && !isQuote ? isNote(name) && note : wordsOf(name)) || ""}`}]]`));
+  const kind = !setting("thread") && (setting("kind") === "thread" || (setting("kind") !== "note" && (/^# /.test(plainText) || quotes.includes(true) || setting("answers")))) ? "thread" : "fragment";
+  const body = textLines.map((line, number) => {
+    const isQuote = kind === "thread" && quotes[number];
+    const around = kind === "thread" && !isQuote && WHOLE_QUOTE.test(line) ? "\n" : "";
+    return around + line.replace(/(!?)\[\[([^[\]|\n]+?)[ \t]*(\|[^\]\n]*)?\]\]/g, (whole, sign, name, label) => (
+      `${isQuote ? sign : ""}[[${ANY_ID}${label ?? `|${ELSEWHERE}${(sign && !isQuote ? isNote(name) && note : wordsOf(name)) || ""}`}]]`)) + around;
   }).join("\n");
   const post = { content_md: body, origin: settings.origin, kind, home: page };
   const isQuoting = WHOLE_QUOTE.test(body);
