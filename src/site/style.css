@@ -128,6 +128,10 @@ article > .stub-cite { grid-column: 1; margin-bottom: .8rem; }
 /* The blyg's own notes in a thread: ordinary text, one after another. The line below each one links to the note. */
 .item-content blockquote.blyg-transclusion:not([data-blyg-origin], .blyg-partial) { margin: 1.8rem 0 0; padding: 1.8rem 0 0; border: 0; color: inherit; position: relative; }
 .item-content blockquote.blyg-transclusion:not([data-blyg-origin], .blyg-partial)::before { content: ""; position: absolute; top: 0; left: 0; width: 5rem; border-top: 1px solid var(--rule); }
+/* A note shown in a post where it doesn't belong: its text, marked like a link to a post of this blyg. */
+.item-content blockquote.blyg-transclusion.shown-note:not([data-blyg-origin], .blyg-partial) { margin: 0 0 1.1rem; padding: 0; }
+.item-content blockquote.blyg-transclusion.shown-note:not([data-blyg-origin], .blyg-partial)::before { content: none; }
+.item-content .shown-note > :not(.provenance, pre) { text-decoration: var(--dash) dashed underline 1px; text-underline-offset: .3rem; }
 /* A passage written by AI, between two thin dashed lines. The words that say so stand below it, and where there is a margin, beside it. */
 .item-content .blyg-tk-gen { display: grid; grid-template-columns: minmax(0, 1fr); margin: 1.5rem 0; }
 .item-content .blyg-tk-gen::before { content: ""; display: block; margin-bottom: .9rem; border-top: 1px dashed var(--dash); }

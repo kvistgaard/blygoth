@@ -197,7 +197,7 @@ export async function readingFiles(settings) {
     const text = await readFile(path.join(SITE, "../..", name), "utf8");
     files.set(path.basename(name), text.replace(/(?<=^import .* from ")[^"]*\/(?=[^/"]+";$)/gm, "./"));
   }
-  for (const name of ["read.js", "clean.js", "icons.js", "write.js", "editor.js", "library.js", "read.css"]) files.set(name, await readFile(path.join(SITE, name), "utf8"));
+  for (const name of ["read.js", "clean.js", "icons.js", "write.js", "editor.js", "library.js", "texts.js", "search.js", "read.css"]) files.set(name, await readFile(path.join(SITE, name), "utf8"));
   const icons = new Map(await Promise.all([192, 512].map(async (size) => [size, await readFile(path.join(SITE, `icon-${size}.png`))])));
   const marks = new Map([...icons].map(([size, picture]) => [size, createHash("sha256").update(picture).digest("hex").slice(0, 12)]));
   files.set("index.html", html(settings, marks));

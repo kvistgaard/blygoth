@@ -316,7 +316,7 @@ test("the reading page in a browser", { skip: !chromium && "Playwright is not in
   const context = await browser.newContext();
   context.setDefaultTimeout(8000);
   const github = {
-    notes: [], parts: [], dispatched: [], outcomes: [], runs: 0, saves: [], saved: null, dispatchStatus: 200,
+    notes: [], parts: [], asked: { single: 0, together: 0 }, dispatched: [], outcomes: [], runs: 0, saves: [], saved: null, dispatchStatus: 200,
     timeline: {
       following: [{ key: "k1", type: "feed", title: "News", address: "https://news.example/rss", problem: null }],
       entries: [
@@ -358,6 +358,13 @@ test("the reading page in a browser", { skip: !chromium && "Playwright is not in
     if (name === "actions/runs/save") return json({ status: "completed", conclusion: github.saves.length === 1 ? "cancelled" : "success" });
     if (name === "contents/settings.json") return json({ origin: ME, title: "My blyg", author: { id: ME }, copies: { x: "no link" }, x_limit: 280, writing_key: github.writingKey, ...github.damage });
     if (name === "git/trees/main") return json({ tree: Object.entries(files).map(([place, text]) => ({ path: place, type: "blob", sha: blobHash(Buffer.from(text)) })) });
+    if (url.pathname === "/graphql") {
+      github.asked.together++;
+      if (!github.together) return json({}, 403);
+      const hashes = [...request.postDataJSON().query.matchAll(/oid: "(\w+)"/g)].map(([, hash]) => hash);
+      return json({ data: { repository: Object.fromEntries(hashes.map((hash) => [`t${hash}`, { text: Object.values(files).find((text) => blobHash(Buffer.from(text)) === hash), isTruncated: false }])) } });
+    }
+    if (name.startsWith("git/blobs/")) github.asked.single++;
     if (name.startsWith("git/blobs/")) return route.fulfill({ headers, body: Object.values(files).find((text) => blobHash(Buffer.from(text)) === name.slice(10)) });
     if (name === "contents/data/published.json") return json({ posts: [{ file: JSON.parse(github.notes.at(-1).post).file, id: ID.c ?? ID.a, state: "publish", problem: null }] });
     if (name === "contents/data/networks.json") return json({ connected: ["bluesky", "x"] });
@@ -709,7 +716,7 @@ test("the reading page in a browser", { skip: !chromium && "Playwright is not in
     await page.getByText("cannot be published yet. It quotes a post that quotes this one.").waitFor();
     await text.click();
     await page.keyboard.press("Control+End");
-    for (let i = 0; i < 10; i++) await page.keyboard.press("Backspace");
+    await page.keyboard.press("Backspace"); // It goes as a whole.
     await page.keyboard.type("More");
     await page.getByRole("button", { name: "Publish the change" }).click();
     await page.getByText("Your post is online.").waitFor();
@@ -851,6 +858,71 @@ test("the reading page in a browser", { skip: !chromium && "Playwright is not in
     await page.getByText("Your post is online.").waitFor();
     assert.doesNotMatch(sent().source, /publish at/);
     delete files[`posts/${file}`];
+    await page.click("#all");
+    await clean();
+  });
+
+  await t.test("finds threads after [[ and notes after ((, and shows the text of a note", async () => {
+    const text = page.locator(".cm-content");
+    const option = page.locator("li[role=option]");
+    files["posts/lamp.md"] = `---\nid: ${ID.d}\nstate: publish\nthread: first\n---\nÉric's *lamp* (burns\n\n${"all night ".repeat(20)}) until the oil is gone`;
+    files["posts/draft.md"] = "---\nstate: draft\n---\nA lamp nobody has seen\n";
+    await page.goto(home);
+    await page.click("#write");
+    if (await page.locator("#new").isVisible()) await page.click("#new");
+    await text.click();
+    await page.keyboard.type("In [[");
+    await option.first().waitFor();
+    assert.deepEqual((await option.allInnerTexts()).filter((words) => /lamp/.test(words)), [], "only threads");
+    await page.keyboard.type("fir");
+    await page.waitForTimeout(300);
+    await page.keyboard.press("Enter");
+    await page.keyboard.type(" and ((eric oil");
+    await option.first().waitFor();
+    await page.waitForTimeout(300);
+    assert.equal(await option.count(), 1);
+    assert.match(await option.innerText(), /^….*until the oil is gone\nFirst · Draft$/);
+    await page.keyboard.press("Enter");
+    // Its whole text is there at once, and goes as a whole.
+    assert.match(await text.innerText(), /^In First and Éric's lamp \(burns all night .* until the oil is gone$/);
+    await page.keyboard.press("Backspace");
+    assert.match(await text.innerText(), /^In First and $/);
+    await page.keyboard.press("Control+z");
+    await page.keyboard.type(", `a`");
+    await page.keyboard.press("ArrowLeft");
+    await page.keyboard.type(" ((lamp");
+    await page.waitForTimeout(300);
+    assert.equal(await option.count(), 0, "not in code");
+    await page.keyboard.press("End");
+    for (let i = 0; i < 12; i++) await page.keyboard.press("Backspace");
+    await page.click("#preview");
+    assert.match(await page.locator("#shown").innerText(), /^In First and Éric's lamp/);
+    assert.equal(await page.locator("#shown a.own").count(), 2);
+    await page.click("#raw");
+    assert.match(await text.innerText(), /In \[\[first\]\] and !\[\[lamp\]\]$/);
+    await page.click("#live");
+    await text.click();
+    await page.keyboard.press("Control+End");
+    await page.keyboard.type(" ((nobody");
+    await option.first().waitFor();
+    await page.waitForTimeout(300);
+    await page.keyboard.press("Enter");
+    const sent = github.notes.length;
+    await page.getByRole("button", { name: "Publish" }).click();
+    await page.getByText("It leads to “A lamp nobody has seen”, which is not online. Publish that first.").waitFor();
+    assert.equal(github.notes.length, sent);
+    await page.locator("#sent button").click();
+    // Each text is fetched once, many together where GitHub allows it.
+    const before = { ...github.asked };
+    for (let i = 0; i < 3; i++) files[`posts/more-${i}.md`] = `More ${i}\n`;
+    github.together = true;
+    await page.reload();
+    await page.click("#write");
+    await page.waitForFunction(() => document.querySelector("#drafts").textContent === "Drafts (8)");
+    assert.deepEqual(github.asked, { single: before.single, together: before.together + 1 });
+    for (const name of ["lamp", "draft", "more-0", "more-1", "more-2"]) delete files[`posts/${name}.md`];
+    await page.locator("#about").getByRole("button", { name: "Delete" }).click();
+    await page.getByRole("button", { name: "Yes, delete it" }).click();
     await page.click("#all");
     await clean();
   });

@@ -6,7 +6,7 @@ import { ITEM_ID, canonicalOrigin, defaultItemUrl, surfaceOf } from "../blyg/ori
 import { fillGaps, withoutPlaces } from "./gaps.js";
 import { captionOf, picturesIn } from "./html.js";
 import { readSaved, savedName } from "../reader/saved.js";
-import { PostError, contains, render } from "./markdown.js";
+import { PostError, contains, isQuoteOf, notesShownIn, render, withNotesShown } from "./markdown.js";
 import { MIME, placePictures } from "./pictures.js";
 
 const NOTE_LIMIT = 2000;
@@ -64,7 +64,7 @@ export async function publishPosts({ posts, documents, pins, held, settings, fol
     if (posts.has(id) || documents.has(id)) {
       if (!isShown(id)) throw new PostError(`${id} is not published`);
       const doc = documents.get(id);
-      return { id, version: doc.version, origin: null, html: doc.content_html, page: pageOf(doc) };
+      return { id, version: doc.version, kind: doc.kind, origin: null, html: doc.content_html, page: pageOf(doc) };
     }
     const matches = held.get(id) ?? [];
     if (!matches.length) throw new PostError(`${id} is not a post here or in the reader`);
@@ -97,8 +97,16 @@ export async function publishPosts({ posts, documents, pins, held, settings, fol
       .filter((note) => note.thread === post.id && isShown(note.id))
       .concat(lostNotes(post))
       .sort((a, b) => documents.get(a.id).created.localeCompare(documents.get(b.id).created) || a.id.localeCompare(b.id))
-      .filter(({ id }) => !new RegExp(`^\\s*!\\[\\[${id}\\b`, "m").test(body));
+      .filter(({ id }) => !body.split("\n").some((line) => isQuoteOf(id, line)));
     return [body, ...notes.map(({ id }) => `![[${id}]]`)].filter(Boolean).join("\n\n");
+  }
+
+  /** Whether the note `from` shows the note `id`, perhaps within another one. */
+  function shows(from, id, seen = new Set()) {
+    if (from === id) return true;
+    if (seen.has(from) || !posts.has(from)) return false;
+    seen.add(from);
+    return notesShownIn(posts.get(from).body, "fragment").some((next) => shows(next, id, seen));
   }
 
   function stubOf(target, before, transclusions) {
@@ -176,7 +184,9 @@ export async function publishPosts({ posts, documents, pins, held, settings, fol
     if (authored !== post.kind) throw new PostError(`This was published as a ${authored === "thread" ? "thread" : "note"} and stays one`);
     const { text, passages } = fillGaps(post.body);
     const placed = await placePictures(text, folder);
-    const marked = post.kind === "thread" ? withNotes(post, placed.markdown) : placed.markdown;
+    for (const id of notesShownIn(placed.markdown, post.kind)) if (shows(id, post.id)) throw new PostError(`It shows ${id}, which shows this post`);
+    const own = withNotesShown(placed.markdown, { kind: post.kind, find });
+    const marked = post.kind === "thread" ? withNotes(post, own) : own;
     const content_md = withoutPlaces(marked);
     if (!content_md) throw new PostError("There is no text yet");
 
@@ -184,12 +194,13 @@ export async function publishPosts({ posts, documents, pins, held, settings, fol
     for (const id of outdated(generated)) {
       warnings.push({ id: post.id, message: `“${captionOf(documents.get(id).content_html, 60)}” was changed after AI wrote about it here. To have the passage written again, ask for it` });
     }
-    const ownNotesChanged = () => before.transclusions?.some((t) =>
-      !t.origin && posts.get(t.id)?.thread === post.id && isShown(t.id) && documents.get(t.id).version > t.version);
+    // A thread shows its notes, and the author's others, as they are now. Chosen words stay those that were chosen.
+    const notesChanged = () => before.transclusions?.some((t) =>
+      !t.origin && !t.selector && isShown(t.id) && documents.get(t.id).kind === "fragment" && documents.get(t.id).version > t.version);
     const answered = before?.stub_of ? before.stub_of.id ?? before.stub_of.url : null;
     const answers = post.answers && !ITEM_ID.test(post.answers) ? new URL(post.answers).href : post.answers;
     const changed = !before || before.kind === "withdrawn" || before.content_md !== content_md
-      || answered !== answers || ownNotesChanged()
+      || answered !== answers || notesChanged()
       || JSON.stringify(before.generated ?? []) !== JSON.stringify(generated);
     if (!changed) return;
 

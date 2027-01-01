@@ -7,6 +7,9 @@ import { withoutCode } from "./gap-marks.js";
 // Code comes first, to be passed over.
 const EMBED = /(?<!`)(`+)(?!`)[^\n]*?(?<!`)\1(?!`)|!\[\[([^\]|#\n]+?\.(?:jpe?g|png|gif|webp|svg|bmp|avif|heic|tiff?|pdf|mp[34]|m4a|mov|webm|wav|ogg))[ \t]*(?:#[^\]|\n]*)?(?:\|((?:(?!\]\])[^\n])*))?\]\]/gi;
 
+/** A line that is only a quote, `![[a post]]`. Within a line, the same form stands for the text of a note. */
+export const WHOLE_QUOTE = /^[ \t]*!\[\[(?:(?!\]\])[^\n])+\]\][ \t]*$/m;
+
 /** The text with `change(whole, name, label)` in place of each embedded file. A quote, `![[a post]]`, has no such ending. */
 export function changeEmbeds(source, change) {
   let text = "";

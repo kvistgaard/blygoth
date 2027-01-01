@@ -227,6 +227,72 @@ test("quotes, links and answers of posts from another blyg", async () => {
   assert.match((await site.run()).problems[0].message, /are not in it/);
 });
 
+test("a note is shown within another post, and follows its changes", async () => {
+  const site = await blyg();
+  await site.write("lamp", "", "A *lamp* costs [nothing](https://example.org/)\n\nmore than [[its light]].");
+  await site.write("host", "", "As I wrote: ![[lamp]]. In code `![[lamp]]` stays.\n\n- ![[lamp|my words]]");
+  const first = await site.run();
+  assert.deepEqual(first.problems, []);
+  const byName = Object.fromEntries([...first.posts.values()].map(({ name, id }) => [name, id]));
+  const host = await site.item(byName.host);
+  const words = "A lamp costs nothing more than [[its light] ] .".replace("] ] .", "] ].");
+  assert.equal(host.kind, "fragment");
+  assert.ok(host.content_md.startsWith(`As I wrote: [[${byName.lamp}|${words}]]. In code \``), host.content_md);
+  assert.ok(host.content_html.includes(`<a href="${ME}f/${byName.lamp}/">${words}</a>`), host.content_html);
+  assert.ok(host.content_html.includes(">my words</a></li>"));
+  assert.deepEqual(host.links.map(({ id }) => id), [byName.lamp, byName.lamp]);
+  // Marked like other links to the blyg's own posts.
+  assert.match(await site.read(`f/${byName.host}/index.html`), /<a data-preview="A lamp costs/);
+  await assertConformant(site);
+  assert.deepEqual((await site.run()).events, []);
+
+  await site.write("lamp", `id: ${byName.lamp}`, "A candle.");
+  assert.deepEqual((await site.run()).events.map(({ id, version }) => [id, version]), [[byName.lamp, 2], [byName.host, 2]]);
+  assert.match((await site.item(byName.host)).content_html, /I wrote: <a [^>]*>A candle\.<\/a>/);
+  await site.write("lamp", `id: ${byName.lamp}\nstate: withdrawn`, "A candle.");
+  assert.match((await site.run()).problems[0].message, /lamp is not published/);
+});
+
+test("a note on a line of its own is a quote in a thread, and its words in a note", async () => {
+  const site = await blyg();
+  await site.write("lamp", "", "A *lamp*.");
+  await site.write("thread", "", "# Light\n\n![[lamp]]\n\nand ![[lamp]]");
+  await site.write("own", "thread: thread", "![[lamp]]");
+  await site.write("alone", "kind: note", "![[lamp]]");
+  const first = await site.run();
+  assert.deepEqual(first.problems, []);
+  const byName = Object.fromEntries([...first.posts.values()].map(({ name, id }) => [name, id]));
+  const thread = await site.item(byName.thread);
+  assert.deepEqual(thread.transclusions.map(({ id }) => id), [byName.lamp, byName.own]);
+  assert.match(thread.content_html, /and <a [^>]*>A lamp\.<\/a>/);
+  assert.match((await site.read(`t/${byName.thread}/index.html`)), /<blockquote class="shown-note blyg-transclusion"/);
+  for (const name of ["own", "alone"]) assert.match((await site.item(byName[name])).content_html, /^<p><a [^>]*>A lamp\.<\/a><\/p>/);
+  await assertConformant(site);
+  await site.write("lamp", `id: ${byName.lamp}`, "A candle.");
+  await site.run();
+  assert.match((await site.item(byName.thread)).content_html, /<p>A candle\.<\/p>/);
+});
+
+test("says why a note cannot be shown", async () => {
+  const site = await blyg();
+  await site.write("thread", "", "# Light\n\nText");
+  await site.write("a", "", "See ![[b]] here");
+  await site.write("b", "", "See ![[c]] here");
+  await site.write("c", "", "See ![[a]] here");
+  await site.write("d", "", "See ![[thread]] here");
+  await site.write("e", "", `See ![[${REMOTE}]] here`);
+  await site.write("f", "", "[TK]\nWords\n[= claude-opus-5-6, 2026-12-19T09:00:00Z]\nBy AI.\n[/TK]");
+  await site.write("g", "", "See ![[f]] here");
+  await site.write("h", "kind: note", "![[f]]\n> By AI.");
+  await site.follow(makeItem(REMOTE, { origin: OTHER }));
+  const messages = Object.fromEntries((await site.run()).problems.map(({ id, message }) => [id, message]));
+  assert.ok(["a", "b", "c"].some((name) => /which shows this post/.test(messages[name])), JSON.stringify(messages));
+  assert.match(messages.d, /is a thread/);
+  assert.match(messages.e, /is from another blyg/);
+  assert.match(messages.g, /needs its label/);
+  assert.match(messages.h, /Only a thread can quote some words/);
+});
+
 test("a circle is looked for in the version that was quoted", async () => {
   const quoted = async (first, second) => {
     const site = await blyg();

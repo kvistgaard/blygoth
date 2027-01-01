@@ -165,6 +165,7 @@ ${body.replaceAll(`src="${escapeHtml(origin)}media/`, `src="${up}media/`)}
       }
       html = `${html.slice(0, innerEnd)}<p class="provenance">${line}</p>\n${(isOwnNote(bakes[i], doc.id) && under.get(id)) || ""}${html.slice(innerEnd)}`;
       if (isOwnNote(bakes[i], doc.id)) html = `${html.slice(0, start)}<blockquote id="${placeOf(id)}"${html.slice(start + "<blockquote".length)}`;
+      else if (!from && !bakes[i].partial && documents.get(id).kind === "fragment") html = `${html.slice(0, start)}<blockquote class="shown-note ${html.slice(start + '<blockquote class="'.length)}`;
       if (i === firstNote) html = `${html.slice(0, start)}${under.get("") ?? ""}${html.slice(start)}`;
     }
     return html;

@@ -2,8 +2,8 @@
 // where a copy is cut. The Obsidian plugin and the page for writing on a phone
 // both count with this: after a change here, run `node scripts/obsidian.js`.
 import { LIMITS, THREAD_OPENING, USUAL_COPIES, asDiscordMarkdown, homeOnBluesky, onBluesky, onX, styleOf, withSiteNames } from "./rules.js";
-import { TARGET, cutWithLink, graphemes, isLinked, shorten, split, wordsFor } from "./text.js";
-import { changeEmbeds, embedsAsMarkdown } from "../publish/embeds.js";
+import { ELSEWHERE, TARGET, cutWithLink, graphemes, isLinked, shorten, split, wordsFor } from "./text.js";
+import { WHOLE_QUOTE, changeEmbeds, embedsAsMarkdown } from "../publish/embeds.js";
 import { ANSWER, GAP, isPictures, withoutCode } from "../publish/gap-marks.js";
 
 /** The settings at the top of a post. */
@@ -61,7 +61,8 @@ function withoutGaps(source, home) {
 
 /**
  * `{ label, says, cuts }` for each network of a post: what the bar says, and
- * where in `source` its copy ends or goes on in another part.
+ * where in `source` its copy ends or goes on in another part. `wordsOf(name)`
+ * gives the words for a link to a post, and `wordsOf(name, true)` all of a note.
  */
 export function copiesOf(source, settings, wordsOf) {
   const head = HEAD.exec(source);
@@ -77,13 +78,15 @@ export function copiesOf(source, settings, wordsOf) {
   const usual = (name) => (typeof settings.copies === "string" ? settings.copies : settings.copies?.[name]);
   const styleOn = (name) => styleOf((name !== "discord" && setting(name)) || setting("copies") || usual(name)) ?? USUAL_COPIES[name];
 
-  const body = embedsAsMarkdown(own).replace(/(!?\[\[)([^\]|\n]+?)[ \t]*(\|[^\]\n]*)?\]\]/g, (whole, start, name, label) => {
-    const words = label ?? `|${wordsOf(name) ?? ""}`;
-    return `${start}${ANY_ID}${words}]]`;
-  }).trim();
-  const kind = !setting("thread") && (setting("kind") === "thread" || /^# /.test(body) || /^\s*!\[\[/m.test(body) || setting("answers")) ? "thread" : "fragment";
+  const plainText = embedsAsMarkdown(own).trim();
+  const kind = !setting("thread") && (setting("kind") === "thread" || (setting("kind") !== "note" && (/^# /.test(plainText) || WHOLE_QUOTE.test(plainText) || setting("answers")))) ? "thread" : "fragment";
+  const body = plainText.split("\n").map((line) => {
+    const isQuote = kind === "thread" && WHOLE_QUOTE.test(line);
+    return line.replace(/(!?)\[\[([^[\]|\n]+?)[ \t]*(\|[^\]\n]*)?\]\]/g, (whole, sign, name, label) => (
+      `${isQuote ? sign : ""}[[${ANY_ID}${label ?? `|${ELSEWHERE}${wordsOf(name, Boolean(sign) && !isQuote) ?? ""}`}]]`));
+  }).join("\n");
   const post = { content_md: body, origin: settings.origin, kind, home: page };
-  const isQuoting = /^\s*!\[\[/m.test(body);
+  const isQuoting = WHOLE_QUOTE.test(body);
   const seen = kind === "thread" ? written.replace(/^\s*#{1,6}[ \t].*/, (title) => " ".repeat(title.length)) : written;
   return networks.map((name) => {
     const label = LABELS[name];
@@ -148,7 +151,7 @@ function placesIn(source, runs) {
     .replace(/^\s*#{1,6}[ \t]/, blank)
     .replace(new RegExp(`!\\[[^\\]]*${TARGET}|^!\\[\\[.*\\]\\][ \\t]*$`, "gm"), blank)
     .replace(new RegExp(TARGET, "g"), blank)
-    .replace(/\[\[[^\]|\n]+(?=\|)/g, blank);
+    .replace(/\[\[[^\]|\n]+(?:(?=\|)|\]\])/g, blank);
   const after = [];
   let at = 0;
   for (const { text, isAdded, isHome } of runs) {

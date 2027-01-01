@@ -72,7 +72,9 @@ export async function publish({ folder, output, store, trial = false, now = Date
   }
   // What was not decided by the author stays as it was published.
   for (const post of posts.values()) {
-    if (post.isGuess && documents.get(post.id)?.page.startsWith("t/")) post.kind = "thread";
+    const { page } = documents.get(post.id) ?? {};
+    if (post.isGuess && page?.startsWith("t/")) post.kind = "thread";
+    if (post.isByQuote && page?.startsWith("f/")) post.kind = "fragment";
   }
   const called = (id) => (documents.has(id) ? aliasOf(documents.get(id).content_html) : null);
   const formerAliases = new Map([...posts.keys()].map((id) => [id, called(id)]));

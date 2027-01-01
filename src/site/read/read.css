@@ -64,7 +64,13 @@
 #editor .cm-placeholder { color: var(--ink-soft); }
 #editor .cm-tooltip { border: 1px solid var(--rule); border-radius: 3px; background: var(--paper-sunk); color: var(--ink); }
 #editor .cm-tooltip-autocomplete > ul { max-width: calc(100vw - 2rem); font: var(--apparatus); }
+#editor .cm-tooltip-autocomplete > ul { width: min(34rem, calc(100vw - 2rem)); max-height: min(22rem, 45vh); white-space: normal; }
 #editor .cm-tooltip-autocomplete > ul > li { padding: .5rem .7rem; }
+#editor .cm-completionLabel { display: none; }
+.ed-found { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.ed-found mark { background: none; color: inherit; font-weight: 600; text-decoration: underline; text-underline-offset: .2rem; }
+#editor .cm-completionDetail { display: block; overflow: hidden; margin: .15rem 0 0; color: var(--ink-soft); font-style: normal; white-space: nowrap; text-overflow: ellipsis; }
+#editor li[aria-selected] .cm-completionDetail { color: inherit; opacity: .75; }
 #editor .cm-tooltip-autocomplete > ul > li[aria-selected] { background: var(--ink); color: var(--page); }
 .ed-h1 { font-size: 2.1rem; line-height: 1.25; }
 .ed-h2 { font-size: 1.8rem; line-height: 1.3; }
@@ -74,6 +80,9 @@
 .ed-gone { text-decoration: line-through; }
 .ed-code, .ed-block { background: var(--paper-sunk); font-family: ui-monospace, monospace; font-size: 1.1rem; }
 .ed-link, .ed-quoted { text-decoration: var(--pencil) underline 1px; text-underline-offset: .3rem; }
+/* A post of one's own, as on the blyg: a link to it, or the whole text of a note. */
+.ed-own, .blyg #shown a.own, #shown blockquote.blyg-transclusion:not([data-blyg-origin], .blyg-partial) > * { text-decoration: var(--dash) dashed underline 1px; text-underline-offset: .3rem; }
+#shown blockquote.blyg-transclusion:not([data-blyg-origin], .blyg-partial) { margin: 0 0 1.1rem; padding: 0; border: 0; color: inherit; }
 .ed-quoted { display: block; padding: .2rem 0 .2rem 1.3rem; border-left: 2px solid var(--rule); color: var(--ink-quote); text-decoration: none; }
 #editor .cm-line.ed-quote { padding-left: 1.3rem; border-left: 2px solid var(--rule); color: var(--ink-quote); }
 .ed-bullet { display: inline-block; min-width: .6rem; }

@@ -3,6 +3,7 @@ import { mkdtemp, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
+import { copiesOf as countOf } from "../src/crosspost/count.js";
 import { composeForBluesky } from "../src/crosspost/bluesky.js";
 import { composeForBuffer } from "../src/crosspost/buffer.js";
 import { composeForDiscord } from "../src/crosspost/discord.js";
@@ -118,4 +119,20 @@ test("a copy has the author's own text, and a link in place of a text by AI", as
   for (const copy of Object.values(await copiesOf("Mine.\n\nAI", { file: "Changed since.\n\nAI" }))) {
     assert.ok(!/machine|Mine|Changed/.test(JSON.stringify(copy)), "only the link, when the file cannot tell what is by AI");
   }
+});
+
+test("a note shown in a text counts with all its words, and a cut is found behind it", () => {
+  const note = "Every word of this note counts here.";
+  const asked = [];
+  const count = (body, more = "") => countOf(`---\nnetworks: bluesky\n${more}---\n${body}`, { origin: ME }, (name, isShown) => { asked.push([name, isShown]); return isShown ? note : "Title"; })[0];
+  assert.equal(count("See ![[lamp]] and [[thread]]").says, `${`See ${note} and Title`.length} / 300`);
+  assert.deepEqual(asked, [["lamp", true], ["thread", false]]);
+  // In a thread, a line of its own is a quote, which is no part of the copy.
+  assert.equal(count("# A\n\nSee.\n\n![[lamp]]").says, "4 / 300");
+  assert.equal(count("See.\n\n![[lamp]]", "kind: note\n").says, `${6 + note.length} / 300`);
+  const text = `![[lamp]] ${"word ".repeat(80)}`;
+  const source = `---\nnetworks: bluesky\n---\n${text}`;
+  const [at] = count(text).cuts;
+  const shown = source.slice(source.indexOf("word"), at);
+  assert.ok(Math.abs(shown.length + note.length + 1 - 299) < 6, `${shown.length}`);
 });

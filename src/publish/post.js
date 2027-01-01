@@ -3,7 +3,7 @@
 import { ITEM_ID } from "../blyg/origin.js";
 import { styleOf } from "../crosspost/rules.js";
 import { paragraphsOf } from "../crosspost/text.js";
-import { embedsAsMarkdown } from "./embeds.js";
+import { WHOLE_QUOTE, embedsAsMarkdown } from "./embeds.js";
 import { PostError } from "./error.js";
 import { wallTime } from "./schedule.js";
 
@@ -116,7 +116,8 @@ export function parsePost(id, source, pictures = []) {
   if (FORBIDDEN_TEXT.test(body) || !body.isWellFormed()) throw new PostError("The text has characters in it that are not text");
   if (!post.kind && post.thread) post.kind = "fragment";
   // Only threads have a title, quote posts or answer them.
-  else if (!post.kind && (/^# /.test(body) || /^\s*!\[\[/m.test(body) || post.answers)) post.kind = "thread";
+  else if (!post.kind && (/^# /.test(body) || post.answers)) post.kind = "thread";
+  else if (!post.kind && WHOLE_QUOTE.test(body)) Object.assign(post, { kind: "thread", isByQuote: true });
   return { ...post, title: titleOf(body), body };
 }
 
@@ -185,7 +186,7 @@ function threadTitled(words, posts) {
 
 const plainName = (name) => name.trim().replace(/\.md$/i, "").normalize("NFC").toLowerCase();
 // Obsidian adds the heading after a # when a post was chosen by its title, with [[##.
-const REFERENCE = /(!?\[\[)([^\]|\n]+?)(\s*(?:\|[^\]\n]*)?\]\])/g;
+const REFERENCE = /(!?\[\[)([^[\]|\n]+?)(\s*(?:\|[^\]\n]*)?\]\])/g;
 
 /**
  * What the names in posts stand for. `target` gives the id for the name of a

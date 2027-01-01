@@ -62,10 +62,11 @@ class Refused extends Error {
 }
 
 /** `as` is for the content of a file by its hash, which never changes: the browser may keep it. */
-async function github(path, { raw = false, as = null, body } = {}) {
+async function github(path, { raw = false, as = null, body, isLong = false } = {}) {
   const response = await fetch(`https://api.github.com/repos/${REPOSITORY}/${path}`, {
     method: body ? "POST" : "GET",
-    cache: as && !raw ? "force-cache" : "no-store",
+    // A long answer that is still the same does not come twice.
+    cache: as && !raw ? "force-cache" : isLong ? "no-cache" : "no-store",
     headers: {
       authorization: `Bearer ${key()}`,
       accept: raw || as ? "application/vnd.github.raw+json" : "application/vnd.github+json",
@@ -75,6 +76,20 @@ async function github(path, { raw = false, as = null, body } = {}) {
   });
   if (!response.ok) throw new Refused(response.status);
   return response[as ?? "json"]();
+}
+
+/** The texts of many files with one request, as hash → text. Only GitHub's other interface, GraphQL, can do that. */
+async function textsTogether(hashes) {
+  const [owner, name] = REPOSITORY.split("/");
+  const query = `query($owner: String!, $name: String!) { repository(owner: $owner, name: $name) { ${
+    hashes.map((sha) => `t${sha}: object(oid: "${sha}") { ... on Blob { text isTruncated } }`).join(" ")} } }`;
+  const response = await fetch("https://api.github.com/graphql", {
+    method: "POST", headers: { authorization: `Bearer ${key()}`, "content-type": "application/json" }, body: JSON.stringify({ query, variables: { owner, name } }),
+  });
+  if (!response.ok) throw new Refused(response.status);
+  const { data } = await response.json();
+  if (!data?.repository) throw new Error("GitHub gave no texts");
+  return Object.fromEntries(Object.entries(data.repository).filter(([, found]) => typeof found?.text === "string" && !found.isTruncated).map(([at, { text }]) => [at.slice(1), text]));
 }
 
 const stored = (name) => github(`contents/data/${name}.json`, { raw: true });
@@ -681,7 +696,7 @@ function found(id) {
 
 const goWriting = () => go("write");
 const writer = createWriter({
-  repository: REPOSITORY, github, startWorkflow, outcomeOf, make, button, link, fail, hasKey: () => Boolean(key()), tries: TRIES, found,
+  repository: REPOSITORY, github, textsTogether, startWorkflow, outcomeOf, make, button, link, fail, hasKey: () => Boolean(key()), tries: TRIES, found,
   goWriting, leave, openSheet, closeSheet, onChange: showUnfinished,
 });
 

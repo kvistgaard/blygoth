@@ -4,12 +4,15 @@ import MarkdownIt from "../vendor/markdown-it.js";
 import { resolveUrl } from "../blyg/origin.js";
 import { PostError } from "./error.js";
 import { CLOSE, OPEN } from "./gaps.js";
+import { withoutCode } from "./gap-marks.js";
 import { bakesOf, captionOf, escapeHtml, sanitize, textContent } from "./html.js";
 
 const ID = "[0-9a-hjkmnp-tv-z]{26}";
 const LABEL = "(?:[ \\t]*\\|((?:(?!\\]\\]).)*))?";
 const DIRECTIVE = new RegExp(`^\\s*!\\[\\[(${ID})${LABEL}\\]\\]\\s*$`);
 const FIXED_VERSION = new RegExp(`^\\s*!\\[\\[${ID}@v\\d+${LABEL}\\]\\]\\s*$`);
+// Code comes first, to be passed over.
+const SHOWN = new RegExp(`(?<!\`)(\`+)(?!\`)[^\\n]*?(?<!\`)\\1(?!\`)|!\\[\\[(${ID})${LABEL}\\]\\]`, "g");
 const LINK = new RegExp(`\\[\\[(${ID})${LABEL}\\]\\]`, "y");
 const AROUND = 32;
 
@@ -30,6 +33,47 @@ function newParser() {
     };
   }
   return parser;
+}
+
+/** Whether a line quotes the post `id`. */
+export const isQuoteOf = (id, line) => DIRECTIVE.exec(line)?.[1] === id;
+
+/** The notes that are shown within the text, as `{ id, label, index, whole }`. In a thread, a line of its own is a quote instead. */
+function* shownIn(markdown, kind) {
+  for (const { 0: whole, 2: id, 3: label, index } of withoutCode(markdown).matchAll(SHOWN)) {
+    if (!id) continue;
+    const from = markdown.lastIndexOf("\n", index - 1) + 1;
+    const [line, next = ""] = markdown.slice(from).split("\n", 2);
+    const isAlone = DIRECTIVE.test(line);
+    if (isAlone && kind === "thread") continue;
+    if (isAlone && /^ {0,3}>/.test(next)) throw new PostError("Only a thread can quote some words of a post. A note can show a whole note, or link to a post with [[…]]");
+    yield { id, label: labelOf(label), index, whole };
+  }
+}
+export const notesShownIn = (markdown, kind) => [...shownIn(markdown, kind)].map(({ id }) => id);
+
+/** The text of a note in one line, for the words of a link. */
+export function wordsOfNote({ id, origin, kind, html }) {
+  if (origin) throw new PostError(`${id} is from another blyg. Only a thread can quote it, on a line of its own; a note can link to it with [[…]]`);
+  if (kind === "thread") throw new PostError(`${id} is a thread, and only the text of a note can stand here. Link to it with [[…]]`);
+  if (html.includes('class="blyg-tk-gen"')) throw new PostError(`${id} has text written with AI, which needs its label. Quote it in a thread, on a line of its own, or link to it with [[…]]`);
+  const words = textContent(html) || textContent(html, { describePictures: true }) || "A picture";
+  // Two closing brackets would end the link.
+  return words.replace(/\n/g, " ").replace(/\](?=\]|$)/g, "] ");
+}
+
+/**
+ * The text with the words of each note that is shown in it. To others this is
+ * a link whose words are those of the note (§10.1), so every client can show it.
+ */
+export function withNotesShown(markdown, { kind, find }) {
+  let text = "";
+  let from = 0;
+  for (const { id, label, index, whole } of shownIn(markdown, kind)) {
+    text += `${markdown.slice(from, index)}[[${id}|${label ?? wordsOfNote(find(id))}]]`;
+    from = index + whole.length;
+  }
+  return text + markdown.slice(from);
 }
 
 const plain = newParser();

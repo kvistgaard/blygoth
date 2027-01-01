@@ -6,7 +6,9 @@ import {
 } from "./codemirror.js";
 
 const markdown = new Language(defineLanguageFacet(), parser.configure(GFM), [], "markdown");
-const WIKI = /(!?)\[\[([^\]|\n]+)(?:\|([^\]\n]*))?\]\]/g;
+const WIKI = /(!?)\[\[([^[\]|\n]+)(?:\|([^\]\n]*))?\]\]/g;
+/** Nobody looks for a post with more signs than this. */
+const LONGEST_QUERY = 80;
 const PICTURE_NAME = /\.(?:jpe?g|png|gif|webp|svg)$/i;
 const STYLED = { StrongEmphasis: "ed-strong", Emphasis: "ed-em", InlineCode: "ed-code", Strikethrough: "ed-gone" };
 
@@ -50,7 +52,7 @@ class Picture extends WidgetType {
 
 const hidden = Decoration.replace({});
 
-function decorationsFor(view, { titleOf, addressOf }) {
+function decorationsFor(view, { shownFor, addressOf }) {
   const { state } = view;
   const marks = [];
   const add = (from, to, decoration) => { if (to > from) marks.push(decoration.range(from, to)); };
@@ -69,8 +71,12 @@ function decorationsFor(view, { titleOf, addressOf }) {
       if (code.some(([a, b]) => a < end && b > start)) continue;
       own.push([start, end]);
       if (sign && PICTURE_NAME.test(name.trim())) picture(start, end, name.trim().replace(/^(?:\.{0,2}\/)*(?:pictures\/)?/, ""), label ?? "");
-      else if (isNear(start, end)) add(start, end, Decoration.mark({ class: "ed-link" }));
-      else add(start, end, Decoration.replace({ widget: new Words(label?.trim() || titleOf(name.trim()) || name, sign ? "ed-quoted" : "ed-link") }));
+      // Right behind it one writes on, so there it already looks as it will.
+      else if (view.hasFocus && state.selection.ranges.some((range) => range.from < end && range.to >= start)) add(start, end, Decoration.mark({ class: "ed-link" }));
+      else {
+        const { words, className } = shownFor(name.trim(), Boolean(sign));
+        add(start, end, Decoration.replace({ widget: new Words(label?.trim() || words, className) }));
+      }
     }
     syntaxTree(state).iterate({ from, to, enter(node) {
       const { name, from: start, to: end } = node;
@@ -186,9 +192,41 @@ function nextLine(view) {
   return true;
 }
 
+/** A link or a note right before the cursor goes as a whole, because its signs are hidden there. It is undone alone, which an event called “delete” is not. */
+function deleteReference({ state, dispatch }) {
+  const { main } = state.selection;
+  if (state.readOnly || !main.empty) return false;
+  const line = state.doc.lineAt(main.head);
+  const [whole] = /!?\[\[[^\]\n]+\]\]$/.exec(line.text.slice(0, main.head - line.from)) ?? [];
+  if (!whole || isInCode(state, main.head - 1)) return false;
+  dispatch(state.update({ changes: { from: main.head - whole.length, to: main.head }, userEvent: "input.unlink", scrollIntoView: true }));
+  return true;
+}
+
+function isInCode(state, at) {
+  for (let node = syntaxTree(state).resolveInner(at, -1); node; node = node.parent) if (/Code/.test(node.name)) return true;
+  return false;
+}
+
+/** The words of a post in the list, with those that were looked for marked. */
+const markedWords = ({ label, places }) => {
+  const element = document.createElement("span");
+  element.className = "ed-found";
+  let at = 0;
+  places.forEach((place, i) => {
+    const part = label.slice(at, place);
+    if (i % 2) element.append(Object.assign(document.createElement("mark"), { textContent: part }));
+    else element.append(part);
+    at = place;
+  });
+  element.append(label.slice(at));
+  return element;
+};
+
 /**
- * `suggest()` gives the posts as `{ name, caption }`, `titleOf(name)` the words
- * for one, `addressOf(name)` a picture; `onPicture` gets a file that is pasted or dropped.
+ * `suggest({ sign, words })` finds posts for what is typed after `[[`, `((` or
+ * `![[`, as `{ name, label, places, detail }`; `shownFor(name, isShown)` gives
+ * the words for one in the text and how they look, `addressOf(name)` a picture; `onPicture` gets a file that is pasted or dropped.
  */
 /** Says where the title of a new thread goes. */
 const untitled = EditorView.decorations.compute(["doc"], ({ doc }) => {
@@ -196,22 +234,30 @@ const untitled = EditorView.decorations.compute(["doc"], ({ doc }) => {
   return /^# ?$/.test(text) ? Decoration.set(Decoration.widget({ widget: new Words("Title", "ed-title"), side: 1 }).range(to)) : Decoration.none;
 });
 
-export function createEditor({ parent, nonce, suggest, titleOf, addressOf, onChange, onPicture, onLink, onChoose }) {
+export function createEditor({ parent, nonce, suggest, shownFor, addressOf, onChange, onPicture, onLink, onChoose }) {
   const view = new EditorView({ parent });
   const lock = new Compartment();
   const cutMarks = new Compartment();
 
-  const posts = ({ state, pos }) => {
-    const before = /(!?)\[\[([^\]|\n]*)$/.exec(state.doc.lineAt(pos).text.slice(0, pos - state.doc.lineAt(pos).from));
-    if (!before) return null;
+  const posts = async (context) => {
+    const { state, pos } = context;
+    const line = state.doc.lineAt(pos);
+    const [, sign, words] = /(!?\[\[|\(\()((?:(?!\[\[|\(\(|\)\)|\]\])[^|\n])*)$/.exec(line.text.slice(0, pos - line.from)) ?? [];
+    // Who writes on after a bracket, and not a few words to look for, wants no list.
+    if (!sign || words.length > LONGEST_QUERY || /^\s/.test(words) || isInCode(state, pos)) return null;
+    const found = await suggest({ sign, words });
+    if (context.aborted || !found.length) return null;
     return {
-      from: pos - before[2].length,
-      options: suggest().map(({ name, caption }) => ({
-        label: caption ?? name,
+      // Already found and in order; each sign that is typed looks anew.
+      from: pos - words.length, filter: false,
+      options: found.map((post) => ({
+        ...post,
         apply(target, _, from, to) {
-          const closed = target.state.doc.sliceString(to, to + 2) === "]]";
-          const insert = `${name}]]`;
-          target.dispatch({ changes: { from, to: closed ? to + 2 : to, insert }, selection: { anchor: from + insert.length }, userEvent: "input.complete" });
+          const closing = sign === "((" ? "))" : "]]";
+          const end = target.state.doc.sliceString(to, to + 2) === closing ? to + 2 : to;
+          const start = from - sign.length;
+          const insert = `${sign === "[[" ? "" : "!"}[[${post.name}]]`;
+          target.dispatch({ changes: { from: start, to: end, insert }, selection: { anchor: start + insert.length }, userEvent: "input.complete", scrollIntoView: true });
         },
       })),
     };
@@ -254,7 +300,7 @@ export function createEditor({ parent, nonce, suggest, titleOf, addressOf, onCha
       view.setState(EditorState.create({ doc: text, extensions: [
         EditorView.cspNonce.of(nonce), history(), markdown, EditorView.lineWrapping, placeholder(words), events, cutMarks.of([]), lock.of(EditorState.readOnly.of(isLocked)),
         EditorView.contentAttributes.of({ "aria-label": "Your text", autocapitalize: "sentences", autocorrect: "on", spellcheck: "true" }),
-        untitled, autocompletion({ override: [posts], icons: false }),
+        untitled, autocompletion({ override: [posts], icons: false, activateOnTypingDelay: 30, addToOptions: [{ render: markedWords, position: 50 }] }),
         keymap.of([
           { key: "Mod-b", run: (target) => { COMMANDS.bold(target); return true; } }, { key: "Mod-i", run: (target) => { COMMANDS.italic(target); return true; } },
           { key: "Mod-k", run: ({ state }) => { if (!state.readOnly) onLink(); return true; } },
@@ -262,9 +308,9 @@ export function createEditor({ parent, nonce, suggest, titleOf, addressOf, onCha
           { key: "Mod-Shift-z", run: (target) => { redo(target); return true; } },
           // Before the one of CodeMirror, which takes back a selection.
           { key: "Mod-u", run: ({ state }) => { if (!state.readOnly) onChoose(); return true; } },
-          ...completionKeymap, { key: "Enter", run: nextLine }, ...defaultKeymap, ...historyKeymap,
+          ...completionKeymap, ...(isLive ? [{ key: "Backspace", run: deleteReference }] : []), { key: "Enter", run: nextLine }, ...defaultKeymap, ...historyKeymap,
         ]),
-        ...(isLive ? [liveView({ titleOf, addressOf })] : []),
+        ...(isLive ? [liveView({ shownFor, addressOf })] : []),
         EditorView.updateListener.of(({ docChanged, state }) => { if (docChanged) onChange(state.doc.toString()); }),
       ] }));
       parent.classList.toggle("raw", !isLive);

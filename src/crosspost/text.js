@@ -19,6 +19,9 @@ const INLINE = new RegExp([
   "(?<![\\w*])(?<em>[*_])(?=\\S)(?<emText>.+?)(?<=\\S)\\k<em>(?![\\w*])",
 ].join("|"), "gs");
 
+/** Before the words of a link that stand in another post, not in this one. */
+export const ELSEWHERE = "\uE007";
+
 const segmenter = new Intl.Segmenter(undefined, { granularity: "grapheme" });
 export const graphemes = (text) => Array.from(segmenter.segment(text), (part) => part.segment);
 
@@ -40,6 +43,7 @@ function inline(source, base, depth = 0) {
     } else if (auto ?? bare) runs.push({ text: auto ?? bare, href: auto ?? bare });
     else if (escaped !== undefined) runs.push({ text: escaped });
     else if (strongText ?? emText) runs.push(...inline(strongText ?? emText, base, depth + 1));
+    else if (itemLabel?.startsWith(ELSEWHERE)) runs.push(mark(itemLabel.slice(1).trim()));
     else if (itemLabel?.trim()) runs.push({ text: itemLabel.trim() });
   }
   if (from < source.length) runs.push({ text: source.slice(from) });

@@ -628,7 +628,8 @@ function withoutGaps(source, home) {
 
 /**
  * `{ label, says, cuts }` for each network of a post: what the bar says, and
- * where in `source` its copy ends or goes on in another part.
+ * where in `source` its copy ends or goes on in another part. `wordsOf(name)`
+ * gives the words for a link to a post, and `wordsOf(name, true)` all of a note.
  */
 function copiesOf(source, settings, wordsOf) {
   const head = HEAD.exec(source);
@@ -644,13 +645,15 @@ function copiesOf(source, settings, wordsOf) {
   const usual = (name) => (typeof settings.copies === "string" ? settings.copies : settings.copies?.[name]);
   const styleOn = (name) => styleOf((name !== "discord" && setting(name)) || setting("copies") || usual(name)) ?? USUAL_COPIES[name];
 
-  const body = embedsAsMarkdown(own).replace(/(!?\[\[)([^\]|\n]+?)[ \t]*(\|[^\]\n]*)?\]\]/g, (whole, start, name, label) => {
-    const words = label ?? `|${wordsOf(name) ?? ""}`;
-    return `${start}${ANY_ID}${words}]]`;
-  }).trim();
-  const kind = !setting("thread") && (setting("kind") === "thread" || /^# /.test(body) || /^\s*!\[\[/m.test(body) || setting("answers")) ? "thread" : "fragment";
+  const plainText = embedsAsMarkdown(own).trim();
+  const kind = !setting("thread") && (setting("kind") === "thread" || (setting("kind") !== "note" && (/^# /.test(plainText) || WHOLE_QUOTE.test(plainText) || setting("answers")))) ? "thread" : "fragment";
+  const body = plainText.split("\n").map((line) => {
+    const isQuote = kind === "thread" && WHOLE_QUOTE.test(line);
+    return line.replace(/(!?)\[\[([^[\]|\n]+?)[ \t]*(\|[^\]\n]*)?\]\]/g, (whole, sign, name, label) => (
+      `${isQuote ? sign : ""}[[${ANY_ID}${label ?? `|${ELSEWHERE}${wordsOf(name, Boolean(sign) && !isQuote) ?? ""}`}]]`));
+  }).join("\n");
   const post = { content_md: body, origin: settings.origin, kind, home: page };
-  const isQuoting = /^\s*!\[\[/m.test(body);
+  const isQuoting = WHOLE_QUOTE.test(body);
   const seen = kind === "thread" ? written.replace(/^\s*#{1,6}[ \t].*/, (title) => " ".repeat(title.length)) : written;
   return networks.map((name) => {
     const label = LABELS[name];
@@ -715,7 +718,7 @@ function placesIn(source, runs) {
     .replace(/^\s*#{1,6}[ \t]/, blank)
     .replace(new RegExp(`!\\[[^\\]]*${TARGET}|^!\\[\\[.*\\]\\][ \\t]*$`, "gm"), blank)
     .replace(new RegExp(TARGET, "g"), blank)
-    .replace(/\[\[[^\]|\n]+(?=\|)/g, blank);
+    .replace(/\[\[[^\]|\n]+(?:(?=\|)|\]\])/g, blank);
   const after = [];
   let at = 0;
   for (const { text, isAdded, isHome } of runs) {
@@ -850,6 +853,9 @@ const INLINE = new RegExp([
   "(?<![\\w*])(?<em>[*_])(?=\\S)(?<emText>.+?)(?<=\\S)\\k<em>(?![\\w*])",
 ].join("|"), "gs");
 
+/** Before the words of a link that stand in another post, not in this one. */
+const ELSEWHERE = "\uE007";
+
 const segmenter = new Intl.Segmenter(undefined, { granularity: "grapheme" });
 const graphemes = (text) => Array.from(segmenter.segment(text), (part) => part.segment);
 
@@ -871,6 +877,7 @@ function inline(source, base, depth = 0) {
     } else if (auto ?? bare) runs.push({ text: auto ?? bare, href: auto ?? bare });
     else if (escaped !== undefined) runs.push({ text: escaped });
     else if (strongText ?? emText) runs.push(...inline(strongText ?? emText, base, depth + 1));
+    else if (itemLabel?.startsWith(ELSEWHERE)) runs.push(mark(itemLabel.slice(1).trim()));
     else if (itemLabel?.trim()) runs.push({ text: itemLabel.trim() });
   }
   if (from < source.length) runs.push({ text: source.slice(from) });
@@ -1121,6 +1128,9 @@ function wordsFor(item) {
 // Other kinds of files are known as well, so that they are refused and not shown as text.
 // Code comes first, to be passed over.
 const EMBED = /(?<!`)(`+)(?!`)[^\n]*?(?<!`)\1(?!`)|!\[\[([^\]|#\n]+?\.(?:jpe?g|png|gif|webp|svg|bmp|avif|heic|tiff?|pdf|mp[34]|m4a|mov|webm|wav|ogg))[ \t]*(?:#[^\]|\n]*)?(?:\|((?:(?!\]\])[^\n])*))?\]\]/gi;
+
+/** A line that is only a quote, `![[a post]]`. Within a line, the same form stands for the text of a note. */
+const WHOLE_QUOTE = /^[ \t]*!\[\[(?:(?!\]\])[^\n])+\]\][ \t]*$/m;
 
 /** The text with `change(whole, name, label)` in place of each embedded file. A quote, `![[a post]]`, has no such ending. */
 function changeEmbeds(source, change) {
