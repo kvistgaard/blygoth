@@ -640,6 +640,10 @@ test("the reading page in a browser", { skip: !chromium && "Playwright is not in
     await page.locator("#panel input").press("Escape");
     assert.equal(await page.locator("#panel").isVisible(), false);
     await page.keyboard.press("Control+k");
+    // A long address does not push the button out of sight.
+    await page.locator("#panel input").fill(`https://example.org/${"Long_".repeat(40)}?a=b`);
+    const edge = async (place) => { const { x, width } = await page.locator(place).boundingBox(); return x + width; };
+    assert.ok(await edge("#panel li .action") <= await edge("#panel"));
     await page.locator("#panel input").fill("example.org/a");
     await page.keyboard.press("Enter");
     // The live view says the title, but shows all of a link at the cursor; the text itself has the name of the file.

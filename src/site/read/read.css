@@ -33,7 +33,7 @@
 /* Some blygs wrap a post, so its first heading is one level deeper. */
 #posts .item-content > div:first-child > :first-child { margin-top: 0; }
 .rows li { display: flex; align-items: center; justify-content: space-between; gap: 1rem; min-height: 44px; margin: 0; padding: .5rem 0; border-top: 1px solid var(--rule); }
-.rows li > div { flex: 1 1 0 !important; min-width: 0; overflow-wrap: anywhere; }
+.rows li > :is(div, span):first-child { flex: 1 1 0 !important; min-width: 0; overflow-wrap: anywhere; }
 .rows li > :last-child { flex: none; }
 .rows :is(.small, .problem) { display: block; }
 .reading-tools :is(select, #panel input, #search) {
