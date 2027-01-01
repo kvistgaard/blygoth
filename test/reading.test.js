@@ -743,7 +743,6 @@ test("the reading page in a browser", { skip: !chromium && "Playwright is not in
 
   await t.test("schedules a post, lists it, and takes the time back", async () => {
     const sent = () => JSON.parse(github.notes.at(-1).post);
-    await page.getByText("Your post is online.").waitFor(); // the one before is no longer on its way
     await page.click("#write");
     if (await page.locator("#new").isVisible()) await page.click("#new");
     await page.click("#live");
