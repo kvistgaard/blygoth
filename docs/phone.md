@@ -13,7 +13,7 @@ This is new. It has been tested in a browser on a computer, but not yet on a rea
 
 1. Open your reading page, and tap **Write**.
 2. Write your note. What you write stays in this browser until you send it, so you can stop and go on later.
-3. Under **Also post to**, tick the networks that get a copy. The numbers say how much of each network's room your note takes. Your choice is kept for the next note.
+3. Under **Also post to**, tick the networks that get a copy. You see those that you have [connected](networks.md). The numbers say how much of each network's room your note takes. Your choice is kept for the next note.
 4. Tap **Publish**, or **Save draft** to finish the note later.
 5. Give your fingerprint.
 

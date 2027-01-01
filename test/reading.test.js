@@ -225,6 +225,7 @@ test("the reading page in a browser", { skip: !chromium && "Playwright is not in
     }
     if (name === "actions/runs/save") return json({ status: "completed", conclusion: github.saves.length === 1 ? "cancelled" : "success" });
     if (name === "contents/settings.json") return json({ origin: ME, copies: { x: "no link" }, x_limit: 280, writing_key: github.writingKey });
+    if (name === "contents/data/networks.json") return json({ connected: ["bluesky", "x"] });
     if (name === "actions/workflows/write.yml/dispatches") {
       github.notes.push(request.postDataJSON().inputs);
       return github.notes.length === 1 ? route.abort() : json({ workflow_run_id: "write" });
@@ -409,6 +410,7 @@ test("the reading page in a browser", { skip: !chromium && "Playwright is not in
     await page.click("#passkey-saved");
     await page.fill("#text", "Hello from *here*");
     await page.getByText("15 / 300").waitFor();
+    assert.deepEqual(await page.locator("#networks li:visible label").allTextContents(), ["Bluesky", "X"]);
     await page.getByLabel("Bluesky").check();
     await page.getByRole("button", { name: "Publish" }).click();
     await page.getByText("GitHub could not be reached").waitFor();

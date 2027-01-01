@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { sendMentions } from "../src/mentions/send.js";
-import { liveCheck, share } from "../src/share.js";
+import { connected, liveCheck, share } from "../src/share.js";
 import { ID, ME, OTHER, fakeWeb, makeItem, tempStore } from "./helpers.js";
 
 const HOUR = 3_600_000;
@@ -93,4 +93,10 @@ test("a link without words of its own gets those of its post in a copy", async (
   const posts = new Map([[ID.a, { networks: ["bluesky"], thread: null, language: null }]]);
   await share({ documents, posts, settings: { language: "en" }, clients: [client], store: await tempStore(), fetchUrl: fakeWeb({}), isLive: async () => true, now: Date.parse("2026-12-05T10:00:00Z") });
   assert.deepEqual(sent, [`See [[${ID.b}|My first thread]], [[${ID.b}|this]] and [[${ID.c}]].`]);
+});
+
+test("only networks with an account are offered, and a workflow that lacks a line forgets none", () => {
+  const env = { BLUESKY_HANDLE: "me", BLUESKY_APP_PASSWORD: "p", MASTODON_SERVER: "https://m.example", MASTODON_TOKEN: "", NOSTR_PRIVATE_KEY: "", BUFFER_API_KEY: "" };
+  assert.deepEqual(connected({ ...env, DISCORD_WEBHOOKS: "" }, ["mastodon", "discord"]), ["bluesky"]);
+  assert.deepEqual(connected({ ...env, BUFFER_API_KEY: "b" }, ["discord"]), ["bluesky", "discord", "substack", "x", "linkedin"]);
 });

@@ -36,6 +36,19 @@ export function clientsFrom(env, settings = {}) {
   return clients;
 }
 
+const ACCOUNTS = {
+  bluesky: ["BLUESKY_HANDLE", "BLUESKY_APP_PASSWORD"], mastodon: ["MASTODON_SERVER", "MASTODON_TOKEN"], discord: ["DISCORD_WEBHOOKS"],
+  nostr: ["NOSTR_PRIVATE_KEY"], ...Object.fromEntries(VIA_BUFFER.map((name) => [name, ["BUFFER_API_KEY"]])),
+};
+/**
+ * The networks that a post can go to, for the page for writing, which cannot
+ * see the keys. A key that is not set is empty; one that is missing altogether
+ * is not known to this workflow, and then what was known `before` still holds.
+ */
+export const connected = (env, before = []) => Object.entries(ACCOUNTS)
+  .filter(([network, names]) => (names.some((name) => env[name] === undefined) ? before.includes(network) : names.every((name) => env[name])))
+  .map(([network]) => network);
+
 /** Is this version on the public site? A host may take a few minutes to show it. */
 export function liveCheck({ fetchUrl, waitMs = 0, wait = sleep, now = () => Date.now() }) {
   const until = now() + waitMs;

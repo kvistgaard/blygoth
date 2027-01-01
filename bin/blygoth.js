@@ -18,7 +18,7 @@ import { readPosts, readSettings, startPost, writeNote } from "../src/publish/so
 import { quietly } from "../src/quiet.js";
 import { changeSaved, refreshSaved } from "../src/reader/saved.js";
 import { checkAll, follow, subscriptions, unfollow, writeTimeline } from "../src/reader/sync.js";
-import { clientsFrom, liveCheck, share } from "../src/share.js";
+import { clientsFrom, connected, liveCheck, share } from "../src/share.js";
 import { createStore } from "../src/store.js";
 
 /** The other posts were published; the job still ends as failed, so that it is noticed. */
@@ -74,7 +74,10 @@ async function publishNow({ store, env }) {
   const trial = env.BLYG_TRIAL === "yes";
   const result = await publish({ folder: sourceOf(env), output: outputOf(env), store, trial });
   for (const line of consoleLines(result)) console.log(line);
-  if (!trial) await store.write("published", stateOfPosts(result));
+  if (!trial) {
+    await store.write("published", stateOfPosts(result));
+    await store.write("networks", { connected: connected(env, (await store.read("networks"))?.connected) });
+  }
   if (env.GITHUB_ACTIONS && env.BLYG_REPORT !== "no") {
     for (const line of annotations(result)) console.log(line);
     if (env.GITHUB_STEP_SUMMARY) await appendFile(env.GITHUB_STEP_SUMMARY, summary(result, { trial }));

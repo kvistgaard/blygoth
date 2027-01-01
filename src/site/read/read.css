@@ -62,6 +62,7 @@ article > .source { color: var(--ink); }
 #note fieldset { flex: 1 0 100%; margin: .6rem 0; padding: 0; border: 0; }
 #note legend { padding: 0; color: var(--ink-soft); }
 #note li { display: flex; align-items: center; justify-content: space-between; gap: 1rem; min-height: 44px; margin: 0; border-top: 1px solid var(--rule); }
+#note li[hidden] { display: none; }
 #note label { display: flex; align-items: center; flex: 1; gap: .8rem; min-height: 44px; }
 #note li input { flex: none; width: 20px; height: 20px; min-height: 0; margin: 0; accent-color: var(--ink); }
 #note .ends { display: flex; flex: 1 0 100%; justify-content: space-between; }

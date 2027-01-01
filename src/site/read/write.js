@@ -47,6 +47,8 @@ export function createWriter({ repository, github, startWorkflow, outcomeOf, mak
     show();
   };
   let settings = null;
+  /** The networks with an account. */
+  let offered = NETWORKS;
 
   const rows = new Map(NETWORKS.map((network) => {
     const box = make("input");
@@ -64,7 +66,9 @@ export function createWriter({ repository, github, startWorkflow, outcomeOf, mak
     $("text").readOnly = Boolean(sending && !sending.isSaved);
     for (const element of $("note").querySelectorAll("button, input")) element.disabled = Boolean(sending) || (element.tagName === "BUTTON" && !text.trim());
     const counts = text.trim() && settings ? new Map(copiesOf(noteSource({ text, networks: NETWORKS }), settings, () => null).map(({ label, says }) => [label, says])) : new Map();
-    for (const [network, { box, count }] of rows) {
+    $("networks").parentElement.hidden = !offered.length;
+    for (const [network, { box, count, row }] of rows) {
+      row.hidden = !offered.includes(network);
       box.checked = networks.includes(network);
       count.textContent = counts.get(LABELS[network]) ?? "";
     }
@@ -128,7 +132,7 @@ export function createWriter({ repository, github, startWorkflow, outcomeOf, mak
     const { text, networks, sending } = read();
     if (!text.trim() || sending) return;
     if (text.length > LONGEST) return change({ told: { words: "This is too long to send from here. Please write it on GitHub or in Obsidian." } });
-    const note = { name: nameFor(new Date()), text, networks, state };
+    const note = { name: nameFor(new Date()), text, networks: networks.filter((network) => offered.includes(network)), state };
     let approval;
     try {
       approval = await approve(note);
@@ -139,7 +143,17 @@ export function createWriter({ repository, github, startWorkflow, outcomeOf, mak
     send();
   }
 
+  /** Publish says which ones; before its first run, all are shown. */
+  async function readNetworks() {
+    try {
+      offered = (await github("contents/data/networks.json", { raw: true })).connected;
+    } catch (error) {
+      if (error.status !== 404) throw error;
+    }
+  }
+
   async function readSettings() {
+    await readNetworks();
     settings = { ...await github("contents/settings.json", { raw: true }), origin: new URL("../", location.href).href };
     $("passkey").hidden = Boolean(settings.writing_key);
     $("note").hidden = !settings.writing_key;
@@ -181,7 +195,7 @@ export function createWriter({ repository, github, startWorkflow, outcomeOf, mak
     send,
     async open() {
       try {
-        if (!settings?.writing_key) await readSettings();
+        await readSettings();
         $("text").focus();
       } catch (error) {
         fail(error);
