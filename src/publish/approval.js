@@ -1,10 +1,12 @@
-// Was a post from the reading page approved by its author? The phone
-// signs it with a passkey, which takes a fingerprint or the screen lock. The public half of the
-// passkey stands in settings.json, so the key of the reading page alone, which
-// can only start workflows, cannot add or change a post.
+// Was a post from the reading page sent by its author? The browser signs each
+// post with a key of its own, which it never gives away. That key counts only
+// because the author once approved it with a passkey, which takes a fingerprint
+// or the screen lock. The public half of the passkey stands in settings.json,
+// so the key for GitHub alone, which can only start workflows, cannot add or
+// change a post.
 import { createHash, createPublicKey, verify } from "node:crypto";
 import { PostError } from "./error.js";
-import { challengeOf } from "./note.js";
+import { DEVICE_LASTS, challengeOf, challengeOfDevice } from "./note.js";
 
 const PRESENT = 0x01;
 const VERIFIED = 0x04;
@@ -22,27 +24,37 @@ export function writingKey(text) {
   }
 }
 
-/** `approval` is the passkey's answer in JSON: `data`, `client` and `signature`, each in base64url. */
-export async function checkApproval(post, approval, { settings, now = Date.now() }) {
-  const refuse = (why) => { throw new PostError(`The post was not saved: ${why}`); };
-  if (!settings.writing_key) refuse("settings.json has no `writing_key`");
-  if (!(Math.abs(now - Date.parse(post.at)) < LASTS)) refuse("it was approved too long ago");
-  let data;
-  let clientJson;
-  let signature;
-  let client;
-  try {
-    const given = JSON.parse(approval);
-    [data, clientJson, signature] = [given.data, given.client, given.signature].map((part) => Buffer.from(part, "base64url"));
-    client = JSON.parse(clientJson);
-  } catch {
-    refuse("it has no approval");
-  }
+/** The passkey's answer to a challenge: `data`, `client` and `signature`, each in base64url. */
+function checkPasskey(given, challenge, settings, refuse) {
+  const [data, clientJson, signature] = [given.data, given.client, given.signature].map((part) => Buffer.from(part, "base64url"));
+  const client = JSON.parse(clientJson);
   const { origin, hostname } = new URL(settings.origin);
   const isFor = client?.type === "webauthn.get" && client.origin === origin && client.crossOrigin !== true
     && data.length >= 37 && data.subarray(0, 32).equals(sha256(hostname))
     && (data[32] & PRESENT) && (data[32] & VERIFIED);
   if (!isFor) refuse("its approval is not from your page, or without a fingerprint or screen lock");
-  if (client.challenge !== Buffer.from(await challengeOf(post)).toString("base64url")) refuse("the approval is for something else");
+  if (client.challenge !== Buffer.from(challenge).toString("base64url")) refuse("the approval is for something else");
   if (!verify("sha256", Buffer.concat([data, sha256(clientJson)]), writingKey(settings.writing_key), signature)) refuse("the approval is not by the passkey in settings.json");
+}
+
+/**
+ * `approval` is JSON: the public half of the browser's own key as `device`, the
+ * time `until` which it counts, the passkey's `approval` of these two, and the
+ * key's `signature` of the post.
+ */
+export async function checkApproval(post, approval, { settings, now = Date.now() }) {
+  const refuse = (why) => { throw new PostError(`The post was not saved: ${why}`); };
+  if (!settings.writing_key) refuse("settings.json has no `writing_key`");
+  if (!(Math.abs(now - Date.parse(post.at)) < LASTS)) refuse("it was approved too long ago");
+  try {
+    const { device, until, approval: ofDevice, signature } = JSON.parse(approval);
+    checkPasskey(ofDevice, await challengeOfDevice({ device, until }), settings, refuse);
+    const left = Date.parse(until) - now;
+    if (!(left > 0 && left < DEVICE_LASTS + LASTS)) refuse("this device was approved too long ago. Send the post again, and approve the device");
+    const isSigned = verify("sha256", await challengeOf(post), { key: writingKey(device), dsaEncoding: "ieee-p1363" }, Buffer.from(signature, "base64url"));
+    if (!isSigned) refuse("it was not signed by the device that you approved");
+  } catch (error) {
+    if (error instanceof PostError) throw error;
+    refuse("it has no approval");
+  }
 }

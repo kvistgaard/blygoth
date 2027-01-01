@@ -13,7 +13,7 @@ import { parsePost, readSettings } from "../src/publish/sources.js";
 import { partsOf, withSetting } from "../src/publish/post.js";
 import { blobHash, receive } from "../src/publish/receive.js";
 import { changeSaved, readSaved, refreshSaved } from "../src/reader/saved.js";
-import { challengeOf } from "../src/publish/note.js";
+import { challengeOf, challengeOfDevice } from "../src/publish/note.js";
 import { heldItems } from "../src/publish/items.js";
 import { checkAll, follow, unfollow, writeTimeline } from "../src/reader/sync.js";
 import { createStore } from "../src/store.js";
@@ -122,19 +122,27 @@ test("saved posts stay after unfollowing, follow changes, and go when withdrawn"
   assert.deepEqual((await heldItems(store)).get(ID.a).map(({ version, source }) => [version, source]), [[2, "Other blyg"]]);
 });
 
-/** A passkey without a phone. `change` tampers with what it signs. */
+/** A passkey, and a browser whose key it approves. The options tamper with that. */
 function passkey(origin = ME) {
-  const { publicKey, privateKey } = generateKeyPairSync("ec", { namedCurve: "P-256" });
+  const make = () => generateKeyPairSync("ec", { namedCurve: "P-256" });
+  const lineOf = ({ publicKey }) => publicKey.export({ format: "der", type: "spki" }).toString("base64url");
+  const author = make();
+  const browser = make();
   const hash = (data) => createHash("sha256").update(data).digest();
   return {
-    line: publicKey.export({ format: "der", type: "spki" }).toString("base64url"),
-    async approve(post, { flags = 5, site = origin, type = "webauthn.get" } = {}) {
+    line: lineOf(author),
+    async approve(post, { flags = 5, site = origin, type = "webauthn.get", until = "2027-03-01T00:00:00Z", said = until, signer = browser } = {}) {
       const { hostname, origin: from } = new URL(site);
+      const device = lineOf(browser);
       const data = Buffer.concat([hash(hostname), Buffer.from([flags, 0, 0, 0, 0])]);
-      const challenge = Buffer.from(await challengeOf(post)).toString("base64url");
+      const challenge = Buffer.from(await challengeOfDevice({ device, until })).toString("base64url");
       const client = Buffer.from(JSON.stringify({ type, challenge, origin: from, crossOrigin: false }));
-      const signature = sign("sha256", Buffer.concat([data, hash(client)]), privateKey);
-      return JSON.stringify({ data: data.toString("base64url"), client: client.toString("base64url"), signature: signature.toString("base64url") });
+      const signature = sign("sha256", Buffer.concat([data, hash(client)]), author.privateKey);
+      const own = sign("sha256", await challengeOf(post), { key: signer.privateKey, dsaEncoding: "ieee-p1363" });
+      return JSON.stringify({
+        device, until: said, signature: own.toString("base64url"),
+        approval: { data: data.toString("base64url"), client: client.toString("base64url"), signature: signature.toString("base64url") },
+      });
     },
   };
 }
@@ -153,7 +161,11 @@ test("a post from the page is saved once, and only with its author's approval", 
     await assert.rejects(save(change), /was not saved/, JSON.stringify(change));
   }
   for (const signature of ["", "null", "{}", await passkey().approve(post), await author.approve(post, { flags: 1 }),
-    await author.approve(post, { site: "https://evil.example/" }), await author.approve(post, { type: "webauthn.create" })]) {
+    await author.approve(post, { site: "https://evil.example/" }), await author.approve(post, { type: "webauthn.create" }),
+    // Somebody who read an approval in a log has no key to sign with, and cannot make it last.
+    await author.approve(post, { signer: generateKeyPairSync("ec", { namedCurve: "P-256" }) }),
+    await author.approve(post, { until: "2026-12-31T00:00:00Z", said: "2027-03-01T00:00:00Z" }), await author.approve(post, { until: "2026-12-31T00:00:00Z" }),
+    await author.approve(post, { until: "2037-01-01T00:00:00Z" }), await author.approve(post, { until: "never" })]) {
     await assert.rejects(save({}, signature), /was not saved/);
   }
   await assert.rejects(receive(folder, null, approval), /was not saved/);
@@ -492,6 +504,11 @@ test("the reading page in a browser", { skip: !chromium && "Playwright is not in
     await page.getByLabel("Bluesky", { exact: true }).check();
     await page.getByText("15 / 300").waitFor();
     await page.getByLabel("What Bluesky gets").selectOption("thread");
+    await device.send("WebAuthn.setUserVerified", { authenticatorId, isUserVerified: false });
+    await page.getByRole("button", { name: "Publish" }).click();
+    await page.getByText("Nothing was sent").waitFor();
+    assert.equal(github.notes.length, 0);
+    await device.send("WebAuthn.setUserVerified", { authenticatorId, isUserVerified: true });
     await page.getByRole("button", { name: "Publish" }).click();
     await page.getByText("GitHub could not be reached").waitFor();
     await page.reload();
@@ -509,10 +526,7 @@ test("the reading page in a browser", { skip: !chromium && "Playwright is not in
     await device.send("WebAuthn.setUserVerified", { authenticatorId, isUserVerified: false });
     await text.click();
     await page.keyboard.type("Another");
-    await page.getByRole("button", { name: "Publish" }).click();
-    await page.getByText("Nothing was sent").waitFor();
-    assert.equal(github.notes.length, 2);
-    await device.send("WebAuthn.setUserVerified", { authenticatorId, isUserVerified: true });
+    // This browser is approved, so it does not ask again.
     github.writing = "failure";
     await page.getByRole("button", { name: "Save draft" }).click();
     await page.getByText("It is still here").waitFor();
@@ -666,6 +680,7 @@ test("the reading page in a browser", { skip: !chromium && "Playwright is not in
     await page.locator("#key").waitFor();
     assert.equal(await page.locator("article").count(), 0);
     assert.deepEqual(await page.evaluate(() => Object.keys(localStorage)), []);
+    assert.deepEqual(await page.evaluate(() => indexedDB.databases()), []);
     await writeFile(path.join(output, "frame.html"), `<iframe src="${home}"></iframe>`);
     await page.goto(new URL("../frame.html", home).href);
     const frame = page.frameLocator("iframe");

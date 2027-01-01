@@ -1,13 +1,13 @@
 // Writing posts. The Write workflow in the repository saves them, so the key of
-// this page still need not write files. And the key is not enough: the author
-// approves each post with a passkey, and the workflow checks that (see
-// src/publish/approval.js). What is typed stays in this browser until it is
+// this page still need not write files. And the key is not enough: the browser
+// signs each post with a key of its own, which the author approved once with a
+// passkey, and the workflow checks that (see src/publish/approval.js). What is typed stays in this browser until it is
 // saved. A post is its whole file here, as in any other editor; what one
 // chooses on the page only changes the settings at its top.
 import { LABELS, copiesOf } from "./count.js";
 import { icon } from "./icons.js";
-import { challengeOf } from "./note.js";
-import { partsOf, withSetting } from "./post.js";
+import { DEVICE_LASTS, challengeOf, challengeOfDevice } from "./note.js";
+import { parsePost, partsOf, withSetting } from "./post.js";
 import { USUAL_COPIES, styleOf } from "./rules.js";
 
 const $ = (id) => document.getElementById(id);
@@ -46,11 +46,45 @@ async function makePasskey() {
   return base64url(response.getPublicKey());
 }
 
-async function approve(post) {
+// The browser's own key. It is kept where no script can read it, only sign with
+// it, and is of no use without the author's approval, which is kept beside it.
+const DEVICE = "blygoth-device";
+const inStore = (mode, action) => new Promise((done, failed) => {
+  const opening = indexedDB.open(DEVICE, 1);
+  opening.onupgradeneeded = () => opening.result.createObjectStore("keys");
+  opening.onerror = () => failed(opening.error);
+  opening.onsuccess = () => {
+    const database = opening.result;
+    const work = database.transaction("keys", mode);
+    const request = action(work.objectStore("keys"));
+    work.oncomplete = () => { database.close(); done(request.result); };
+    work.onerror = work.onabort = () => { database.close(); failed(work.error); };
+  };
+});
+
+/** The key of this browser, approved by the passkey `line`; only the first time, and after some months, it asks for that. */
+async function approvedDevice(line) {
+  const known = await inStore("readonly", (keys) => keys.get("device"));
+  // A day before the end, so that a post on its way is not too late.
+  if (known?.line === line && Date.parse(known.until) - Date.now() > 24 * 60 * 60 * 1000) return known;
+  const { publicKey, privateKey } = await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, false, ["sign", "verify"]);
+  const device = base64url(await crypto.subtle.exportKey("spki", publicKey));
+  const until = new Date(Date.now() + DEVICE_LASTS).toISOString();
   const { response } = await navigator.credentials.get({ publicKey: {
-    challenge: await challengeOf(post), rpId: location.hostname, userVerification: "required",
+    challenge: await challengeOfDevice({ device, until }), rpId: location.hostname, userVerification: "required",
   } });
-  return JSON.stringify({ data: base64url(response.authenticatorData), client: base64url(response.clientDataJSON), signature: base64url(response.signature) });
+  const approval = { data: base64url(response.authenticatorData), client: base64url(response.clientDataJSON), signature: base64url(response.signature) };
+  const made = { line, device, until, approval, privateKey };
+  await inStore("readwrite", (keys) => keys.put(made, "device"));
+  // The browser should not clear it away when it needs room.
+  navigator.storage?.persist?.().catch(() => {});
+  return made;
+}
+
+async function approve(post, line) {
+  const { device, until, approval, privateKey } = await approvedDevice(line);
+  const signature = await crypto.subtle.sign({ name: "ECDSA", hash: "SHA-256" }, privateKey, await challengeOf(post));
+  return JSON.stringify({ device, until, approval, signature: base64url(signature) });
 }
 
 /** A picture that is small enough to send, as `{ type, data }` with its bytes in Base64. */
@@ -91,9 +125,10 @@ const quotation = (lines) => lines.map((line) => `> ${line.replace(/[\\`*_[\]<>~
 export function createWriter({ repository, github, startWorkflow, outcomeOf, make, button, link, fail, hasKey, found, tries: most, goWriting, leave, openSheet, closeSheet, onChange }) {
   const NOTE = `blygoth-note:${repository}`;
   const PICTURE = `blygoth-picture:${repository}:`;
-  let settings = null;
-  /** The networks with an account. */
-  let offered = NETWORKS;
+  // What was known the last time, so that one can write at once.
+  const KNOWN = `blygoth-known:${repository}`;
+  /** `offered` are the networks with an account. */
+  let { settings, offered } = { settings: null, offered: NETWORKS, ...JSON.parse(localStorage.getItem(KNOWN) ?? "{}") };
   let library = null;
   let editor = null;
   let view = "live";
@@ -192,7 +227,9 @@ export function createWriter({ repository, github, startWorkflow, outcomeOf, mak
   /** What Publish would read, or the reason why it cannot. */
   function understood(work) {
     try {
-      return { post: library.read(work.source, work.file) };
+      if (library) return { post: library.read(work.source, work.file) };
+      const post = parsePost(null, work.source, []);
+      return { post: { ...post, kind: post.kind ?? "fragment" } };
     } catch (error) {
       if (error.name !== "PostError") throw error;
       return { problem: error.message };
@@ -250,13 +287,15 @@ export function createWriter({ repository, github, startWorkflow, outcomeOf, mak
   function showPlace(work, post) {
     const place = $("place");
     place.hidden = !post;
+    // Until the posts are read, one can only choose for a new one.
+    place.disabled = !library && Boolean(work.file || post?.thread);
     if (!post) return;
-    const threads = library.posts.filter((other) => other.kind === "thread" && other.title && other.state !== "withdrawn" && other.file !== work.file);
+    const threads = (library?.posts ?? []).filter((other) => other.kind === "thread" && other.title && other.state !== "withdrawn" && other.file !== work.file);
     let current = null;
-    try { current = library.threadOf(post); } catch { /* it is named wrong, and the preview says how */ }
+    try { current = library?.threadOf(post); } catch { /* it is named wrong, and the preview says how */ }
     const isThread = !post.thread && post.kind === "thread";
     // What is published as one stays one.
-    const isFixed = Boolean(library.posts.find(({ file }) => file === work.file)?.published);
+    const isFixed = Boolean(library?.posts.find(({ file }) => file === work.file)?.published);
     const inThread = make("optgroup");
     inThread.label = "A note in a thread";
     inThread.append(...threads.map((thread) => new Option(`In “${thread.title}”`, thread.file)));
@@ -297,8 +336,8 @@ export function createWriter({ repository, github, startWorkflow, outcomeOf, mak
   function showExtras(work, post) {
     // Not while one types there.
     if ($("extras").contains(document.activeElement) && document.activeElement.type === "text") return;
-    $("more").hidden = !post;
-    if (!post) return;
+    $("more").hidden = !post || !library;
+    if (!post || !library) return;
     const isOnline = Boolean(library.posts.find(({ file }) => file === work.file)?.published);
     const same = (one) => one.normalize("NFC").toLowerCase();
     const hoppers = [...new Map([...library.hoppers, ...post.hoppers].map((name) => [same(name), name])).values()];
@@ -334,9 +373,9 @@ export function createWriter({ repository, github, startWorkflow, outcomeOf, mak
   }
 
   function showAbout(work, state) {
-    const post = library.posts.find(({ file }) => file === work.file);
     $("about").replaceChildren();
-    if (!work.file) return;
+    if (!work.file || !library) return;
+    const post = library.posts.find(({ file }) => file === work.file);
     $("about").append(post?.published ? "Online. " : "A draft. ", isChanged(work) ? "Your changes are not sent yet." : "");
     if (post && post.sha !== work.base && state.sending?.key !== work.key) {
       const theirs = partsOf(post.source.replace(/\r\n?/g, "\n"));
@@ -349,11 +388,11 @@ export function createWriter({ repository, github, startWorkflow, outcomeOf, mak
   function show() {
     showState();
     onChange();
-    if (!library) return;
+    if (!editor) return;
     const state = read();
     const work = now();
     const { post, problem } = understood(work);
-    showShelf();
+    if (library) showShelf();
     $("new").hidden = !isChanged(work);
     for (const name of ["live", "raw", "preview"]) $(name).setAttribute("aria-pressed", view === name);
     $("editor").hidden = $("tools").hidden = view === "preview";
@@ -362,15 +401,17 @@ export function createWriter({ repository, github, startWorkflow, outcomeOf, mak
     showPlace(work, post);
     showNetworks(work, post);
     showExtras(work, post);
-    if (view === "preview") showPreview(post, problem);
+    if (view === "preview" && library) showPreview(post, problem);
     editor?.lock(isLocked(state));
-    const isBusy = Boolean(state.sending);
-    $("draft").hidden = Boolean(library.posts.find(({ file }) => file === work.file)?.published);
+    // A new post can be sent before the others are read.
+    const isBusy = Boolean(state.sending) || (!library && Boolean(work.file));
+    $("draft").hidden = Boolean(library?.posts.find(({ file }) => file === work.file)?.published);
     $("draft").disabled = isBusy || !isChanged(work);
     $("publish").disabled = isBusy || !hasText(work) || (Boolean(work.file) && !isChanged(work) && post?.state === "publish");
     $("publish").querySelector("span").textContent = $("draft").hidden ? "Publish the change" : "Publish";
     $("next").disabled = $("publish").disabled && $("draft").disabled;
-    for (const element of $("note").querySelectorAll("fieldset input, fieldset select, #place, #extras :is(input, button), .tools button")) element.disabled = isLocked(state);
+    for (const element of $("note").querySelectorAll("fieldset input, fieldset select, #extras :is(input, button), .tools button")) element.disabled = isLocked(state);
+    if (isLocked(state)) $("place").disabled = true;
   }
 
   function showPreview(post, problem) {
@@ -637,6 +678,7 @@ export function createWriter({ repository, github, startWorkflow, outcomeOf, mak
     if (state === "publish") {
       // Better now than after some minutes.
       try {
+        if (!await prepare()) return;
         library.show(library.read(source, work.file));
       } catch (error) {
         if (error.name !== "PostError") throw error;
@@ -651,9 +693,9 @@ export function createWriter({ repository, github, startWorkflow, outcomeOf, mak
     if (JSON.stringify(post).length > LONGEST) return tell("This is too long to send from here. Please write it on GitHub or in Obsidian.");
     let approval;
     try {
-      approval = await approve(post);
+      approval = await approve(post, settings.writing_key);
     } catch (error) {
-      return tell(error.name === "NotAllowedError" ? "Nothing was sent, because you did not approve it, or this device has no passkey for it." : `Nothing was sent: ${error.message}`);
+      return tell(error.name === "NotAllowedError" ? "Nothing was sent, because you did not approve this device, or the passkey was not found." : `Nothing was sent: ${error.message}`);
     }
     change({ told: null, sending: { key: work.key, post, approval } });
     leave();
@@ -675,26 +717,39 @@ export function createWriter({ repository, github, startWorkflow, outcomeOf, mak
     library = await openLibrary({ github, origin: settings.origin, found, fresh });
   }
 
+  /** The part for the text. It needs nothing from GitHub. */
+  let opening = null;
+  const openEditor = () => (opening ??= (async () => {
+    // Both at once: the second would only be asked for when the first is there.
+    const [{ createEditor }] = await Promise.all([import("./editor.js"), import("./codemirror.js")]);
+    editor = createEditor({
+      parent: $("editor"), nonce: "editor", onChange: onText, onPicture: async (file) => { if (await prepare()) takePicture(file); },
+      addressOf: async (name) => (await prepare() ? library.pictureAt(name) : null), titleOf: (name) => library?.named(name)?.caption ?? found(name)?.source,
+      suggest: () => (library?.posts ?? []).filter(({ caption, state, file }) => caption && state !== "withdrawn" && file !== now().file),
+    });
+    $("opening").hidden = true;
+    $("note").hidden = false;
+    fillEditor();
+  })());
+
   async function readSettings() {
+    const withEditor = settings?.writing_key ? openEditor() : null;
     [settings] = await Promise.all([github("contents/settings.json", { raw: true }), readNetworks()]);
     settings.origin = new URL("../", location.href).href;
+    localStorage.setItem(KNOWN, JSON.stringify({ settings, offered }));
     const { writing_key: isReady } = settings;
     $("passkey").hidden = Boolean(isReady);
     $("own-message").textContent = isReady ? "" : "To write and change your posts here, first tap Write and prepare it.";
-    if (!isReady) return void ($("opening").hidden = true);
-    await openPosts();
-    $("opening").hidden = true;
-    $("note").hidden = false;
-    if (editor) show(); // with the cursor where it is
-    else {
-      const { createEditor } = await import("./editor.js");
-      editor = createEditor({
-        parent: $("editor"), nonce: "editor", onChange: onText, onPicture: takePicture,
-        addressOf: (name) => library.pictureAt(name), titleOf: (name) => library.named(name)?.caption ?? found(name)?.source,
-        suggest: () => library.posts.filter(({ caption, state, file }) => caption && state !== "withdrawn" && file !== now().file),
-      });
-      fillEditor();
+    if (!isReady) {
+      $("opening").hidden = $("note").hidden = true;
+      return;
     }
+    const isFirst = !library;
+    await Promise.all([withEditor ?? openEditor(), openPosts()]);
+    $("note").hidden = false;
+    // The names of posts can be shown now.
+    if (isFirst) editor.refresh();
+    show();
   }
 
   $("make-passkey").addEventListener("click", async () => {
@@ -727,10 +782,16 @@ export function createWriter({ repository, github, startWorkflow, outcomeOf, mak
     // The cursor, and the keyboard of a phone, stay where they are.
     one.addEventListener("pointerdown", (event) => event.preventDefault());
     one.addEventListener("mousedown", (event) => event.preventDefault());
-    one.addEventListener("click", () => ({ link: askLink, picture: askPicture }[name] ?? (() => editor.run(name)))());
+    one.addEventListener("click", async () => {
+      const ask = { link: askLink, picture: askPicture }[name];
+      if (!ask) return editor.run(name);
+      if (!library) openPanel(make("p", "small", "Opening your posts…"));
+      return await prepare() ? ask() : closePanel();
+    });
     $("tools").append(one);
   }
-  for (const name of ["live", "raw", "preview"]) $(name).addEventListener("click", () => look(name));
+  for (const name of ["live", "raw"]) $(name).addEventListener("click", () => look(name));
+  $("preview").addEventListener("click", async () => { if (await prepare()) look("preview"); });
   $("new").addEventListener("click", begin);
   $("next").addEventListener("click", () => { document.activeElement?.blur(); openSheet("sheet"); });
   $("search").addEventListener("input", showShelf);
@@ -742,17 +803,21 @@ export function createWriter({ repository, github, startWorkflow, outcomeOf, mak
   addEventListener("storage", (event) => { if (event.key === NOTE) { fillEditor(); onChange(); } });
   showState();
 
-  /** Reads everything again, as it may have been changed elsewhere. The first time, the page waits for it. */
-  const prepare = async () => {
-    try {
-      const reading = readSettings();
-      if (library) reading.catch(fail);
-      else await reading;
-    } catch (error) {
-      fail(error);
-    }
+  /** Reads everything again, as it may have been changed elsewhere. The first time, whoever needs the posts waits for it. */
+  let reading = null;
+  const renew = () => (reading ??= readSettings().finally(() => { reading = null; }));
+  async function prepare() {
+    const isDone = renew().catch(fail);
+    if (!library) await isDone;
     return Boolean(library);
-  };
+  }
+  /** One can write as soon as the part for the text is there. */
+  async function ready() {
+    if (!settings?.writing_key) return prepare();
+    renew().catch(fail);
+    await openEditor();
+    return true;
+  }
 
   /** Puts a post on the page; words that Publish would not find in the quoted post are not quoted alone. */
   function beginQuote(work, { id, lines }, place) {
@@ -773,17 +838,20 @@ export function createWriter({ repository, github, startWorkflow, outcomeOf, mak
 
   return {
     send, prepare,
-    async open() { if (await prepare()) goOn(); },
+    /** Fetches all that writing needs, before it is asked for. */
+    warm: () => (settings?.writing_key ? renew().catch(fail) : undefined),
+    async open() { if (await ready()) goOn(); },
     /** The texts that were begun here and not sent. */
     unfinished: () => read().works.filter(isChanged).map((work) => ({
       words: captionFor(work),
-      async open() { goWriting(); if (await prepare()) turnTo(work); },
+      async open() { goWriting(); if (await ready()) turnTo(work); },
     })),
     /** The author's own threads, for a quote. */
     threads: () => library.posts.filter(({ kind, title, state }) => kind === "thread" && title && state !== "withdrawn"),
     /** Begins a response to a post in the reader. `id` is null for the entry of a feed, and `lines` are the chosen words. */
     async respond({ id, address, lines }) {
-      if (!await prepare()) return;
+      // Whether the chosen words are in the post needs the library.
+      if (!await (lines && id ? prepare() : ready())) return;
       const post = blank(read().networks);
       const head = withSetting(post.source, "answers", id ?? address);
       if (id) beginQuote(post, { id, lines }, (block) => `${head}${block}\n\n`);
@@ -807,7 +875,9 @@ export function createWriter({ repository, github, startWorkflow, outcomeOf, mak
     forget() {
       const ours = Object.keys(localStorage).filter((name) => name === NOTE || name.startsWith(PICTURE));
       for (const name of ours) localStorage.removeItem(name);
-      editor = library = null;
+      localStorage.removeItem(KNOWN);
+      indexedDB.deleteDatabase(DEVICE);
+      editor = library = settings = opening = null;
       for (const name of ["editor", "shown", "found", "panel"]) $(name).replaceChildren();
       $("note").hidden = $("shelf").hidden = true;
       $("opening").hidden = false;

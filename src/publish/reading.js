@@ -34,7 +34,7 @@ function newKeyAddress(repository) {
 /** Opens the reading page with the address of the site on which it is clicked. */
 const bookmarkFor = (page) => `javascript:void open(${JSON.stringify(`${page}#follow=`)}+encodeURIComponent(location.href),"_blank","noopener")`;
 
-function html(settings) {
+function html(settings, marks) {
   const repository = escapeHtml(settings.reading_page);
   const name = escapeHtml(settings.reading_page.split("/")[1]);
   const title = escapeHtml(settings.title);
@@ -52,7 +52,7 @@ function html(settings) {
 <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#151515">
 <meta name="generator" content="${GENERATOR}">
 <link rel="manifest" href="app.webmanifest">
-<link rel="icon" href="icon-192.png">
+<link rel="icon" href="${iconAt(marks, 192)}">
 <link rel="stylesheet" href="../style.css">
 <link rel="stylesheet" href="read.css">
 <script src="../theme.js"></script>
@@ -84,7 +84,7 @@ function html(settings) {
 </ol>
 <form id="key-form"><input id="key-value" type="password" aria-label="Key" placeholder="github_pat_…" autocomplete="off" spellcheck="false" required><button class="action main">Open</button></form>
 <details><summary>What the key can do</summary>
-<p>With it, one can read everything in ${name}, unpublished posts too, and start or stop its workflows, such as Follow and Publish. It cannot open your other repositories. To add or change a post, one also needs your fingerprint or screen lock. It stays in this browser, and is sent only to GitHub.</p>
+<p>With it, one can read everything in ${name}, unpublished posts too, and start or stop its workflows, such as Follow and Publish. It cannot open your other repositories. To add or change a post, one also needs a device that you approved with your fingerprint or screen lock. It stays in this browser, and is sent only to GitHub.</p>
 </details>
 </section>
 <div id="reading" hidden>
@@ -120,7 +120,7 @@ function html(settings) {
 <section id="writing" class="reading-tools" hidden>
 <p id="opening" class="small">Opening…</p>
 <div id="passkey" hidden>
-<p>To write here, you need a <em>passkey</em>: your phone or computer then asks for your fingerprint, or its screen lock, for each post. Without it, GitHub refuses the post, even from someone who has the key of this page.</p>
+<p>To write here, you need a <em>passkey</em>: your phone or computer asks for your fingerprint, or its screen lock, once for each device. Without it, GitHub refuses your posts, even from someone who has the key of this page.</p>
 <ol>
 <li><button id="make-passkey" type="button" class="action">Make the passkey</button></li>
 <li id="line-step" hidden>Copy this line. <button id="copy-line" type="button" class="action">Copy</button><code id="line"></code></li>
@@ -143,7 +143,7 @@ function html(settings) {
 <div id="sheet" class="sheet" tabindex="-1">
 <fieldset><legend>Also post to</legend><ul id="networks"></ul></fieldset>
 <details id="more"><summary data-icon="down">Hoppers, pin and more</summary><div id="extras"></div></details>
-<p class="ends"><button id="draft" type="button" class="pill">Save draft</button><button id="publish" type="button" class="pill main" data-icon="finger"><span>Publish</span></button></p>
+<p class="ends"><button id="draft" type="button" class="pill">Save draft</button><button id="publish" type="button" class="pill main"><span>Publish</span></button></p>
 </div>
 </form>
 </section>
@@ -162,14 +162,17 @@ function html(settings) {
 `;
 }
 
+/** The address of an icon changes with the picture, because browsers keep an old one for long. */
+const iconAt = (marks, size) => `icon-${size}.png?v=${marks.get(size)}`;
+
 /** Lets a phone install the page, and offer it when something is shared. */
-const manifest = ({ title }) => ({
+const manifest = ({ title }, marks) => ({
   id: "./", name: `blygoth – ${title}`, short_name: "blygoth", start_url: "./", scope: "./", display: "standalone",
   background_color: "#fffff8", theme_color: "#fffff8",
   icons: [
-    { src: "icon-192.png", sizes: "192x192", type: "image/png" },
-    { src: "icon-512.png", sizes: "512x512", type: "image/png" },
-    { src: "icon-512.png", sizes: "512x512", type: "image/png", purpose: "maskable" },
+    { src: iconAt(marks, 192), sizes: "192x192", type: "image/png" },
+    { src: iconAt(marks, 512), sizes: "512x512", type: "image/png" },
+    { src: iconAt(marks, 512), sizes: "512x512", type: "image/png", purpose: "maskable" },
   ],
   share_target: { action: "./", method: "GET", params: { title: "title", text: "text", url: "url" } },
 });
@@ -184,7 +187,9 @@ export async function readingFiles(settings) {
     files.set(path.basename(name), text.replace(/(?<=^import .* from ")[^"]*\/(?=[^/"]+";$)/gm, "./"));
   }
   for (const name of ["read.js", "clean.js", "icons.js", "write.js", "editor.js", "library.js", "read.css"]) files.set(name, await readFile(path.join(SITE, name), "utf8"));
-  files.set("index.html", html(settings));
+  const icons = new Map(await Promise.all([192, 512].map(async (size) => [size, await readFile(path.join(SITE, `icon-${size}.png`))])));
+  const marks = new Map([...icons].map(([size, picture]) => [size, createHash("sha256").update(picture).digest("hex").slice(0, 12)]));
+  files.set("index.html", html(settings, marks));
 
   // An installed page stays open for days, and a browser keeps files for some
   // minutes. So all parts carry the version in their address: they always fit
@@ -196,7 +201,7 @@ export async function readingFiles(settings) {
   }
   files.set("index.html", files.get("index.html").replace("VERSION", version).replace(/(?<=(?:href|src)="[^":]+\.(?:js|css))(?=")/g, `?v=${version}`));
 
-  for (const name of ["icon-192.png", "icon-512.png"]) files.set(name, await readFile(path.join(SITE, name)));
-  files.set("app.webmanifest", `${JSON.stringify(manifest(settings), null, 2)}\n`);
+  for (const [size, picture] of icons) files.set(`icon-${size}.png`, picture);
+  files.set("app.webmanifest", `${JSON.stringify(manifest(settings, marks), null, 2)}\n`);
   return new Map([...files].map(([name, content]) => [`${FOLDER}/${name}`, content]));
 }

@@ -5,7 +5,7 @@
 - toc
 {:toc}
 
-You can write on your [reading page](reading.md#prepare-your-reading-page), on a phone or a computer. For each post you give your fingerprint, or the screen lock of the device. So somebody who gets hold of the key of your reading page still can't publish in your name.
+You can write on your [reading page](reading.md#prepare-your-reading-page), on a phone or a computer. Once for each phone or computer, you approve it with your fingerprint or your screen lock. So somebody who gets hold of the key of your reading page still can't publish in your name.
 
 This is new. It has been tested in a browser on a computer, but not yet on a real phone.
 
@@ -26,7 +26,7 @@ Blygoth then opens like any other app.
 4. On a phone, tap **Next**. On a computer, everything is beside the text.
 5. Under **Also post to**, tap the networks that get it too.
 6. Tap **Publish**, or **Save draft** to finish it later.
-7. Give your fingerprint.
+7. The first time, approve this phone or computer with your fingerprint. It asks again after three months.
 
 The top of the page says when your post is saved, and when it is online. This takes a few minutes, and you can close the page.
 
@@ -62,7 +62,7 @@ You see the networks that you have [connected](networks.md). The numbers say how
 
 1. Tap the name of your blyg. Your drafts come first, and then what is online.
 2. Choose the post, and change it.
-3. Tap **Next**, then **Publish the change**, and give your fingerprint.
+3. Tap **Next**, then **Publish the change**.
 
 Under **Hoppers, pin and more**, you can say what changed, pin the version, put the post into a [hopper](notes-and-threads.md#hoppers), or [withdraw it](change.md).
 
@@ -82,7 +82,7 @@ A post from an RSS feed can't be quoted, so there you can only respond, with a l
 You do this once. You need a [reading page](reading.md#prepare-your-reading-page) first.
 
 1. On your phone, open your reading page and tap the button with the pen.
-2. Tap **Make the passkey**, and give your fingerprint. A *passkey* is a key that your phone keeps and uses only after your fingerprint or screen lock.
+2. Tap **Make the passkey**, and give your fingerprint. A *passkey* is a key that your phone keeps and uses only after your fingerprint or screen lock. With it, you approve each phone or computer on which you write.
 3. A line appears that begins with `"writing_key"`. Tap **Copy**.
 4. Tap **Open settings.json on GitHub**. Sign in to GitHub if it asks.
 5. Put the cursor after the first `{`, start a new line and paste. Leave the comma at the end.
@@ -95,10 +95,10 @@ Your repository also needs the file `write.yml`. If you made the repository befo
 
 ### On a computer too
 
-Open your reading page in the browser of the computer, with [a key of its own](reading.md#prepare-your-reading-page). If the browser doesn't have the passkey, it usually shows a QR code. Scan it with your phone, and approve the post there.
+Open your reading page in the browser of the computer, with [a key of its own](reading.md#prepare-your-reading-page). If the browser doesn't have the passkey, it usually shows a QR code. Scan it with your phone, and approve the computer there. You do this once, and then you can write without the phone.
 
-### If you lose the phone
+### If you lose a phone or a computer
 
-1. [Delete the key of the reading page](https://github.com/settings/personal-access-tokens) on GitHub.
-2. In `settings.json`, delete the line with `"writing_key"`. From then on, nothing can be added or changed from any phone.
-3. On your new phone, prepare the page again.
+1. [Delete the key of its reading page](https://github.com/settings/personal-access-tokens) on GitHub. From then on, nothing can be sent from that phone. If each phone and computer has a key of its own, the others still work.
+2. In `settings.json`, delete the line with `"writing_key"`. This ends the approval of all your phones and computers.
+3. On your new phone, prepare the page again. Your computer asks once more to be approved.

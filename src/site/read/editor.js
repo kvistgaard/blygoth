@@ -283,6 +283,8 @@ export function createEditor({ parent, nonce, suggest, titleOf, addressOf, onCha
     insert, link,
     chosen: () => view.state.doc.sliceString(view.state.selection.main.from, view.state.selection.main.to),
     focus: () => view.focus(),
+    /** Draws the live view again, with what is known now. */
+    refresh: () => view.dispatch({}),
     /** The cursor at the end of a line, or of the text. */
     toEnd(line) {
       view.dispatch({ selection: { anchor: line ? view.state.doc.line(line).to : view.state.doc.length } });

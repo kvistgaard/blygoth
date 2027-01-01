@@ -537,7 +537,8 @@ async function load() {
   const isFirst = !timeline;
   timeline = newest;
   if (at.only && !siteOf(at.only)) go("posts");
-  if (isFirst) github("contents/settings.json", { raw: true }).then(({ writing_key: line }) => { canWrite = Boolean(line); document.body.classList.toggle("can-write", canWrite); }, () => {});
+  if (isFirst) writer.warm();
+  if (isFirst) github("contents/settings.json", { raw: true }).then(({ writing_key: line }) => { canWrite = Boolean(line); document.body.classList.toggle("can-write", canWrite); if (canWrite) writer.prepare(); }, () => {});
   tell("");
   $("key").hidden = true;
   $("reading").hidden = $("bar").hidden = $("margin").hidden = false;
