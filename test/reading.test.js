@@ -309,7 +309,7 @@ test("the reading page in a browser", { skip: !chromium && "Playwright is not in
       return json({ workflow_run_id: "save" });
     }
     if (name === "actions/runs/save") return json({ status: "completed", conclusion: github.saves.length === 1 ? "cancelled" : "success" });
-    if (name === "contents/settings.json") return json({ origin: ME, copies: { x: "no link" }, x_limit: 280, writing_key: github.writingKey });
+    if (name === "contents/settings.json") return json({ origin: ME, title: "My blyg", author: { id: ME }, copies: { x: "no link" }, x_limit: 280, writing_key: github.writingKey, ...github.damage });
     if (name === "git/trees/main") return json({ tree: Object.entries(files).map(([place, text]) => ({ path: place, type: "blob", sha: blobHash(Buffer.from(text)) })) });
     if (name.startsWith("git/blobs/")) return route.fulfill({ headers, body: Object.values(files).find((text) => blobHash(Buffer.from(text)) === name.slice(10)) });
     if (name === "contents/data/published.json") return json({ posts: [{ file: JSON.parse(github.notes.at(-1).post).file, id: ID.c ?? ID.a, state: "publish", problem: null }] });
@@ -519,16 +519,28 @@ test("the reading page in a browser", { skip: !chromium && "Playwright is not in
     assert.equal(github.notes.length, 0);
     // The other way, without the passkey.
     await page.getByRole("button", { name: "Approve it without the passkey" }).click();
-    await page.getByText("Find the line that begins").waitFor();
+    await page.getByText("Click into the text").waitFor();
     assert.equal(await page.locator("#note").isVisible(), false);
-    await page.click("#own-line-saved");
+    await page.click("#own-settings-saved");
     await page.locator("#unapproved-problem").getByText("not in settings.json yet").waitFor();
     const phone = github.writingKey;
-    github.writingKey = JSON.parse(`{${(await page.textContent("#own-line")).slice(0, -1)}}`).writing_key;
+    const changed = JSON.parse(await page.textContent("#own-settings"));
+    assert.equal(changed.title, "My blyg");
+    github.writingKey = changed.writing_key;
+    github.damage = { title: undefined };
+    await page.click("#own-settings-saved");
+    await page.locator("#unapproved-problem").getByText("no longer has the line for “title”").waitFor();
+    github.damage = {};
     assert.equal(github.writingKey.length, 2);
     assert.equal(github.writingKey[0], phone);
-    await page.click("#own-line-saved");
+    await page.click("#own-settings-saved");
     await page.getByText("This device is approved").waitFor();
+    // Settings with which nothing could be published stop the post here already.
+    github.damage = { origin: undefined, title: undefined };
+    await page.getByRole("button", { name: "Publish" }).click();
+    await page.getByText("no longer has the lines for “origin” and “title”").waitFor();
+    assert.equal(github.notes.length, 0);
+    github.damage = {};
     await page.getByRole("button", { name: "Publish" }).click();
     await page.getByText("GitHub could not be reached").waitFor();
     await page.reload();

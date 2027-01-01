@@ -101,7 +101,7 @@ If the phone says that it has no passkey, or the computer shows no QR code, appr
 
 1. Close the window that asks for the passkey. On the page, click **Approve it without the passkey**.
 2. Click **Copy**, and then **Open settings.json on GitHub**.
-3. Find the line that begins with `"writing_key"`, and replace the whole line with the one that you copied. It keeps your phone and adds the computer.
+3. Click into the text, select all of it with Ctrl+A (on a Mac, ⌘A), and paste. What you paste is your settings as they were, with the computer added.
 4. Click **Commit changes**, and once more in the window that opens.
 5. Go back to your reading page, click **I have saved it**, and publish your post.
 

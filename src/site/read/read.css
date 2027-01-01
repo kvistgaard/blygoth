@@ -113,7 +113,8 @@
 #note .ends { display: flex; gap: .8rem; margin: 1rem 0 0; }
 #publish { flex: 1; }
 #sent:empty { display: none; }
-#line, #own-line { display: block; margin: .6rem 0; padding: .6rem; border: 1px solid var(--rule); border-radius: 3px; background: var(--paper-sunk); overflow-wrap: anywhere; font-size: .85rem; }
+#own-settings { max-height: 12rem; overflow: auto; white-space: pre-wrap; }
+#line, #own-settings { display: block; margin: .6rem 0; padding: .6rem; border: 1px solid var(--rule); border-radius: 3px; background: var(--paper-sunk); overflow-wrap: anywhere; font-size: .85rem; }
 .ed-title { color: var(--ink-soft); font-size: 2.1rem; }
 .rows li.part { min-height: 48px; padding-top: 1.2rem !important; border: 0 !important; color: var(--ink-soft); }
 

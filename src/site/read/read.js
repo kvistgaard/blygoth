@@ -65,7 +65,7 @@ class Refused extends Error {
 async function github(path, { raw = false, as = null, body } = {}) {
   const response = await fetch(`https://api.github.com/repos/${REPOSITORY}/${path}`, {
     method: body ? "POST" : "GET",
-    cache: as ? "force-cache" : "no-store",
+    cache: as && !raw ? "force-cache" : "no-store",
     headers: {
       authorization: `Bearer ${key()}`,
       accept: raw || as ? "application/vnd.github.raw+json" : "application/vnd.github+json",

@@ -75,6 +75,13 @@ async function keepDevice(made) {
   return made;
 }
 
+const WRITING_KEY = /"writing_key"\s*:\s*(?:"[^"]*"|\[[^\]]*\])/;
+/** What Publish cannot do without, and a changed line can push out by accident. */
+const mistakeIn = (settings) => {
+  const gone = ["origin", "title", "author"].filter((name) => !settings[name]);
+  return gone.length ? `settings.json no longer has the line${gone.length > 1 ? "s" : ""} for ${gone.map((name) => `“${name}”`).join(" and ")}` : null;
+};
+
 /** The key of this browser, which is in the settings itself or approved by a passkey; only the first time, and after some months, it asks for that. */
 async function approvedDevice(settings) {
   const known = await knownDevice();
@@ -685,6 +692,9 @@ export function createWriter({ repository, github, startWorkflow, outcomeOf, mak
     // A thread can go without a title, but then it has no empty one.
     const source = withSetting(parts.head + parts.text.replace(/^\s*#[ \t]*(?:\n\s*|$)/, ""), "state", state);
     const tell = (words) => { change({ told: { words } }); closeSheet(); };
+    // A connection that breaks here is no reason to stop: the post is kept and sent again.
+    await renew().catch(() => {});
+    if (mistake) return tell(`Nothing was sent, because ${mistake}. Please repair it on GitHub first. “History” there shows how it was.`);
     if (state === "publish") {
       // Better now than after some minutes.
       try {
@@ -744,9 +754,14 @@ export function createWriter({ repository, github, startWorkflow, outcomeOf, mak
     fillEditor();
   })());
 
+  let mistake = null;
   async function readSettings() {
     const withEditor = settings?.writing_key ? openEditor() : null;
-    [settings] = await Promise.all([github("contents/settings.json", { raw: true }), readNetworks()]);
+    [settings] = await Promise.all([github("contents/settings.json", { raw: true }).catch((error) => {
+      if (error instanceof SyntaxError) mistake = "settings.json cannot be read, perhaps because a comma or a quote is missing";
+      throw error;
+    }), readNetworks()]);
+    mistake = mistakeIn(settings);
     settings.origin = new URL("../", location.href).href;
     localStorage.setItem(KNOWN, JSON.stringify({ settings, offered }));
     const { writing_key: isReady } = settings;
@@ -770,7 +785,13 @@ export function createWriter({ repository, github, startWorkflow, outcomeOf, mak
     if (!await prepare()) return;
     let known = await knownDevice();
     if (!known || known.approval) known = await keepDevice(await makeDevice());
-    $("own-line").textContent = `"writing_key": ${JSON.stringify([...new Set([...keysOf(settings), known.device])])},`;
+    const keys = [...new Set([...keysOf(settings), known.device])];
+    const text = await github("contents/settings.json", { raw: true, as: "text" });
+    const changed = text.replace(WRITING_KEY, () => `"writing_key": ${JSON.stringify(keys)}`);
+    // The whole file, because in the editor it is hard to see where a long line ends.
+    if (JSON.stringify(JSON.parse(changed)) !== JSON.stringify({ ...JSON.parse(text), writing_key: keys })) throw new Error("settings.json could not be changed");
+    $("own-settings").textContent = changed;
+    $("copy-own-settings").textContent = "Copy";
     $("unapproved-problem").textContent = "";
     change({ told: null });
     $("unapproved").hidden = false;
@@ -778,24 +799,28 @@ export function createWriter({ repository, github, startWorkflow, outcomeOf, mak
     goWriting();
   }
   const closeLine = () => { $("unapproved").hidden = true; $("note").hidden = false; };
-  $("copy-own-line").addEventListener("click", async () => {
-    await navigator.clipboard.writeText($("own-line").textContent);
-    $("copy-own-line").textContent = "Copied";
+  $("copy-own-settings").addEventListener("click", async () => {
+    await navigator.clipboard.writeText($("own-settings").textContent);
+    $("copy-own-settings").textContent = "Copied";
   });
-  $("own-line-later").addEventListener("click", closeLine);
-  $("own-line-saved").addEventListener("click", async () => {
+  $("own-settings-later").addEventListener("click", closeLine);
+  $("own-settings-saved").addEventListener("click", async () => {
     try {
       await renew();
       $("note").hidden = true;
       const { device } = await knownDevice();
       if (!keysOf(settings).includes(device)) {
-        $("unapproved-problem").textContent = "The line is not in settings.json yet. Did you commit the change?";
+        $("unapproved-problem").textContent = "The change is not in settings.json yet. Did you commit it?";
+        return;
+      }
+      if (mistake) {
+        $("unapproved-problem").textContent = `Something went wrong: ${mistake}. Please copy the settings and paste them once more.`;
         return;
       }
       closeLine();
       change({ told: { words: "This device is approved. You can send your post now." } });
     } catch (error) {
-      if (error instanceof SyntaxError) $("unapproved-problem").textContent = "settings.json cannot be read. Did you replace the whole line, with the comma at its end?";
+      if (error instanceof SyntaxError) $("unapproved-problem").textContent = "settings.json cannot be read. Did you replace everything in it? Please copy the settings and paste them once more.";
       else fail(error);
     }
   });
@@ -817,6 +842,7 @@ export function createWriter({ repository, github, startWorkflow, outcomeOf, mak
     try {
       await readSettings();
       if (!settings.writing_key) $("passkey-problem").textContent = "The line is not in settings.json yet. Did you commit the change?";
+      else if (mistake) $("passkey-problem").textContent = `Something went wrong: ${mistake}. “History” on GitHub shows how it was.`;
     } catch (error) {
       if (error instanceof SyntaxError) $("passkey-problem").textContent = "settings.json cannot be read. Is the line right after the first {, with its comma at the end?";
       else fail(error);
