@@ -131,6 +131,7 @@ function passkey(origin = ME) {
   const hash = (data) => createHash("sha256").update(data).digest();
   return {
     line: lineOf(author),
+    device: lineOf(browser),
     async approve(post, { flags = 5, site = origin, type = "webauthn.get", until = "2027-03-01T00:00:00Z", said = until, signer = browser } = {}) {
       const { hostname, origin: from } = new URL(site);
       const device = lineOf(browser);
@@ -170,6 +171,14 @@ test("a post from the page is saved once, and only with its author's approval", 
   }
   await assert.rejects(receive(folder, null, approval), /was not saved/);
   await assert.rejects(receive(folder, post, approval, { now: Date.parse("2027-01-04T00:00:00Z") }), /too long ago/);
+  // A browser without the passkey, whose own key the author put into the settings.
+  const other = passkey();
+  const several = await folderWith({ writing_key: [author.line, other.device] });
+  assert.equal(await receive(several, post, await other.approve(post, { until: "never" }), { now }), true);
+  await receive(several, post, approval, { now });
+  await assert.rejects(receive(several, post, await passkey().approve(post), { now }), /was not saved/);
+  await assert.rejects(receive(several, post, await other.approve(post, { signer: generateKeyPairSync("ec", { namedCurve: "P-256" }) }), { now }), /was not saved/);
+  await assert.rejects(readSettings(await folderWith({ writing_key: [] })), /writing_key/);
   const file = path.join(folder, "posts", post.file);
   assert.equal(await save(), true);
   assert.equal(await readFile(file, "utf8"), post.source);
@@ -486,10 +495,10 @@ test("the reading page in a browser", { skip: !chromium && "Playwright is not in
     await page.click("#write");
     assert.equal(await page.locator("#posts").isVisible(), false);
     await page.click("#make-passkey");
-    await page.getByText("Copy this line").waitFor();
+    await page.locator("#line-step").waitFor();
     assert.equal(await page.locator("#note").isVisible(), false);
     await page.click("#passkey-saved");
-    await page.getByText("not in settings.json yet").waitFor();
+    await page.locator("#passkey").getByText("not in settings.json yet").waitFor();
     github.writingKey = JSON.parse(`{${(await page.textContent("#line")).slice(0, -1)}}`).writing_key;
     await page.click("#passkey-saved");
     const text = page.locator(".cm-content");
@@ -508,7 +517,18 @@ test("the reading page in a browser", { skip: !chromium && "Playwright is not in
     await page.getByRole("button", { name: "Publish" }).click();
     await page.getByText("Nothing was sent").waitFor();
     assert.equal(github.notes.length, 0);
-    await device.send("WebAuthn.setUserVerified", { authenticatorId, isUserVerified: true });
+    // The other way, without the passkey.
+    await page.getByRole("button", { name: "Approve it without the passkey" }).click();
+    await page.getByText("Find the line that begins").waitFor();
+    assert.equal(await page.locator("#note").isVisible(), false);
+    await page.click("#own-line-saved");
+    await page.locator("#unapproved-problem").getByText("not in settings.json yet").waitFor();
+    const phone = github.writingKey;
+    github.writingKey = JSON.parse(`{${(await page.textContent("#own-line")).slice(0, -1)}}`).writing_key;
+    assert.equal(github.writingKey.length, 2);
+    assert.equal(github.writingKey[0], phone);
+    await page.click("#own-line-saved");
+    await page.getByText("This device is approved").waitFor();
     await page.getByRole("button", { name: "Publish" }).click();
     await page.getByText("GitHub could not be reached").waitFor();
     await page.reload();
@@ -526,7 +546,11 @@ test("the reading page in a browser", { skip: !chromium && "Playwright is not in
     await device.send("WebAuthn.setUserVerified", { authenticatorId, isUserVerified: false });
     await text.click();
     await page.keyboard.type("Another");
-    // This browser is approved, so it does not ask again.
+    // Its line is gone from the settings, so the passkey approves it now, and only once.
+    github.writingKey = phone;
+    await page.reload();
+    await page.click("#write");
+    await device.send("WebAuthn.setUserVerified", { authenticatorId, isUserVerified: true });
     github.writing = "failure";
     await page.getByRole("button", { name: "Save draft" }).click();
     await page.getByText("It is still here").waitFor();
@@ -536,6 +560,8 @@ test("the reading page in a browser", { skip: !chromium && "Playwright is not in
     await page.getByRole("button", { name: "Save draft" }).click();
     await page.getByText("saved as a draft").waitFor();
     assert.match(sent().source, /^---\nstate: draft\n/);
+    await checkApproval(sent(), github.notes.at(-1).approval, { settings: { origin: home, writing_key: phone } });
+    await device.send("WebAuthn.setUserVerified", { authenticatorId, isUserVerified: false });
     await clean();
   });
 

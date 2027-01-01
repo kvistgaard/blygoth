@@ -97,6 +97,14 @@ Your repository also needs the file `write.yml`. If you made the repository befo
 
 Open your reading page in the browser of the computer, with [a key of its own](reading.md#prepare-your-reading-page). If the browser doesn't have the passkey, it usually shows a QR code. Scan it with your phone, and approve the computer there. You do this once, and then you can write without the phone.
 
+If the phone says that it has no passkey, or the computer shows no QR code, approve the computer without it:
+
+1. Close the window that asks for the passkey. On the page, click **Approve it without the passkey**.
+2. Click **Copy**, and then **Open settings.json on GitHub**.
+3. Find the line that begins with `"writing_key"`, and replace the whole line with the one that you copied. It keeps your phone and adds the computer.
+4. Click **Commit changes**, and once more in the window that opens.
+5. Go back to your reading page, click **I have saved it**, and publish your post.
+
 ### If you lose a phone or a computer
 
 1. [Delete the key of its reading page](https://github.com/settings/personal-access-tokens) on GitHub. From then on, nothing can be sent from that phone. If each phone and computer has a key of its own, the others still work.

@@ -129,6 +129,16 @@ function html(settings, marks) {
 </ol>
 <p id="passkey-problem" class="problem" role="status"></p>
 </div>
+<div id="unapproved" hidden>
+<p>The passkey is not on this device? Then approve the device on GitHub instead. You do this once.</p>
+<ol>
+<li>Copy this line. <button id="copy-own-line" type="button" class="action">Copy</button><code id="own-line"></code></li>
+<li><a href="https://github.com/${repository}/edit/main/settings.json" target="_blank" rel="noopener">Open settings.json on GitHub</a>. Find the line that begins with <code>"writing_key"</code>, replace the whole line with the new one, and choose “Commit changes”. The new line keeps the devices that you have approved before.</li>
+<li><button id="own-line-saved" type="button" class="action main">I have saved it</button></li>
+</ol>
+<p id="unapproved-problem" class="problem" role="status"></p>
+<p><button id="own-line-later" type="button" class="action">Back to the text</button></p>
+</div>
 <form id="note" hidden>
 <div class="top"><button type="button" class="icon back" data-icon="back" aria-label="Back"></button>
 <p class="where"><select id="place" aria-label="Where it belongs"></select><button id="new" type="button" hidden>New</button></p>

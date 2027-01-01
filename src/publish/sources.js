@@ -6,7 +6,7 @@ import path from "node:path";
 import { ITEM_ID, canonicalOrigin } from "../blyg/origin.js";
 import { LIMITS, USUAL_COPIES, styleOf } from "../crosspost/rules.js";
 import { captionOf } from "./html.js";
-import { writingKey } from "./approval.js";
+import { keysOf, writingKey } from "./approval.js";
 import { PostError } from "./error.js";
 import { NETWORKS, STYLES, isAddress, linkerFor, parsePost } from "./post.js";
 
@@ -44,7 +44,7 @@ export async function readSettings(folder) {
   if (settings.reading_page !== undefined && !/^[\w-]+\/[\w.-]+$/.test(settings.reading_page)) {
     throw new Error("settings.json: `reading_page` must be the repository with your posts, such as “name/my-blyg”");
   }
-  if (settings.writing_key !== undefined && !(typeof settings.writing_key === "string" && writingKey(settings.writing_key))) {
+  if (settings.writing_key !== undefined && !(keysOf(settings).length && keysOf(settings).every((key) => typeof key === "string" && writingKey(key)))) {
     throw new Error("settings.json: `writing_key` must be the line that your reading page shows under Write");
   }
   if (settings.favicon !== undefined && !/^[\w-][\w .-]*\.(?:svg|png)$/.test(settings.favicon)) {

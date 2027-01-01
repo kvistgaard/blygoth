@@ -62,27 +62,37 @@ const inStore = (mode, action) => new Promise((done, failed) => {
   };
 });
 
-/** The key of this browser, approved by the passkey `line`; only the first time, and after some months, it asks for that. */
-async function approvedDevice(line) {
-  const known = await inStore("readonly", (keys) => keys.get("device"));
-  // A day before the end, so that a post on its way is not too late.
-  if (known?.line === line && Date.parse(known.until) - Date.now() > 24 * 60 * 60 * 1000) return known;
+const keysOf = (settings) => [settings?.writing_key ?? []].flat();
+const makeDevice = async () => {
   const { publicKey, privateKey } = await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, false, ["sign", "verify"]);
-  const device = base64url(await crypto.subtle.exportKey("spki", publicKey));
-  const until = new Date(Date.now() + DEVICE_LASTS).toISOString();
-  const { response } = await navigator.credentials.get({ publicKey: {
-    challenge: await challengeOfDevice({ device, until }), rpId: location.hostname, userVerification: "required",
-  } });
-  const approval = { data: base64url(response.authenticatorData), client: base64url(response.clientDataJSON), signature: base64url(response.signature) };
-  const made = { line, device, until, approval, privateKey };
+  return { device: base64url(await crypto.subtle.exportKey("spki", publicKey)), privateKey };
+};
+const knownDevice = () => inStore("readonly", (keys) => keys.get("device"));
+async function keepDevice(made) {
   await inStore("readwrite", (keys) => keys.put(made, "device"));
   // The browser should not clear it away when it needs room.
   navigator.storage?.persist?.().catch(() => {});
   return made;
 }
 
-async function approve(post, line) {
-  const { device, until, approval, privateKey } = await approvedDevice(line);
+/** The key of this browser, which is in the settings itself or approved by a passkey; only the first time, and after some months, it asks for that. */
+async function approvedDevice(settings) {
+  const known = await knownDevice();
+  const keys = keysOf(settings);
+  if (keys.includes(known?.device)) return known;
+  // A day before the end, so that a post on its way is not too late.
+  if (known?.approval && [known.line].flat().every((line) => keys.includes(line)) && Date.parse(known.until) - Date.now() > 24 * 60 * 60 * 1000) return known;
+  const { device, privateKey } = await makeDevice();
+  const until = new Date(Date.now() + DEVICE_LASTS).toISOString();
+  const { response } = await navigator.credentials.get({ publicKey: {
+    challenge: await challengeOfDevice({ device, until }), rpId: location.hostname, userVerification: "required",
+  } });
+  const approval = { data: base64url(response.authenticatorData), client: base64url(response.clientDataJSON), signature: base64url(response.signature) };
+  return keepDevice({ line: keys, device, until, approval, privateKey });
+}
+
+async function approve(post, settings) {
+  const { device, until, approval, privateKey } = await approvedDevice(settings);
   const signature = await crypto.subtle.sign({ name: "ECDSA", hash: "SHA-256" }, privateKey, await challengeOf(post));
   return JSON.stringify({ device, until, approval, signature: base64url(signature) });
 }
@@ -580,7 +590,7 @@ export function createWriter({ repository, github, startWorkflow, outcomeOf, mak
     const { sending, told } = read();
     $("sent").replaceChildren();
     if (sending) $("sent").append(sending.isSaved ? "Your post is saved and goes online. This takes a few minutes." : sending.post.pictures.length ? "Saving your post and its pictures. This takes a minute or two." : "Saving your post. This takes about half a minute.");
-    else if (told) $("sent").append(told.words, " ", ...(told.page ? [link(told.page, "Open it"), " "] : []), ...(told.run ? [link(`https://github.com/${repository}/actions/runs/${told.run}`, "See why"), " "] : []), button("OK", () => change({ told: null })));
+    else if (told) $("sent").append(told.words, " ", ...(told.page ? [link(told.page, "Open it"), " "] : []), ...(told.run ? [link(`https://github.com/${repository}/actions/runs/${told.run}`, "See why"), " "] : []), ...(told.isUnapproved ? [button("Approve it without the passkey", () => askLine().catch(fail)), " "] : []), button("OK", () => change({ told: null })));
   }
 
   /** The run of Publish that the Write workflow started. */
@@ -693,9 +703,11 @@ export function createWriter({ repository, github, startWorkflow, outcomeOf, mak
     if (JSON.stringify(post).length > LONGEST) return tell("This is too long to send from here. Please write it on GitHub or in Obsidian.");
     let approval;
     try {
-      approval = await approve(post, settings.writing_key);
+      approval = await approve(post, settings);
     } catch (error) {
-      return tell(error.name === "NotAllowedError" ? "Nothing was sent, because you did not approve this device, or the passkey was not found." : `Nothing was sent: ${error.message}`);
+      if (error.name !== "NotAllowedError") return tell(`Nothing was sent: ${error.message}`);
+      change({ told: { words: "Nothing was sent, because this device is not approved yet. If the passkey is not found, there is another way.", isUnapproved: true } });
+      return closeSheet();
     }
     change({ told: null, sending: { key: work.key, post, approval } });
     leave();
@@ -746,11 +758,47 @@ export function createWriter({ repository, github, startWorkflow, outcomeOf, mak
     }
     const isFirst = !library;
     await Promise.all([withEditor ?? openEditor(), openPosts()]);
-    $("note").hidden = false;
+    $("note").hidden = !$("unapproved").hidden;
     // The names of posts can be shown now.
     if (isFirst) editor.refresh();
     show();
   }
+
+  // A browser without the passkey: its own key goes beside the others, which
+  // only somebody who is signed in on GitHub can do.
+  async function askLine() {
+    if (!await prepare()) return;
+    let known = await knownDevice();
+    if (!known || known.approval) known = await keepDevice(await makeDevice());
+    $("own-line").textContent = `"writing_key": ${JSON.stringify([...new Set([...keysOf(settings), known.device])])},`;
+    $("unapproved-problem").textContent = "";
+    change({ told: null });
+    $("unapproved").hidden = false;
+    $("note").hidden = true;
+    goWriting();
+  }
+  const closeLine = () => { $("unapproved").hidden = true; $("note").hidden = false; };
+  $("copy-own-line").addEventListener("click", async () => {
+    await navigator.clipboard.writeText($("own-line").textContent);
+    $("copy-own-line").textContent = "Copied";
+  });
+  $("own-line-later").addEventListener("click", closeLine);
+  $("own-line-saved").addEventListener("click", async () => {
+    try {
+      await renew();
+      $("note").hidden = true;
+      const { device } = await knownDevice();
+      if (!keysOf(settings).includes(device)) {
+        $("unapproved-problem").textContent = "The line is not in settings.json yet. Did you commit the change?";
+        return;
+      }
+      closeLine();
+      change({ told: { words: "This device is approved. You can send your post now." } });
+    } catch (error) {
+      if (error instanceof SyntaxError) $("unapproved-problem").textContent = "settings.json cannot be read. Did you replace the whole line, with the comma at its end?";
+      else fail(error);
+    }
+  });
 
   $("make-passkey").addEventListener("click", async () => {
     $("passkey-problem").textContent = "";
@@ -879,7 +927,7 @@ export function createWriter({ repository, github, startWorkflow, outcomeOf, mak
       indexedDB.deleteDatabase(DEVICE);
       editor = library = settings = opening = null;
       for (const name of ["editor", "shown", "found", "panel"]) $(name).replaceChildren();
-      $("note").hidden = $("shelf").hidden = true;
+      $("note").hidden = $("shelf").hidden = $("unapproved").hidden = true;
       $("opening").hidden = false;
       showState();
     },
