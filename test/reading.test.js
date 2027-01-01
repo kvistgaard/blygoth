@@ -365,6 +365,9 @@ test("the reading page in a browser", { skip: !chromium && "Playwright is not in
       const { inputs } = request.postDataJSON();
       if (inputs.part) { github.parts.push(inputs.part); return json({ workflow_run_id: `write${github.parts.length}` }); }
       github.notes.push(inputs);
+      // As the workflow does.
+      const { file, source } = JSON.parse(inputs.post);
+      if (github.deletes && source === null) delete files[`posts/${file}`];
       return github.notes.length === 1 ? route.abort() : json({ workflow_run_id: "write" });
     }
     if (name.startsWith("actions/runs/write")) return json({ status: "completed", conclusion: github.writing ?? "success", created_at: "2027-01-01T13:00:00Z" });
@@ -632,7 +635,7 @@ test("the reading page in a browser", { skip: !chromium && "Playwright is not in
     await page.keyboard.type("See ");
     await page.click(".tool.link");
     await page.locator("#panel input").fill("fir");
-    await page.locator("#panel").getByRole("button", { name: "Link" }).click();
+    await page.locator("#panel").getByRole("button", { name: "Link", exact: true }).click();
     await page.keyboard.type(" and here");
     await page.keyboard.press("Control+Shift+ArrowLeft");
     // The keys do what the button does, and Escape goes back to the text.
@@ -640,10 +643,12 @@ test("the reading page in a browser", { skip: !chromium && "Playwright is not in
     await page.locator("#panel input").press("Escape");
     assert.equal(await page.locator("#panel").isVisible(), false);
     await page.keyboard.press("Control+k");
-    // A long address does not push the button out of sight.
+    const add = page.locator("#panel").getByRole("button", { name: "Add link" });
+    assert.equal(await add.isDisabled(), true);
+    await page.keyboard.press("Enter"); // does nothing yet
+    assert.equal(await add.isVisible(), true);
     await page.locator("#panel input").fill(`https://example.org/${"Long_".repeat(40)}?a=b`);
-    const edge = async (place) => { const { x, width } = await page.locator(place).boundingBox(); return x + width; };
-    assert.ok(await edge("#panel li .action") <= await edge("#panel"));
+    assert.equal(await add.isDisabled(), false);
     await page.locator("#panel input").fill("example.org/a");
     await page.keyboard.press("Enter");
     // The live view says the title, but shows all of a link at the cursor; the text itself has the name of the file.
@@ -777,14 +782,13 @@ test("the reading page in a browser", { skip: !chromium && "Playwright is not in
     const inList = (words) => page.locator("#panel li").filter({ hasText: words });
     await inList("Other").waitFor();
     const before2 = github.notes.length;
-    for (const words of ["broken", "Other"]) {
-      await inList(words).getByRole("button", { name: "Delete" }).click();
-      await inList(words).getByRole("button", { name: "Yes" }).click();
-    }
-    await inList("Other").getByText("Being deleted").waitFor();
-    delete files["posts/broken.md"];
-    delete files["posts/other.md"];
+    github.deletes = true;
+    await inList("Other").getByRole("button", { name: "Delete" }).click();
+    await inList("broken").getByRole("button", { name: "Delete" }).click();
+    await inList("broken").getByRole("button", { name: "Yes" }).click();
     await inList("broken").waitFor({ state: "detached" });
+    // The question in the other row is still open.
+    await inList("Other").getByRole("button", { name: "Yes" }).click();
     await inList("Other").waitFor({ state: "detached" });
     assert.deepEqual(github.notes.slice(before2).map(({ post }) => [JSON.parse(post).file, JSON.parse(post).source]), [["broken.md", null], ["other.md", null]]);
     assert.equal(await text.innerText(), "Open");

@@ -494,7 +494,7 @@ export function createWriter({ repository, github, startWorkflow, outcomeOf, mak
 
   const captionFor = (work) => (library ? library.captionOf(partsOf(work.source).text) : partsOf(work.source).text.replace(/[#*_>![\]]/g, "").trim().slice(0, 60)) || "Without text";
 
-  const row = (words, about, action, remove) => {
+  const row = (words, about, action, remove, id) => {
     const name = button(words, action);
     name.className = "name";
     const entry = make("li", null, make("div", null, name, make("span", "small", about)));
@@ -502,6 +502,7 @@ export function createWriter({ repository, github, startWorkflow, outcomeOf, mak
       const away = sure("Delete", "Delete it?", "Yes", remove);
       away.setAttribute("aria-label", `Delete ${words}`);
       entry.append(make("span", "quiet", away));
+      entry.dataset.id = id;
     }
     return entry;
   };
@@ -522,11 +523,11 @@ export function createWriter({ repository, github, startWorkflow, outcomeOf, mak
     const list = [
       ...heading("Not finished", begun),
       ...begun.map((work) => (doomed.has(work.file) ? gone(captionFor(work)) : row(captionFor(work), "Not sent yet", () => { turnTo(work); goWriting(); },
-        work.file ? removal(library?.posts.find(({ file }) => file === work.file)) : () => throwAway(work.key)))),
+        work.file ? removal(library?.posts.find(({ file }) => file === work.file)) : () => throwAway(work.key), work.file ?? work.key))),
       ...heading("Scheduled", scheduled),
       ...scheduled.map((post) => row(post.caption ?? post.name, `${post.published ? "A change, on" : "On"} ${dayAndTime(waitsUntil(post))}`, () => open(post))),
       ...heading("Drafts", drafts),
-      ...drafts.slice(0, MOST_LISTED).map((post) => (doomed.has(post.file) ? gone(post.caption ?? post.name) : row(post.caption ?? post.name, post.problem ? "It has a problem" : "Draft", () => open(post), removal(post)))),
+      ...drafts.slice(0, MOST_LISTED).map((post) => (doomed.has(post.file) ? gone(post.caption ?? post.name) : row(post.caption ?? post.name, post.problem ? "It has a problem" : "Draft", () => open(post), removal(post), post.file))),
     ];
     return { list, state: JSON.stringify([begun, scheduled.map(({ sha }) => sha), drafts.map(({ sha }) => sha), [...doomed]]), count: begun.length + scheduled.length + drafts.length, online: others.filter(({ published }) => published) };
   }
@@ -544,7 +545,10 @@ export function createWriter({ repository, github, startWorkflow, outcomeOf, mak
     if (!shown || shown.dataset.state === state) return;
     if (!count) return closePanel();
     shown.dataset.state = state;
+    // A question that is open stays open.
+    const asked = [...shown.querySelectorAll("li[data-id]")].filter((entry) => entry.querySelectorAll(".quiet button").length > 1).map((entry) => entry.dataset.id);
     shown.replaceChildren(...list);
+    for (const entry of list) if (asked.includes(entry.dataset.id)) entry.querySelector(".quiet button").click();
   }
   function askDraft() {
     if ($("panel").querySelector(".drafts")) return closePanel();
@@ -616,10 +620,14 @@ export function createWriter({ repository, github, startWorkflow, outcomeOf, mak
     const results = make("ul", "rows");
     const done = (action) => { closePanel(); action(); };
     const isNote = Boolean(understood(now()).post?.thread);
+    let address = null;
+    const add = button("Add link", () => done(() => editor.link(address)));
+    add.classList.add("main");
     function search() {
       const words = input.value.trim();
-      const address = /^(?:https?:\/\/|mailto:)\S+$/i.test(words) ? words : /^[^\s/@]+\.[a-z]{2,}(?:\/\S*)?$/i.test(words) ? `https://${words}` : null;
-      if (address) return results.replaceChildren(make("li", null, make("span", null, address), button("Link", () => done(() => editor.link(address)))));
+      address = /^(?:https?:\/\/|mailto:)\S+$/i.test(words) ? words : /^[^\s/@]+\.[a-z]{2,}(?:\/\S*)?$/i.test(words) ? `https://${words}` : null;
+      add.disabled = !address;
+      if (address) return results.replaceChildren();
       const posts = library.posts.filter((post) => post.caption && post.state !== "withdrawn" && post.file !== now().file && `${post.caption} ${post.name}`.toLowerCase().includes(words.toLowerCase())).slice(0, 8);
       results.replaceChildren(...posts.map((post) => make("li", null, make("span", null, post.caption), make("span", "pair",
         button("Link", () => done(() => { const chosen = editor.chosen().replace(/\s+/g, " ").trim(); editor.insert(`[[${post.name}${chosen ? `|${chosen}` : ""}]]`); })),
@@ -631,9 +639,16 @@ export function createWriter({ repository, github, startWorkflow, outcomeOf, mak
     input.addEventListener("keydown", (event) => {
       if (event.key !== "Enter") return;
       event.preventDefault();
-      results.querySelector("button")?.click();
+      // Without a word, the list has just any posts.
+      if (address) add.click();
+      else if (input.value.trim()) results.querySelector("button")?.click();
     });
     openPanel(input, results);
+    // Right below the field, so that the list of posts doesn't push them away.
+    const ends = $("panel").lastElementChild;
+    ends.className = "confirm";
+    ends.prepend(add, " ");
+    input.after(ends);
     search();
     input.focus();
   }

@@ -50,6 +50,7 @@
 .tool.italic { font-style: italic; }
 .tool svg { width: 1.5rem; height: 1.5rem; }
 #panel > :last-child { margin: .8rem 0 0; }
+#panel > .confirm { margin: .8rem 0 0; }
 .pair { display: flex; gap: .4rem; }
 .thumbnails { display: flex; flex-wrap: wrap; gap: .5rem; }
 .reading-tools .thumbnails .action { width: 72px; height: 72px; padding: 0; overflow: hidden; }
