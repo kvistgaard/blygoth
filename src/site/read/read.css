@@ -41,7 +41,7 @@
   background: var(--paper); color: var(--ink); font: 16px/1.4 var(--sans);
 }
 .reading-tools #about:empty { display: none; }
-.reading-tools #about .action { margin: 0 .3rem 0 0; padding: .3rem 0; border: 0; background: none; font: inherit; text-decoration: underline; text-underline-offset: 3px; }
+.reading-tools :is(#about, .quiet) .action { margin: 0 .3rem 0 0; padding: .3rem 0; border: 0; background: none; font: inherit; text-decoration: underline; text-underline-offset: 3px; }
 .tools { display: flex; background: var(--page); }
 .tool { display: grid; flex: 1 1 0; place-items: center; min-width: 0; max-width: 3.4rem; height: 44px; padding: 0; border: 0; background: none; color: var(--ink); font: 1.2rem/1 var(--serif); cursor: pointer; }
 .tool:hover { background: var(--paper-sunk); }

@@ -159,7 +159,7 @@ export function createWriter({ repository, github, startWorkflow, outcomeOf, mak
   const blank = (networks) => ({ key: crypto.randomUUID(), file: null, base: null, source: withSetting("---\nstate: draft\n---\n", "networks", networks.join(" ")) });
   function read() {
     const { text, ...kept } = JSON.parse(localStorage.getItem(NOTE) ?? "{}");
-    const state = { works: [], current: null, networks: [], pictures: {}, sending: null, told: null, ...kept };
+    const state = { works: [], current: null, networks: [], pictures: {}, sending: null, doomed: [], told: null, ...kept };
     // As the first version of this page kept it.
     if (state.sending && !state.sending.post) state.sending = null;
     if (!state.works.length) {
@@ -427,7 +427,7 @@ export function createWriter({ repository, github, startWorkflow, outcomeOf, mak
     $("about").replaceChildren();
     // Always a line, so that the text does not move when one begins to write.
     if (!work.file) {
-      const away = sure("Delete", "It is only in this browser. Delete it for good?", "Yes, delete it", throwAway);
+      const away = sure("Delete", "It is only in this browser. Delete it for good?", "Yes, delete it", () => throwAway(now().key));
       if (!isChanged(work) || isLocked(state)) away.style.visibility = "hidden";
       $("about").append("A new post. ", away);
     }
@@ -494,15 +494,25 @@ export function createWriter({ repository, github, startWorkflow, outcomeOf, mak
 
   const captionFor = (work) => (library ? library.captionOf(partsOf(work.source).text) : partsOf(work.source).text.replace(/[#*_>![\]]/g, "").trim().slice(0, 60)) || "Without text";
 
-  const row = (words, about, action) => {
+  const row = (words, about, action, remove) => {
     const name = button(words, action);
     name.className = "name";
-    return make("li", null, make("div", null, name, make("span", "small", about)));
+    const entry = make("li", null, make("div", null, name, make("span", "small", about)));
+    if (remove) {
+      const away = sure("Delete", "Delete it?", "Yes", remove);
+      away.setAttribute("aria-label", `Delete ${words}`);
+      entry.append(make("span", "quiet", away));
+    }
+    return entry;
   };
   const heading = (words, list) => (list.length ? [make("li", "part", words)] : []);
 
   /** What is not online yet: on its way in this browser, waiting for its time, or a draft. */
   function pending(isWanted = () => true) {
+    const doomed = new Set(read().doomed.map(({ file }) => file));
+    /** How to delete a draft, if it is one that can be deleted. */
+    const removal = (post) => (post && !post.published && !isWaiting(post) && [null, "draft"].includes(post.state) ? () => doom(post) : null);
+    const gone = (words) => make("li", null, make("div", "small", words, make("span", "small", "Being deleted")));
     const begun = read().works.filter((work) => isChanged(work) && isWanted(work.source, work));
     const keys = new Set(begun.map(({ key }) => key));
     const posts = (library?.posts ?? []).filter((post) => post.state !== "withdrawn" && !keys.has(post.file) && isWanted(`${post.source} ${post.file}`, post));
@@ -511,13 +521,14 @@ export function createWriter({ repository, github, startWorkflow, outcomeOf, mak
     const drafts = others.filter(({ published }) => !published);
     const list = [
       ...heading("Not finished", begun),
-      ...begun.map((work) => row(captionFor(work), "Not sent yet", () => { turnTo(work); goWriting(); })),
+      ...begun.map((work) => (doomed.has(work.file) ? gone(captionFor(work)) : row(captionFor(work), "Not sent yet", () => { turnTo(work); goWriting(); },
+        work.file ? removal(library?.posts.find(({ file }) => file === work.file)) : () => throwAway(work.key)))),
       ...heading("Scheduled", scheduled),
       ...scheduled.map((post) => row(post.caption ?? post.name, `${post.published ? "A change, on" : "On"} ${dayAndTime(waitsUntil(post))}`, () => open(post))),
       ...heading("Drafts", drafts),
-      ...drafts.slice(0, MOST_LISTED).map((post) => row(post.caption ?? post.name, post.problem ? "It has a problem" : "Draft", () => open(post))),
+      ...drafts.slice(0, MOST_LISTED).map((post) => (doomed.has(post.file) ? gone(post.caption ?? post.name) : row(post.caption ?? post.name, post.problem ? "It has a problem" : "Draft", () => open(post), removal(post)))),
     ];
-    return { list, count: begun.length + scheduled.length + drafts.length, online: others.filter(({ published }) => published) };
+    return { list, state: JSON.stringify([begun, scheduled.map(({ sha }) => sha), drafts.map(({ sha }) => sha), [...doomed]]), count: begun.length + scheduled.length + drafts.length, online: others.filter(({ published }) => published) };
   }
   /** The same while one writes, without the text that is open. */
   const besides = () => {
@@ -525,13 +536,20 @@ export function createWriter({ repository, github, startWorkflow, outcomeOf, mak
     return pending((_, { key, file }) => (key ? key !== work.key : file !== work.file));
   };
   function showDrafts() {
-    const { count } = besides();
+    const { list, count, state } = besides();
     $("drafts").hidden = !count;
     $("drafts").textContent = `Drafts (${count})`;
+    const shown = $("panel").querySelector(".drafts");
+    // Only when something changed, because a question may be open there.
+    if (!shown || shown.dataset.state === state) return;
+    if (!count) return closePanel();
+    shown.dataset.state = state;
+    shown.replaceChildren(...list);
   }
   function askDraft() {
     if ($("panel").querySelector(".drafts")) return closePanel();
-    return openPanel(make("ul", "rows drafts", ...besides().list));
+    openPanel(make("ul", "rows drafts"));
+    return showDrafts();
   }
 
   function showShelf() {
@@ -735,11 +753,28 @@ export function createWriter({ repository, github, startWorkflow, outcomeOf, mak
   }
 
   /** What was never sent is only here. */
-  function throwAway() {
-    change(withoutSent({ key: now().key, post: { pictures: [] } }));
+  function throwAway(key) {
+    const isOpen = now().key === key;
+    change(withoutSent({ key, post: { pictures: [] } }));
+    if (!isOpen) return;
     if (view === "preview") view = "live";
     closePanel();
     fillEditor();
+  }
+
+  /** Drafts are deleted one after another, while one goes on. */
+  function doom({ file, sha }) {
+    const { works, doomed } = read();
+    const key = works.find((work) => work.file === file)?.key ?? file;
+    change({ doomed: [...doomed, { key, file, base: sha, source: "" }] });
+    deleteNext();
+  }
+  async function deleteNext() {
+    const { sending, doomed: [work] } = read();
+    if (sending || !work) return;
+    await start(null, work);
+    // It could not be sent, and the page says why.
+    if (!read().sending) change({ doomed: [] });
   }
 
   async function carryOut(sending) {
@@ -762,9 +797,12 @@ export function createWriter({ repository, github, startWorkflow, outcomeOf, mak
         change({ sending: { ...sending, run } });
       }
       if (await outcomeOf(run) !== "success") return { told: { words: isRemoval ? "Your draft was not deleted." : "Your post was not saved. It is still here.", run } };
+      const isOpen = now().key === sending.key;
       change({ ...withoutSent(sending), sending: { ...sending, run, isSaved: true } });
       if (library) await openPosts();
-      fillEditor();
+      // Another text that is open stays as it is, with its cursor.
+      if (isOpen) fillEditor();
+      else show();
       if (isRemoval) return { told: { words: "Your draft is deleted." } };
       if (isDraft) return { told: { words: "Your post is saved as a draft." } };
       const time = waitsUntil(parsePost(null, post.source, []));
@@ -788,23 +826,29 @@ export function createWriter({ repository, github, startWorkflow, outcomeOf, mak
   /** In one tab only. Without a connection, the post waits until the page is opened again. */
   const send = () => navigator.locks.request(`${NOTE}:work`, async () => {
     const { sending } = read();
-    if (!sending || !hasKey()) return;
+    if (!hasKey()) return;
+    if (!sending) return void deleteNext();
+    const isRemoval = sending.post.source === null;
     try {
-      change({ ...await carryOut(sending), sending: null });
+      const { told } = await carryOut(sending);
+      const { doomed } = read();
+      // After a failure the others stay, too.
+      change({ told, sending: null, doomed: !isRemoval ? doomed : told.run ? [] : doomed.filter(({ file }) => file !== sending.post.file) });
     } catch (error) {
       if (error.status === 401 || !error.status) return fail(error);
-      change({ sending: null, told: { words: read().sending?.isSaved ? "Your post is saved, but it is not known whether it is online." : {
+      change({ sending: null, doomed: [], told: { words: read().sending?.isSaved ? "Your post is saved, but it is not known whether it is online." : {
         403: "The key may not start workflows, so your post was not sent. On GitHub, set its permission Actions to “Read and write”.",
         404: `${repository} has no workflow “write.yml” yet, so your post was not sent.`,
         422: `Your post was not sent, because “write.yml” in ${repository} is an older one. Copy the new one from the template of blygoth.`,
       }[error.status] ?? `Your post was not sent: ${error.message}.` } });
     }
+    deleteNext();
   });
 
-  /** Sends what is written, with this state; null deletes the draft. */
-  async function start(state) {
+  /** Sends what is written, with this state; null deletes the draft, or the one `chosen` in the list. */
+  async function start(state, chosen = null) {
     const { sending, pictures } = read();
-    const work = now();
+    const work = chosen ?? now();
     const isRemoval = state === null;
     if (sending || !(isRemoval || hasText(work))) return;
     const parts = partsOf(work.source);
@@ -842,7 +886,7 @@ export function createWriter({ repository, github, startWorkflow, outcomeOf, mak
       return closeSheet();
     }
     change({ told: null, sending: { key: work.key, post, approval } });
-    leave();
+    if (!chosen) leave();
     send();
     return undefined;
   }

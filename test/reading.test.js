@@ -685,13 +685,13 @@ test("the reading page in a browser", { skip: !chromium && "Playwright is not in
     const text = page.locator(".cm-content");
     const sent = () => JSON.parse(github.notes.at(-1).post);
     const before = files["posts/first.md"];
-    const open = async (name) => { await page.click("#mine"); await page.locator("#found").getByRole("button", { name }).click(); };
+    const open = async (name) => { await page.click("#mine"); await page.locator("#found button.name").filter({ hasText: name }).click(); };
     await page.click("#write");
     await text.click();
     await page.keyboard.type("Kept");
     await page.click("#mine");
     assert.deepEqual(await page.locator("#found .small").allTextContents(), ["Not sent yet", "It has a problem", "Thread, 20 Dec 2026"]);
-    await page.locator("#found").getByRole("button", { name: "First" }).click();
+    await page.locator("#found button.name").filter({ hasText: "First" }).click();
     assert.equal(await page.getByRole("button", { name: "Publish the change" }).isDisabled(), true);
     await text.click();
     await page.keyboard.press("Control+End");
@@ -735,10 +735,10 @@ test("the reading page in a browser", { skip: !chromium && "Playwright is not in
     // What is not online yet can be reached while one writes.
     await open("First");
     await page.locator("#drafts").click();
-    const listed = await page.locator("#panel li").allTextContents();
+    const listed = (await page.locator("#panel li").allTextContents()).map((words) => words.replace(/Delete$/, ""));
     assert.deepEqual([listed[0], ...listed.slice(-2)], ["Not finished", "Drafts", "brokenIt has a problem"]);
     assert.ok(listed.includes("KeptNot sent yet"));
-    await page.locator("#panel").getByRole("button", { name: "Kept" }).click();
+    await page.locator("#panel button.name").filter({ hasText: "Kept" }).click();
     assert.equal(await text.innerText(), "Kept");
     assert.equal(await page.locator("#panel").isVisible(), false);
     assert.equal(await page.locator("#drafts").textContent(), `Drafts (${listed.length - 3})`);
@@ -763,6 +763,27 @@ test("the reading page in a browser", { skip: !chromium && "Playwright is not in
     await checkApproval(sent(), github.notes.at(-1).approval, { settings: { origin: home, writing_key: github.writingKey } });
     await page.click("#mine");
     assert.equal(await page.locator("#found").getByText("broken").count(), 0);
+    // From the list one after another, while the text that is open stays.
+    Object.assign(files, { "posts/broken.md": broken, "posts/other.md": "---\nstate: draft\n---\nOther\n" });
+    await page.click("#all");
+    await page.click("#write");
+    await text.click();
+    await page.keyboard.type("Open");
+    await page.click("#drafts");
+    const inList = (words) => page.locator("#panel li").filter({ hasText: words });
+    await inList("Other").waitFor();
+    const before2 = github.notes.length;
+    for (const words of ["broken", "Other"]) {
+      await inList(words).getByRole("button", { name: "Delete" }).click();
+      await inList(words).getByRole("button", { name: "Yes" }).click();
+    }
+    await inList("Other").getByText("Being deleted").waitFor();
+    delete files["posts/broken.md"];
+    delete files["posts/other.md"];
+    await inList("broken").waitFor({ state: "detached" });
+    await inList("Other").waitFor({ state: "detached" });
+    assert.deepEqual(github.notes.slice(before2).map(({ post }) => [JSON.parse(post).file, JSON.parse(post).source]), [["broken.md", null], ["other.md", null]]);
+    assert.equal(await text.innerText(), "Open");
     files["posts/broken.md"] = broken;
     await page.click("#all");
     await clean();
@@ -810,7 +831,7 @@ test("the reading page in a browser", { skip: !chromium && "Playwright is not in
     files[`posts/${file}`] = source;
     await page.click("#all");
     await page.click("#mine");
-    const entry = page.locator("#found").getByRole("button", { name: "For later" });
+    const entry = page.locator("#found button.name").filter({ hasText: "For later" });
     await entry.waitFor();
     assert.match(await page.locator("#found li").filter({ hasText: "For later" }).locator(".small").textContent(), /^On Sat,? 31 Jan, 10:30$/);
     await entry.click();
