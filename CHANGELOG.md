@@ -23,6 +23,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- The icon of the reading page on a phone is the logo of blygoth
 - With the plugin, a picture dragged or pasted in Obsidian is written with its place, `![](../pictures/name.png)`
 - The theme switch is a word at the bottom right of the page: auto, light or dark
 - The reading page has three parts: Posts, Saved and Follow

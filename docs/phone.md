@@ -9,6 +9,15 @@ You can write on your [reading page](reading.md#prepare-your-reading-page), on a
 
 This is new. It has been tested in a browser on a computer, but not yet on a real phone.
 
+## Put it on your home screen
+
+Open your reading page on your phone, and then:
+
+- **In Chrome:** choose **Add to home screen** in the menu, and then **Install**.
+- **In Vivaldi:** choose **Add Page To** in the menu, then **Home screen**, and then **Install**.
+
+Blygoth then opens like any other app.
+
 ## Write a post
 
 1. Open your reading page, and tap **Write**.
