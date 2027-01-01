@@ -18,6 +18,7 @@ import { createFetcher } from "../src/net/fetch.js";
 import { receive } from "../src/publish/receive.js";
 import { publish, readPublished } from "../src/publish/publish.js";
 import { annotations, consoleLines, stateOfPosts, summary } from "../src/publish/report.js";
+import { holdBack, untilNext } from "../src/publish/schedule.js";
 import { readPosts, readSettings, startPost } from "../src/publish/sources.js";
 import { quietly } from "../src/quiet.js";
 import { changeSaved, refreshSaved } from "../src/reader/saved.js";
@@ -40,6 +41,7 @@ const USAGE = `Usage:
   blygoth new --thread       start a thread
   blygoth receive            save the post in POST, if POST_APPROVAL shows that its author approved it
   blygoth publish            write what changed in the posts to BLYG_FOLDER
+  blygoth next               show in how many seconds a scheduled post is due, if that is soon
   blygoth share              send copies and mentions of posts that are online
 
 Environment:
@@ -92,8 +94,11 @@ async function shareNow({ store, fetchUrl, env }) {
   const source = sourceOf(env);
   const { documents } = await readPublished(outputOf(env));
   const settings = await readSettings(source);
+  const { posts } = await readPosts(source);
+  // A change that waits for its time says nothing yet about the copies.
+  holdBack(posts, { timezone: settings.timezone, now: Date.now() });
   const { copies, mentions } = await share({
-    documents, posts: (await readPosts(source)).posts, settings,
+    documents, posts, settings,
     clients: clientsFrom(env, settings), store, fetchUrl,
     isLive: liveCheck({ fetchUrl, waitMs: Number(env.SHARE_WAIT ?? 0) * 1000 }),
   });
@@ -147,6 +152,14 @@ async function check({ store, fetchUrl, env }) {
   for (const problem of problems) console.error(`Alert not sent: ${problem}`);
 }
 
+/** For the job that waits: the seconds until a post is due, or nothing. */
+async function showNext({ store, env }) {
+  const { timezone } = await readSettings(sourceOf(env));
+  const { posts } = await readPosts(sourceOf(env));
+  const left = untilNext(posts, (await store.read("published"))?.posts ?? [], { timezone, now: Date.now() });
+  if (left !== null) console.log(Math.ceil(left / 1000));
+}
+
 /** What the run `run` of the Write workflow kept. */
 async function readPart(run) {
   const folder = await mkdtemp(path.join(tmpdir(), "part-"));
@@ -181,6 +194,8 @@ async function main([command, ...names], env) {
     await publishNow(context);
   } else if (command === "share") {
     await shareNow(context);
+  } else if (command === "next") {
+    await showNext(context);
   } else if (command === "check") {
     // Without posts of your own there may be no settings either.
     const { timezone } = await readSettings(sourceOf(env)).catch(() => ({}));

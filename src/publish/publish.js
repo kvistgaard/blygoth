@@ -16,6 +16,7 @@ import { FILE as METADATA_FILE, buildMetadata, combined } from "./metadata.js";
 import { metadataProblems } from "./metadata-check.js";
 import { buildPages, faviconOf, subtitleText } from "./pages.js";
 import { FOLDER as READING, readingFiles } from "./reading.js";
+import { holdBack } from "./schedule.js";
 import { aliasOf, keepRecord, keepTemplates, readPosts, readSettings } from "./sources.js";
 
 const SITE = path.join(path.dirname(fileURLToPath(import.meta.url)), "../site");
@@ -64,6 +65,7 @@ async function put(output, name, content) {
 export async function publish({ folder, output, store, trial = false, now = Date.now() }) {
   const settings = await readSettings(folder);
   const { posts, problems: unreadable } = await readPosts(folder);
+  holdBack(posts, { timezone: settings.timezone, now });
   const { documents, pins } = await readPublished(output);
   for (const { id, origin } of documents.values()) {
     if (origin !== settings.origin) throw new Error(`${id} was published at ${origin}, not at ${settings.origin}`);

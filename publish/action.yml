@@ -25,3 +25,16 @@ runs:
         BLYG_TRIAL: ${{ inputs.trial }}
         REPORT_MISTAKES: ${{ inputs.report-mistakes }}
       run: bash "$GITHUB_ACTION_PATH/../scripts/publish.sh" "$WEBSITE" "$FOLDER"
+    # Also when a post had a mistake. What is due already and did not go online is
+    # left to the next check, or a run that fails would start itself for ever.
+    - if: inputs.trial != 'yes' && !cancelled()
+      shell: bash
+      env:
+        BLYG_DATA: ${{ github.workspace }}/data
+        GH_TOKEN: ${{ github.token }}
+      run: |
+        left="$(node "$GITHUB_ACTION_PATH/../bin/blygoth.js" next)"
+        if [ "${left:-0}" -gt 0 ]; then
+          gh api -X POST "repos/$GITHUB_REPOSITORY/actions/workflows/wait.yml/dispatches" -f ref=main ||
+            echo "::warning::A scheduled post will be late, because the workflow “wait.yml” could not be started. Copy it, publish.yml and check.yml from the template of blygoth."
+        fi

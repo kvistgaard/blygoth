@@ -9,6 +9,7 @@ import { icon } from "./icons.js";
 import { DEVICE_LASTS, challengeOf, challengeOfDevice } from "./note.js";
 import { parsePost, partsOf, withSetting } from "./post.js";
 import { USUAL_COPIES, styleOf } from "./rules.js";
+import { scheduledFor, wallTimeAt } from "./schedule.js";
 
 const $ = (id) => document.getElementById(id);
 /** GitHub takes 65,535 characters for all that a workflow is started with. */
@@ -300,6 +301,38 @@ export function createWriter({ repository, github, startWorkflow, outcomeOf, mak
     editor?.setCuts([...places].map(([at, labels]) => [at - moved, labels.join(", ")]));
   }
 
+  // When it goes online, by the clock of the blyg.
+
+  const zone = () => settings?.timezone ?? "UTC";
+  /** The moment for which a post is scheduled, if that is still to come, or null. */
+  const waitsUntil = (post) => {
+    const time = post && settings ? scheduledFor({ ...post, state: "publish" }, zone()) : null;
+    return time > Date.now() ? time : null;
+  };
+  const isWaiting = (post) => post.state === "publish" && waitsUntil(post) !== null;
+  const dayAndTime = (time) => new Date(time).toLocaleString("en-GB", { timeZone: zone(), weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+
+  function showTiming(work, post) {
+    $("timing").hidden = !post || !settings;
+    if (!post || !settings) return;
+    const time = waitsUntil(post);
+    // The time at which a post went online says nothing about a change.
+    const isOld = time === null && Boolean(library?.posts.find(({ file }) => file === work.file)?.published);
+    const isLater = Boolean(post.publishAt) && !isOld;
+    $("when").value = isLater ? "later" : "";
+    $("time").hidden = !isLater;
+    $("time").min = wallTimeAt(Date.now(), zone());
+    if (isLater && $("time").value !== post.publishAt) $("time").value = post.publishAt;
+    const isElsewhere = wallTimeAt(Date.now(), zone()) !== wallTimeAt(Date.now(), Intl.DateTimeFormat().resolvedOptions().timeZone);
+    $("when-about").textContent = !isLater ? "" : time === null ? "This time has passed, so it goes online at once." : isElsewhere ? `By the clock of your blyg, ${zone()}.` : "";
+  }
+
+  function chooseWhen() {
+    if (!$("when").value) return set("publish at", null);
+    // Tomorrow at nine, to start from.
+    return set("publish at", `${wallTimeAt(Date.now() + 24 * 60 * 60 * 1000, zone()).slice(0, 10)} 09:00`);
+  }
+
   /** On its own, as a new thread, or in one that there is. */
   function showPlace(work, post) {
     const place = $("place");
@@ -399,7 +432,8 @@ export function createWriter({ repository, github, startWorkflow, outcomeOf, mak
     }
     if (!work.file || !library) return;
     const post = library.posts.find(({ file }) => file === work.file);
-    $("about").append(post?.published ? "Online. " : "A draft. ", isChanged(work) ? "Your changes are not sent yet." : "");
+    const waits = post && isWaiting(post) ? `${post.published ? "A change goes" : "It goes"} online on ${dayAndTime(waitsUntil(post))}. ` : "";
+    $("about").append(post?.published ? "Online. " : waits ? "" : "A draft. ", waits, isChanged(work) ? "Your changes are not sent yet." : "");
     if (post && !post.published && [null, "draft"].includes(post.state) && !state.sending) $("about").append(" ", sure("Delete the draft", "Delete it from your posts?", "Yes, delete it", () => start(null)));
     if (post && post.sha !== work.base && state.sending?.key !== work.key) {
       const theirs = partsOf(post.source.replace(/\r\n?/g, "\n"));
@@ -424,15 +458,18 @@ export function createWriter({ repository, github, startWorkflow, outcomeOf, mak
     showAbout(work, state);
     showPlace(work, post);
     showNetworks(work, post);
+    showTiming(work, post);
     showExtras(work, post);
     if (view === "preview" && library) showPreview(post, problem);
     editor?.lock(isLocked(state));
     // A new post can be sent before the others are read.
     const isBusy = Boolean(state.sending) || (!library && Boolean(work.file));
     $("draft").hidden = Boolean(library?.posts.find(({ file }) => file === work.file)?.published);
-    $("draft").disabled = isBusy || !isChanged(work);
+    const saved = library?.posts.find(({ file }) => file === work.file);
+    // A scheduled post can go back to being a draft.
+    $("draft").disabled = isBusy || !(isChanged(work) || (saved && isWaiting(saved)));
     $("publish").disabled = isBusy || !hasText(work) || (Boolean(work.file) && !isChanged(work) && post?.state === "publish");
-    $("publish").querySelector("span").textContent = $("draft").hidden ? "Publish the change" : "Publish";
+    $("publish").querySelector("span").textContent = `${waitsUntil(post) === null ? "Publish" : "Schedule"}${$("draft").hidden ? " the change" : ""}`;
     $("next").disabled = $("publish").disabled && $("draft").disabled;
     for (const element of $("note").querySelectorAll("fieldset input, fieldset select, #extras :is(input, button), .tools button")) element.disabled = isLocked(state);
     if (isLocked(state)) $("place").disabled = true;
@@ -466,13 +503,16 @@ export function createWriter({ repository, github, startWorkflow, outcomeOf, mak
     const begun = read().works.filter((work) => isChanged(work) && fits(work.source));
     const keys = new Set(begun.map(({ key }) => key));
     const posts = library.posts.filter((post) => post.state !== "withdrawn" && !keys.has(post.file) && fits(`${post.source} ${post.file}`));
-    const isDraft = ({ published }) => !published;
-    const drafts = posts.filter(isDraft);
-    const online = posts.filter((post) => !isDraft(post));
+    const scheduled = posts.filter(isWaiting).sort((a, b) => waitsUntil(a) - waitsUntil(b));
+    const others = posts.filter((post) => !isWaiting(post));
+    const drafts = others.filter(({ published }) => !published);
+    const online = others.filter(({ published }) => published);
     const heading = (words, list) => (list.length ? [make("li", "part", words)] : []);
     $("found").replaceChildren(
       ...heading("Not finished", begun),
       ...begun.map((work) => row(captionFor(work), "Not sent yet", () => { turnTo(work); goWriting(); })),
+      ...heading("Scheduled", scheduled),
+      ...scheduled.map((post) => row(post.caption ?? post.name, `${post.published ? "A change, on" : "On"} ${dayAndTime(waitsUntil(post))}`, () => open(post))),
       ...heading("Drafts", drafts),
       ...drafts.slice(0, MOST_LISTED).map((post) => row(post.caption ?? post.name, post.problem ? "It has a problem" : "Draft", () => open(post))),
       ...heading("Online", online),
@@ -626,11 +666,13 @@ export function createWriter({ repository, github, startWorkflow, outcomeOf, mak
     return found?.id;
   }
 
+  const goesOnline = (time) => `It goes online on ${dayAndTime(time)}.`;
   /** Whether Publish had something to say about this post, and where it is now. */
   async function published(file) {
     const { posts } = await github("contents/data/published.json", { raw: true });
     const entry = posts.find((post) => post.file === file);
     if (entry?.problem) return { words: `Your post is saved, but it is not online: ${entry.problem}.` };
+    if (entry?.scheduled) return { words: `Your post is saved. ${goesOnline(Date.parse(entry.scheduled))}` };
     if (entry?.state === "withdrawn") return { words: "Your post is withdrawn." };
     return { words: "Your post is online.", ...(entry?.id && { page: new URL(`../t/${entry.id}/`, location.href).href }) };
   }
@@ -681,6 +723,8 @@ export function createWriter({ repository, github, startWorkflow, outcomeOf, mak
       fillEditor();
       if (isRemoval) return { told: { words: "Your draft is deleted." } };
       if (isDraft) return { told: { words: "Your post is saved as a draft." } };
+      const time = waitsUntil(parsePost(null, post.source, []));
+      if (time !== null) return { told: { words: `Your post is saved. ${goesOnline(time)}` } };
     }
     let publishing = await publishRun(run);
     for (let tries = 0; publishing; tries++) {
@@ -721,7 +765,10 @@ export function createWriter({ repository, github, startWorkflow, outcomeOf, mak
     if (sending || !(isRemoval || hasText(work))) return;
     const parts = partsOf(work.source);
     // A thread can go without a title, but then it has no empty one.
-    const source = isRemoval ? null : withSetting(parts.head + parts.text.replace(/^\s*#[ \t]*(?:\n\s*|$)/, ""), "state", state);
+    let source = isRemoval ? null : withSetting(parts.head + parts.text.replace(/^\s*#[ \t]*(?:\n\s*|$)/, ""), "state", state);
+    // A time that has passed means nothing any more.
+    const written = isRemoval ? null : understood({ ...work, source }).post;
+    if (written?.publishAt && waitsUntil(written) === null) source = withSetting(source, "publish at", null);
     const tell = (words) => { change({ told: { words } }); closeSheet(); };
     // A connection that breaks here is no reason to stop: the post is kept and sent again.
     await renew().catch(() => {});
@@ -896,6 +943,9 @@ export function createWriter({ repository, github, startWorkflow, outcomeOf, mak
   $("next").addEventListener("click", () => { document.activeElement?.blur(); openSheet("sheet"); });
   $("search").addEventListener("input", showShelf);
   $("place").addEventListener("change", choosePlace);
+  $("when").addEventListener("change", chooseWhen);
+  // It is empty while only a part of it is typed.
+  $("time").addEventListener("change", ({ target }) => { if (target.value) set("publish at", target.value.replace("T", " ")); });
   $("draft").addEventListener("click", () => start("draft"));
   $("publish").addEventListener("click", () => start("publish"));
   // Enter in a field is not a wish to publish.

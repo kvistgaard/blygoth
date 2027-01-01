@@ -1,0 +1,23 @@
+name: Wait
+# Waits until a scheduled post is due, and then starts Publish. Publish and the
+# regular check start it when a post is due within a few hours. It reads the
+# posts every minute, so a time can still be changed.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: write # to start Publish, or the next machine that waits
+
+concurrency: blygoth-wait # one is enough for all posts
+
+jobs:
+  wait:
+    if: vars.BLYG_PUBLISH == 'yes'
+    runs-on: ubuntu-slim
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: main
+      - uses: kvistgaard/blygoth/wait@main

@@ -8,6 +8,7 @@ on:
 
 permissions:
   contents: write # to record what was sent
+  actions: write # to start the wait for a scheduled post
 
 concurrency: blygoth # never together with a check
 

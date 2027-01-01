@@ -1,0 +1,10 @@
+name: blygoth wait
+description: Wait for the next scheduled post, then start the workflow that publishes it
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      env:
+        BLYG_DATA: ${{ github.workspace }}/data
+        GH_TOKEN: ${{ github.token }}
+      run: bash "$GITHUB_ACTION_PATH/../scripts/wait.sh" 720

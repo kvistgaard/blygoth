@@ -741,6 +741,45 @@ test("the reading page in a browser", { skip: !chromium && "Playwright is not in
     await clean();
   });
 
+  await t.test("schedules a post, lists it, and takes the time back", async () => {
+    const sent = () => JSON.parse(github.notes.at(-1).post);
+    await page.getByText("Your post is online.").waitFor(); // the one before is no longer on its way
+    await page.click("#write");
+    if (await page.locator("#new").isVisible()) await page.click("#new");
+    await page.click("#live");
+    await page.locator(".cm-content").click();
+    await page.keyboard.type("For later");
+    assert.equal(await page.locator("#time").isVisible(), false);
+    await page.getByLabel("When it goes online").selectOption("later");
+    assert.match(await page.inputValue("#time"), /T09:00$/);
+    await page.fill("#time", "2020-01-31T10:30");
+    await page.getByText("This time has passed").waitFor();
+    assert.equal(await page.locator("#publish").innerText(), "Publish");
+    await page.fill("#time", "2099-01-31T10:30");
+    await page.getByRole("button", { name: "Schedule" }).click();
+    await page.getByText(/Your post is saved\. It goes online on Sat,? 31 Jan, 10:30\./).waitFor();
+    assert.match(sent().source, /^---\nstate: publish\n[^]*\npublish at: 2099-01-31 10:30\n---\nFor later$/);
+
+    const { file, source } = sent();
+    files[`posts/${file}`] = source;
+    await page.click("#all");
+    await page.click("#mine");
+    const entry = page.locator("#found").getByRole("button", { name: "For later" });
+    await entry.waitFor();
+    assert.match(await page.locator("#found li").filter({ hasText: "For later" }).locator(".small").textContent(), /^On Sat,? 31 Jan, 10:30$/);
+    await entry.click();
+    await page.locator("#about").getByText("It goes online on Sat").waitFor();
+    assert.equal(await page.locator("#publish").isDisabled(), true);
+    assert.equal(await page.locator("#draft").isDisabled(), false);
+    await page.getByLabel("When it goes online").selectOption("");
+    await page.locator("#publish").click();
+    await page.getByText("Your post is online.").waitFor();
+    assert.doesNotMatch(sent().source, /publish at/);
+    delete files[`posts/${file}`];
+    await page.click("#all");
+    await clean();
+  });
+
   await t.test("quotes only the chosen words, in a new thread or at the end of one", async () => {
     const choose = (words) => page.evaluate((wanted) => {
       const walker = document.createTreeWalker(document.querySelector("#posts"), NodeFilter.SHOW_TEXT);

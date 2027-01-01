@@ -111,6 +111,12 @@
 #more summary::-webkit-details-marker { display: none; }
 #more summary svg { width: 16px; height: 16px; }
 #more[open] summary svg { rotate: 180deg; }
+#timing { border-top: 1px solid var(--rule) !important; }
+#note #timing legend { float: left; width: 100%; margin: .8rem 0 .4rem; font-size: 1.07rem; }
+#timing .pair { clear: both; margin: 0; }
+#timing select { flex: 0 1 7rem; width: auto; }
+#timing #when-about { margin: .4rem 0 0; }
+#timing #when-about:empty { display: none; }
 #note .ends { display: flex; gap: .8rem; margin: 1rem 0 0; }
 #publish { flex: 1; }
 #sent:empty { display: none; }

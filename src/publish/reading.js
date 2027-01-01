@@ -15,7 +15,7 @@ export const FOLDER = "read";
 /** What the page for writing works with: the counts are those of the Obsidian plugin. */
 const SHARED = ["crosspost/count.js", "crosspost/rules.js", "crosspost/text.js", "publish/embeds.js", "publish/gap-marks.js", "publish/note.js",
   // What Publish makes of a post, for the preview.
-  "blyg/origin.js", "publish/error.js", "publish/post.js", "publish/markdown.js", "publish/gaps.js", "publish/html.js", "vendor/markdown-it.js", "vendor/codemirror.js"];
+  "blyg/origin.js", "publish/error.js", "publish/post.js", "publish/schedule.js", "publish/markdown.js", "publish/gaps.js", "publish/html.js", "vendor/markdown-it.js", "vendor/codemirror.js"];
 // The page holds a key: it runs only its own scripts, and talks only to its own
 // site, to GitHub and, without the key, to the directory of blygs.
 // The editor makes its own styles; the word for them is no secret, and is for styles only.
@@ -153,6 +153,7 @@ function html(settings, marks) {
 <div id="sheet" class="sheet" tabindex="-1">
 <fieldset><legend>Also post to</legend><ul id="networks"></ul></fieldset>
 <details id="more"><summary data-icon="down">Hoppers, pin and more</summary><div id="extras"></div></details>
+<fieldset id="timing"><legend>When</legend><p class="pair"><select id="when" aria-label="When it goes online"><option value="">Now</option><option value="later">Later</option></select><input id="time" type="datetime-local" aria-label="Day and time" hidden></p><p id="when-about" class="small"></p></fieldset>
 <p class="ends"><button id="draft" type="button" class="pill">Save draft</button><button id="publish" type="button" class="pill main"><span>Publish</span></button></p>
 </div>
 </form>

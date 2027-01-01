@@ -24,6 +24,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A response to a post in the reader can be written on the reading page
 - On the reading page, a post or only some words of it can be quoted in a thread
 - The reading page offers to install itself on a phone
+- A post can be scheduled for a day and time, on the reading page or with `publish at:` in its file, and its copies follow it
 
 ### Changed
 

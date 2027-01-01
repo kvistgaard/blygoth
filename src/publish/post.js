@@ -5,6 +5,7 @@ import { styleOf } from "../crosspost/rules.js";
 import { paragraphsOf } from "../crosspost/text.js";
 import { embedsAsMarkdown } from "./embeds.js";
 import { PostError } from "./error.js";
+import { wallTime } from "./schedule.js";
 
 export const isAddress = (value) => typeof value === "string" && /^https?:\/\/[^\s"<>]+$/.test(value) && URL.canParse(value);
 export const NETWORKS = ["bluesky", "mastodon", "discord", "nostr", "substack", "x", "linkedin"];
@@ -28,6 +29,8 @@ const READERS = {
   id: (value) => (ITEM_ID.test(value) ? value : undefined),
   kind: (value) => KINDS[value.toLowerCase()],
   state: (value) => STATES[value.toLowerCase()],
+  // When it goes online, by the clock of the blyg. Without it that is at once.
+  "publish at": wallTime,
   // What changed in this version; readers see it.
   note: (value) => value,
   networks: (value) => {
@@ -69,6 +72,7 @@ const READERS = {
 const EXPECTED = {
   hoppers: `Write names with a letter or a digit in them and at most ${HOPPER_NAME} characters`,
   id: "Leave this line out for a new post", kind: "Write note or thread", state: "Write draft, publish or withdrawn",
+  "publish at": "Write a day and time, such as 2027-01-31 09:00",
   networks: `Choose from ${NETWORKS.join(", ")}`, copies: `Write ${STYLES}`, pin: "Write now, or version numbers, such as 1",
   language: "Write a language code, such as en or bg", topics: "Write addresses that begin with https://",
 };
@@ -92,7 +96,7 @@ export function parsePost(id, source, pictures = []) {
   if (!match && (SETTING.test(first) || (/^[-–—]+\s*$/.test(first) && SETTING.test(second)))) {
     throw new PostError("The settings at the top need a line with exactly three hyphens (---) above and below them");
   }
-  const post = { id, kind: null, state: "draft", note: null, networks: [], hoppers: [], discord: [], copies: null, styles: {}, thread: null, top: false, pin: [], language: null, topics: [], answers: null };
+  const post = { id, kind: null, state: "draft", publishAt: null, note: null, networks: [], hoppers: [], discord: [], copies: null, styles: {}, thread: null, top: false, pin: [], language: null, topics: [], answers: null };
   // Obsidian writes a list with one value on each line.
   const settings = (match?.[1] ?? "").replace(/\n[ \t]*-[ \t]+(["']?)(.*?)\1[ \t]*(?=\n)/g, `${NEXT}$2`);
   for (const line of settings.split("\n")) {
@@ -105,7 +109,7 @@ export function parsePost(id, source, pictures = []) {
     const read = READERS[key](key === "hoppers" ? value : value.replaceAll(NEXT, " ").trim());
     if (read === undefined) throw new PostError(`“${line.trim()}” is not a possible value. ${EXPECTED[key] ?? EXPECTED.copies}`);
     if (NETWORKS.includes(key) && key !== "discord") post.styles[key] = read;
-    else post[key === "keep at top" ? "top" : key] = read;
+    else post[{ "keep at top": "top", "publish at": "publishAt" }[key] ?? key] = read;
   }
   post.networks = [...new Set([...post.networks, ...Object.keys(post.styles)])];
   const body = embedsAsMarkdown(text.slice(match?.[0].length ?? 0).trim().normalize("NFC"), (name) => pictureNamed(name, pictures));

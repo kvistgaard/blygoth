@@ -6,6 +6,7 @@ on:
 
 permissions:
   contents: write # to save what was found
+  actions: write # to start the wait for a scheduled post
   issues: write # to tell you about new mentions
 
 concurrency: blygoth # never two at once
