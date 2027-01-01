@@ -8,8 +8,10 @@ import { LIMITS, USUAL_COPIES, styleOf } from "../crosspost/rules.js";
 import { paragraphsOf } from "../crosspost/text.js";
 import { embedsAsMarkdown } from "./embeds.js";
 import { captionOf } from "./html.js";
+import { checkApproval, writingKey } from "./approval.js";
 import { slugOf } from "./hoppers.js";
 import { PostError } from "./markdown.js";
+import { noteSource } from "./note.js";
 
 export const NETWORKS = ["bluesky", "mastodon", "discord", "nostr", "substack", "x", "linkedin"];
 const STYLES = "cut, thread, link or no link";
@@ -51,6 +53,9 @@ export async function readSettings(folder) {
   if (settings.responses !== undefined && typeof settings.responses !== "boolean") throw new Error("settings.json: `responses` must be true or false, without quotes");
   if (settings.reading_page !== undefined && !/^[\w-]+\/[\w.-]+$/.test(settings.reading_page)) {
     throw new Error("settings.json: `reading_page` must be the repository with your posts, such as “name/my-blyg”");
+  }
+  if (settings.writing_key !== undefined && !(typeof settings.writing_key === "string" && writingKey(settings.writing_key))) {
+    throw new Error("settings.json: `writing_key` must be the line that your reading page shows under Write");
   }
   if (settings.favicon !== undefined && !/^[\w-][\w .-]*\.(?:svg|png)$/.test(settings.favicon)) {
     throw new Error("settings.json: `favicon` must be the name of an SVG or PNG file in the folder pictures, such as “favicon.svg”");
@@ -347,5 +352,28 @@ export async function startPost(folder, { kind = "note", thread = null } = {}) {
   const file = path.join(folder, "posts", `${newId()}.md`);
   await mkdir(path.dirname(file), { recursive: true });
   await writeFile(file, `---\nkind: ${kind}\nstate: draft\n${thread ? `thread: ${thread}\n` : ""}networks:\ncopies:\nhoppers:\n---\n\n`, { flag: "wx" });
+  return file;
+}
+
+const NOTE_NAME = /^\d{4}-\d{2}-\d{2}-\d{6}$/;
+/**
+ * Saves a note that was written on the phone. `name` comes from there, so that
+ * a note that is sent twice, because the connection broke, is there once.
+ */
+export async function writeNote(folder, { name, text, networks: given, state, approval }, { now } = {}) {
+  if (!NOTE_NAME.test(name)) throw new PostError(`“${name}” is not a name for a note`);
+  if (!["draft", "publish"].includes(state)) throw new PostError(`A new note cannot be “${state}”`);
+  const networks = words(given);
+  await checkApproval({ name, text, networks, state }, approval, { settings: await readSettings(folder), now });
+  const source = noteSource({ text, networks, state });
+  if (!parsePost(null, source).body) throw new PostError("The note has no text");
+  const file = path.join(folder, "posts", `${name}.md`);
+  await mkdir(path.dirname(file), { recursive: true });
+  try {
+    await writeFile(file, source, { flag: "wx" });
+  } catch (error) {
+    // By now the file may have an id, so only the text is compared.
+    if (error.code !== "EEXIST" || parsePost(null, await readFile(file, "utf8")).body !== parsePost(null, source).body) throw error;
+  }
   return file;
 }

@@ -10,6 +10,8 @@ import { DIRECTORY } from "../mentions/watch.js";
 
 const SITE = path.join(path.dirname(fileURLToPath(import.meta.url)), "../site/read");
 export const FOLDER = "read";
+/** What the page for writing counts with, as the Obsidian plugin does. */
+const SHARED = ["crosspost/count.js", "crosspost/rules.js", "crosspost/text.js", "publish/embeds.js", "publish/gap-marks.js", "publish/note.js"];
 // The page holds a key: it runs only its own scripts, and talks only to GitHub
 // and, without the key, to the directory of blygs.
 const POLICY = `default-src 'none'; connect-src https://api.github.com ${DIRECTORY}; img-src 'self' https:; media-src https:; style-src 'self'; script-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'none'`;
@@ -58,7 +60,7 @@ function html(settings) {
 <main data-repository="${repository}" data-directory="${DIRECTORY}">
 <noscript><p>This page needs scripts.</p></noscript>
 <div id="ready" hidden>
-<div class="notes"><p id="message" role="status"></p><ul id="jobs" aria-live="polite"></ul></div>
+<div class="notes"><p id="message" role="status"></p><ul id="jobs" aria-live="polite"></ul><p id="sent" role="status"></p></div>
 <section id="key" class="reading-tools" hidden>
 <p class="asked">Here you read the blygs and sites that you follow.</p>
 <p>Their new posts come to this page by themselves, and only you can see it. Your list is in your private repository on GitHub, so each browser needs a key to it, once.</p>
@@ -70,11 +72,11 @@ function html(settings) {
 </ol>
 <form id="key-form"><input id="key-value" type="password" aria-label="Key" placeholder="github_pat_…" autocomplete="off" spellcheck="false" required><button class="action main">Open</button></form>
 <details><summary>What the key can do</summary>
-<p>With it, one can read everything in ${name}, unpublished posts too, and start or stop its workflows, such as Follow and Publish. It cannot change your posts or open your other repositories. It stays in this browser, and is sent only to GitHub.</p>
+<p>With it, one can read everything in ${name}, unpublished posts too, and start or stop its workflows, such as Follow and Publish. It cannot change your posts or open your other repositories. To add a note, one also needs your fingerprint or screen lock. It stays in this browser, and is sent only to GitHub.</p>
 </details>
 </section>
 <div id="reading" hidden>
-<p class="views"><button id="all" type="button">Posts</button><button id="saved" type="button">Saved</button><button id="find" type="button">Follow</button></p>
+<p class="views"><button id="all" type="button">Posts</button><button id="saved" type="button">Saved</button><button id="find" type="button">Follow</button><button id="write" type="button">Write</button></p>
 <section id="ask" class="reading-tools" hidden>
 <div class="ask">
 <p class="asked">Follow <strong id="asked-host"></strong>?</p>
@@ -96,6 +98,23 @@ function html(settings) {
 <p><button id="forget" type="button" class="action">Remove the key from this browser</button></p>
 <p class="small">You can delete it for good in <a href="https://github.com/settings/personal-access-tokens" target="_blank" rel="noopener">your settings on GitHub</a>.</p>
 </details>
+</section>
+<section id="writing" class="reading-tools" hidden>
+<div id="passkey" hidden>
+<p>To write here, you need a <em>passkey</em>: your phone or computer then asks for your fingerprint, or its screen lock, for each note. Without it, GitHub refuses the note, even from someone who has the key of this page.</p>
+<ol>
+<li><button id="make-passkey" type="button" class="action">Make the passkey</button></li>
+<li id="line-step" hidden>Copy this line. <button id="copy-line" type="button" class="action">Copy</button><code id="line"></code></li>
+<li id="save-step" hidden><a href="https://github.com/${repository}/edit/main/settings.json" target="_blank" rel="noopener">Open settings.json on GitHub</a>, paste the line after the first <code>{</code>, and choose “Commit changes”.</li>
+<li id="done-step" hidden><button id="passkey-saved" type="button" class="action main">I have saved it</button></li>
+</ol>
+<p id="passkey-problem" class="problem" role="status"></p>
+</div>
+<form id="note" hidden>
+<textarea id="text" aria-label="Your note" placeholder="Write here" rows="7" required></textarea>
+<fieldset><legend>Also post to</legend><ul id="networks"></ul></fieldset>
+<p class="ends"><button id="draft" type="button" class="action">Save draft</button><button class="action main">Publish</button></p>
+</form>
 </section>
 <div id="only" class="only" hidden></div>
 <div id="posts"></div>
@@ -126,7 +145,12 @@ const manifest = ({ title }) => ({
 export async function readingFiles(settings) {
   const files = new Map();
   if (!settings.reading_page) return files;
-  for (const name of ["read.js", "clean.js", "read.css", "icon-192.png", "icon-512.png"]) {
+  // Flat here, so each finds the others beside it.
+  for (const name of SHARED) {
+    const text = await readFile(path.join(SITE, "../..", name), "utf8");
+    files.set(`${FOLDER}/${path.basename(name)}`, text.replace(/(?<=^import .* from ")[^"]*\/(?=[^/"]+";$)/gm, "./"));
+  }
+  for (const name of ["read.js", "clean.js", "write.js", "read.css", "icon-192.png", "icon-512.png"]) {
     files.set(`${FOLDER}/${name}`, await readFile(path.join(SITE, name)));
   }
   files.set(`${FOLDER}/index.html`, html(settings));

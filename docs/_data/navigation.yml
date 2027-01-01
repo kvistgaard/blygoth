@@ -9,6 +9,7 @@
   pages:
     - { title: On GitHub, file: github }
     - { title: In Obsidian, file: obsidian }
+    - { title: On your phone, file: phone }
     - { title: "Notes, threads, hoppers", file: notes-and-threads }
     - { title: "Links, quotes, pictures, AI", file: links-and-quotes }
     - { title: "Change, pin, withdraw", file: change }

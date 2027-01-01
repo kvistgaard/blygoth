@@ -255,8 +255,6 @@ module.exports = class extends Plugin {
   }
 };
 
-/** Ends a passage by AI that is blanked out: a sign that nobody types. */
-const PASSED = "\uE006";
 /** The list of pictures. */
 class Pictures extends EditorSuggest {
   onTrigger(cursor, editor, file) {
@@ -330,8 +328,6 @@ class Description extends Modal {
     this.editor.focus();
   }
 }
-
-const HEAD = /^---[ \t]*\r?\n([\s\S]*?\n)---[ \t]*\r?\n/;
 
 /** The title of a thread that is not published yet, as plain text, or null. */
 function threadTitle(text) {
@@ -571,7 +567,16 @@ function askClaude(request, onStep) {
   });
 }
 
-// What the networks get, by the rules of src/crosspost.
+// ---- src/crosspost/count.js
+
+// What the networks get of a text while it is being written: how much fits and
+// where a copy is cut. The Obsidian plugin and the page for writing on a phone
+// both count with this: after a change here, run `node scripts/obsidian.js`.
+
+/** The settings at the top of a post. */
+const HEAD = /^---[ \t]*\r?\n([\s\S]*?\n)---[ \t]*\r?\n/;
+/** Ends a passage by AI that is blanked out: a sign that nobody types. */
+const PASSED = "\uE006";
 
 const LABELS = { bluesky: "Bluesky", mastodon: "Mastodon", discord: "Discord", nostr: "Nostr", substack: "Substack", x: "X", linkedin: "LinkedIn" };
 const ANY_ID = "0".repeat(26);

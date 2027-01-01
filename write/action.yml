@@ -1,0 +1,37 @@
+name: blygoth write
+description: Save a note that was written on the reading page, and publish it if asked
+inputs:
+  name:
+    description: The name of its file, made of date and time
+    required: true
+  text:
+    description: The note
+    required: true
+  networks:
+    description: Networks for copies, with spaces between them
+    default: ""
+  state:
+    description: draft or publish
+    default: draft
+  approval:
+    description: The signature of the author's passkey
+    required: true
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      env:
+        NOTE_NAME: ${{ inputs.name }}
+        NOTE_TEXT: ${{ inputs.text }}
+        NOTE_NETWORKS: ${{ inputs.networks }}
+        NOTE_STATE: ${{ inputs.state }}
+        NOTE_APPROVAL: ${{ inputs.approval }}
+      run: node "$GITHUB_ACTION_PATH/../bin/blygoth.js" write
+    - shell: bash
+      run: bash "$GITHUB_ACTION_PATH/../scripts/save.sh" . posts "Add a note from the reading page"
+    # What a workflow pushes starts no other workflow.
+    - if: inputs.state == 'publish'
+      shell: bash
+      env:
+        GH_TOKEN: ${{ github.token }}
+      run: gh api -X POST "repos/$GITHUB_REPOSITORY/actions/workflows/publish.yml/dispatches" -f ref=main

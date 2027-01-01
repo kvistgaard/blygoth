@@ -52,3 +52,18 @@ article > .source { color: var(--ink); }
 .rows li > div { min-width: 0; overflow-wrap: anywhere; }
 .rows li > :last-child { flex: none; }
 .rows :is(.small, .problem) { display: block; }
+.reading-tools textarea {
+  flex: 1 0 100%; box-sizing: border-box; min-width: 0; padding: .6rem; border: 1px solid var(--rule); border-radius: 3px; resize: vertical; field-sizing: content; min-height: 11rem;
+  background: var(--paper); color: var(--ink); font: 1.25rem/1.5 var(--serif);
+}
+.reading-tools textarea:focus-visible { outline: 2px solid var(--ink-soft); outline-offset: 1px; }
+.reading-tools textarea:read-only { opacity: .6; }
+#writing { margin-top: 1rem; }
+#note fieldset { flex: 1 0 100%; margin: .6rem 0; padding: 0; border: 0; }
+#note legend { padding: 0; color: var(--ink-soft); }
+#note li { display: flex; align-items: center; justify-content: space-between; gap: 1rem; min-height: 44px; margin: 0; border-top: 1px solid var(--rule); }
+#note label { display: flex; align-items: center; flex: 1; gap: .8rem; min-height: 44px; }
+#note li input { flex: none; width: 20px; height: 20px; min-height: 0; margin: 0; accent-color: var(--ink); }
+#note .ends { display: flex; flex: 1 0 100%; justify-content: space-between; }
+#sent:empty { display: none; }
+#line { display: block; margin: .6rem 0; padding: .6rem; border: 1px solid var(--rule); border-radius: 3px; background: var(--paper-sunk); overflow-wrap: anywhere; font-size: .85rem; }

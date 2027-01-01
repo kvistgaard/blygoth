@@ -77,6 +77,7 @@ This file has everything in it:
   "x_limit": 280,
   "responses": true,
   "reading_page": "you/my-blyg",
+  "writing_key": "MFkwEwYHKoZIzj0…",
   "webmention": "https://webmention.io/you.github.io/webmention",
   "link_to_blygoth": true
 }
@@ -93,6 +94,7 @@ You need the first ones, up to `timezone`. The others are optional:
 | `x_limit` | How many characters your X account allows in one post, [280 or more](copies.md#x-with-a-paid-account) |
 | `responses` | `true` shows [responses](reading.md#responses-to-you) from other blygs under your posts |
 | `reading_page` | The repository with your posts. Switches the [reading page](reading.md) on. |
+| `writing_key` | With this, blygoth checks that a note [from your phone](phone.md) is approved by you. Your reading page writes this line for you. |
 | `webmention` | Where other sites can [tell you about responses](reading.md#hear-of-responses-from-other-sites) |
 | `link_to_blygoth` | `false` names blygoth at the foot of the page without a link |
 

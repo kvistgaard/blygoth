@@ -1,14 +1,17 @@
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
+import { createHash, generateKeyPairSync, sign } from "node:crypto";
 import { mkdir, mkdtemp, readFile, writeFile } from "node:fs/promises";
 import { createServer } from "node:http";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
+import { checkApproval } from "../src/publish/approval.js";
 import { publish } from "../src/publish/publish.js";
-import { parsePost, readSettings } from "../src/publish/sources.js";
+import { parsePost, readSettings, writeNote } from "../src/publish/sources.js";
 import { changeSaved, readSaved, refreshSaved } from "../src/reader/saved.js";
+import { challengeOf } from "../src/publish/note.js";
 import { heldItems } from "../src/publish/items.js";
 import { checkAll, follow, unfollow, writeTimeline } from "../src/reader/sync.js";
 import { createStore } from "../src/store.js";
@@ -111,6 +114,50 @@ test("saved posts stay after unfollowing, follow changes, and go when withdrawn"
   assert.deepEqual((await heldItems(store)).get(ID.a).map(({ version, source }) => [version, source]), [[2, "Other blyg"]]);
 });
 
+/** A passkey without a phone. `change` tampers with what it signs. */
+function passkey(origin = ME) {
+  const { publicKey, privateKey } = generateKeyPairSync("ec", { namedCurve: "P-256" });
+  const hash = (data) => createHash("sha256").update(data).digest();
+  return {
+    line: publicKey.export({ format: "der", type: "spki" }).toString("base64url"),
+    async approve(note, { flags = 5, site = origin, type = "webauthn.get" } = {}) {
+      const { hostname, origin: from } = new URL(site);
+      const data = Buffer.concat([hash(hostname), Buffer.from([flags, 0, 0, 0, 0])]);
+      const challenge = Buffer.from(await challengeOf({ ...note, networks: note.networks.split(" ") })).toString("base64url");
+      const client = Buffer.from(JSON.stringify({ type, challenge, origin: from, crossOrigin: false }));
+      const signature = sign("sha256", Buffer.concat([data, hash(client)]), privateKey);
+      return JSON.stringify({ data: data.toString("base64url"), client: client.toString("base64url"), signature: signature.toString("base64url") });
+    },
+  };
+}
+
+test("a note from the page becomes a file, once, and only with its author's approval", async () => {
+  const author = passkey();
+  const folder = await folderWith({ writing_key: author.line });
+  const at = { now: Date.parse("2027-01-01T13:33:00Z") };
+  const note = { name: "2027-01-01-143205", text: "---\r\nstate: withdrawn\r\n---\r\n$(rm) `x`", networks: "bluesky x", state: "publish" };
+  const approval = await author.approve(note);
+  const save = (change = {}, options = at) => writeNote(folder, { ...note, approval, ...change }, options);
+  for (const change of [{ approval: "" }, { approval: "null" }, { approval: "{}" }, { text: "Another" }, { state: "draft" }, { networks: "bluesky" }, { name: "2027-01-01-143206" },
+    { approval: await passkey().approve(note) }, { approval: await author.approve(note, { flags: 1 }) },
+    { approval: await author.approve(note, { site: "https://evil.example/" }) }, { approval: await author.approve(note, { type: "webauthn.create" }) }]) {
+    await assert.rejects(save(change), /was not saved/, JSON.stringify(change));
+  }
+  await assert.rejects(save({}, { now: Date.parse("2027-01-04T00:00:00Z") }), /too long ago/);
+  const file = await save();
+  const post = parsePost(null, await readFile(file, "utf8"));
+  assert.deepEqual([post.state, post.networks, post.body], ["publish", ["bluesky", "x"], "---\nstate: withdrawn\n---\n$(rm) `x`"]);
+  assert.equal(await save(), file);
+  const approved = async (change) => save({ ...change, approval: await author.approve({ ...note, ...change }) });
+  await assert.rejects(approved({ text: "Another" }), /EEXIST/);
+  for (const wrong of [{ name: "../settings" }, { state: "withdrawn" }, { networks: "myspace" }, { text: " " }]) {
+    await assert.rejects(approved({ name: "2027-01-01-143206", ...wrong }), { name: "PostError" });
+  }
+  const without = await folderWith({});
+  await assert.rejects(writeNote(without, { ...note, approval }, at), /no `writing_key`/);
+  await assert.rejects(readSettings(await folderWith({ writing_key: "abc" })), /writing_key/);
+});
+
 // In a browser, where there is one: `npm install playwright`, or a global one.
 const { chromium } = (() => {
   try { return createRequire(import.meta.url)("playwright"); } catch { return {}; }
@@ -137,7 +184,7 @@ test("the reading page in a browser", { skip: !chromium && "Playwright is not in
 
   const context = await browser.newContext();
   const github = {
-    dispatched: [], outcomes: [], runs: 0, saves: [], saved: null, dispatchStatus: 200,
+    notes: [], dispatched: [], outcomes: [], runs: 0, saves: [], saved: null, dispatchStatus: 200,
     timeline: {
       following: [{ key: "k1", type: "feed", title: "News", address: "https://news.example/rss", problem: null }],
       entries: [
@@ -177,6 +224,14 @@ test("the reading page in a browser", { skip: !chromium && "Playwright is not in
       return json({ workflow_run_id: "save" });
     }
     if (name === "actions/runs/save") return json({ status: "completed", conclusion: github.saves.length === 1 ? "cancelled" : "success" });
+    if (name === "contents/settings.json") return json({ origin: ME, copies: { x: "no link" }, x_limit: 280, writing_key: github.writingKey });
+    if (name === "actions/workflows/write.yml/dispatches") {
+      github.notes.push(request.postDataJSON().inputs);
+      return github.notes.length === 1 ? route.abort() : json({ workflow_run_id: "write" });
+    }
+    if (name === "actions/runs/write") return json({ status: "completed", conclusion: github.writing ?? "success", created_at: "2027-01-01T13:00:00Z" });
+    if (name === "actions/workflows/publish.yml/runs") return json({ workflow_runs: [{ id: "publish" }] });
+    if (name === "actions/runs/publish") return json({ status: "completed", conclusion: "success" });
     if (name.startsWith("actions/runs/")) {
       await github.hold?.promise;
       const conclusion = github.outcomes.shift() ?? "success";
@@ -336,6 +391,54 @@ test("the reading page in a browser", { skip: !chromium && "Playwright is not in
     assert.deepEqual(github.dispatched, [{ address: "https://shared.example/a" }]);
     assert.equal(await page.getByText("See why").getAttribute("href"), `https://github.com/${REPOSITORY}/actions/runs/${github.runs}`);
     await page.getByText("OK", { exact: true }).click();
+    await clean();
+  });
+
+  await t.test("sends a note once, also when the connection broke, and keeps one that was not saved", async () => {
+    const device = await context.newCDPSession(page);
+    await device.send("WebAuthn.enable");
+    const { authenticatorId } = await device.send("WebAuthn.addVirtualAuthenticator", { options: { protocol: "ctap2", transport: "internal", hasResidentKey: true, hasUserVerification: true, isUserVerified: true } });
+    await page.click("#write");
+    assert.equal(await page.locator("#posts").isVisible(), false);
+    await page.click("#make-passkey");
+    await page.getByText("Copy this line").waitFor();
+    assert.equal(await page.locator("#note").isVisible(), false);
+    await page.click("#passkey-saved");
+    await page.getByText("not in settings.json yet").waitFor();
+    github.writingKey = JSON.parse(`{${(await page.textContent("#line")).slice(0, -1)}}`).writing_key;
+    await page.click("#passkey-saved");
+    await page.fill("#text", "Hello from *here*");
+    await page.getByText("15 / 300").waitFor();
+    await page.getByLabel("Bluesky").check();
+    await page.getByRole("button", { name: "Publish" }).click();
+    await page.getByText("GitHub could not be reached").waitFor();
+    await page.reload();
+    await page.getByText("Your note is online.").waitFor();
+    assert.equal(github.notes.length, 2);
+    assert.deepEqual(github.notes[0], github.notes[1]);
+    // What the page sent is what the workflow accepts.
+    await checkApproval({ ...github.notes[0], networks: ["bluesky"] }, github.notes[0].approval, { settings: { origin: home, writing_key: github.writingKey } });
+    assert.match(github.notes[0].name, /^\d{4}-\d{2}-\d{2}-\d{6}$/);
+    assert.deepEqual([github.notes[0].text, github.notes[0].networks, github.notes[0].state], ["Hello from *here*", "bluesky", "publish"]);
+    await page.click("#write");
+    assert.equal(await page.inputValue("#text"), "");
+    assert.equal(await page.getByLabel("Bluesky").isChecked(), true);
+    await device.send("WebAuthn.setUserVerified", { authenticatorId, isUserVerified: false });
+    await page.fill("#text", "Refused");
+    await page.getByRole("button", { name: "Publish" }).click();
+    await page.getByText("Nothing was sent").waitFor();
+    assert.equal(github.notes.length, 2);
+    await device.send("WebAuthn.setUserVerified", { authenticatorId, isUserVerified: true });
+    github.writing = "failure";
+    await page.fill("#text", "Another");
+    await page.getByRole("button", { name: "Save draft" }).click();
+    await page.getByText("It is still here").waitFor();
+    assert.equal(await page.inputValue("#text"), "Another");
+    github.writing = "success";
+    await page.getByRole("button", { name: "Save draft" }).click();
+    await page.getByText("saved as a draft").waitFor();
+    assert.equal(github.notes.at(-1).state, "draft");
+    await page.click("#all");
     await clean();
   });
 

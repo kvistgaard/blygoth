@@ -2,6 +2,7 @@
 // nothing to show by itself: the posts are in a private repository on GitHub,
 // and the key for it is entered once and stays in this browser.
 import { cleaned, link, webAddress } from "./clean.js";
+import { createWriter } from "./write.js";
 
 const PER_PAGE = 30;
 const POLL = 4000;
@@ -21,6 +22,7 @@ let timeline = null;
 let saved = null;
 let onlySaved = false;
 let finding = false;
+let writing = false;
 /** The site whose posts are shown alone, by the key of its subscription. */
 let only = null;
 /** The site that was just agreed to, until the reader does something else. */
@@ -268,20 +270,23 @@ function showPosts() {
   $("posts").replaceChildren(...entries.slice(0, count).map(article));
   if (!entries.length) $("posts").append(make("p", null, onlySaved ? "You have not saved any posts yet." : "There are no posts yet."));
   const site = timeline.following?.find((followed) => followed.key === only);
-  $("only").hidden = finding || !site;
+  const isList = !finding && !writing;
+  $("only").hidden = !isList || !site;
   $("only").replaceChildren(...(site ? aboutSite(site) : []));
-  $("older").hidden = finding || entries.length <= count;
-  $("posts").hidden = finding;
+  $("older").hidden = !isList || entries.length <= count;
+  $("posts").hidden = !isList;
   $("following").hidden = !finding;
-  $("all").setAttribute("aria-pressed", !onlySaved && !finding);
-  $("saved").setAttribute("aria-pressed", onlySaved && !finding);
+  $("writing").hidden = !writing;
+  $("all").setAttribute("aria-pressed", !onlySaved && isList);
+  $("saved").setAttribute("aria-pressed", onlySaved && isList);
+  $("write").setAttribute("aria-pressed", writing);
   $("find").setAttribute("aria-pressed", finding);
   showSaved();
 }
 
 function choose(which) {
   onlySaved = which;
-  finding = false;
+  finding = writing = false;
   only = null;
   count = PER_PAGE;
   showPosts();
@@ -291,7 +296,7 @@ const isFollowed = (subscription) => Boolean(timeline.following?.some(({ key: fo
 
 function showOnly(subscription) {
   onlySaved = false;
-  finding = false;
+  finding = writing = false;
   only = subscription;
   count = PER_PAGE;
   showPosts();
@@ -306,6 +311,7 @@ const spelled = (address) => webAddress(address)?.replace(/^https?:\/\/(www\.)?/
 
 async function find() {
   finding = true;
+  writing = false;
   only = null;
   showPosts();
   if (directory) return;
@@ -510,6 +516,18 @@ const work = () => navigator.locks.request(`${JOBS}:work`, async () => {
   }
 });
 
+// Writing.
+
+const writer = createWriter({ repository: REPOSITORY, github, startWorkflow, outcomeOf, make, button, link, fail, hasKey: () => Boolean(key()), tries: TRIES });
+
+function write() {
+  finding = false;
+  writing = true;
+  only = null;
+  showPosts();
+  writer.open();
+}
+
 /** An address in what was typed or shared; Android puts it in the text. */
 function addressIn(...texts) {
   for (const text of texts) {
@@ -565,7 +583,7 @@ async function start() {
   if (!key()) return;
   try {
     await load();
-    await Promise.all([work(), sendWishes()]);
+    await Promise.all([work(), sendWishes(), writer.send()]);
   } catch (error) {
     fail(error);
   }
@@ -585,7 +603,7 @@ $("key-form").addEventListener("submit", async (event) => {
   try {
     await load();
     ask();
-    await Promise.all([work(), sendWishes()]);
+    await Promise.all([work(), sendWishes(), writer.send()]);
   } catch (error) {
     if (!timeline) localStorage.removeItem(KEY);
     fail(error);
@@ -604,6 +622,7 @@ $("no").addEventListener("click", () => answered(false));
 $("all").addEventListener("click", () => choose(false));
 $("saved").addEventListener("click", () => choose(true));
 $("find").addEventListener("click", find);
+$("write").addEventListener("click", write);
 $("reorder").addEventListener("click", () => {
   byActivity = !byActivity;
   showDirectory();
@@ -619,6 +638,7 @@ $("forget").addEventListener("click", () => {
   localStorage.removeItem(KEY);
   localStorage.removeItem(JOBS);
   localStorage.removeItem(WISHES);
+  writer.forget();
   showJobs();
   askForKey("The key is gone from this browser. To make it useless everywhere, delete it on GitHub too.");
 });
@@ -643,7 +663,7 @@ addEventListener("storage", (event) => {
 let left = Date.now();
 document.addEventListener("visibilitychange", () => {
   if (document.visibilityState === "hidden") left = Date.now();
-  else if (timeline && Date.now() - left > 10 * 60 * 1000) load().then(() => Promise.all([work(), sendWishes()])).catch(fail);
+  else if (timeline && Date.now() - left > 10 * 60 * 1000) load().then(() => Promise.all([work(), sendWishes(), writer.send()])).catch(fail);
 });
 
 // Inside another page, a click could be meant for something else.

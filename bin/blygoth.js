@@ -14,7 +14,7 @@ import { describeOwnBlyg } from "../src/mentions/verify.js";
 import { createFetcher } from "../src/net/fetch.js";
 import { publish, readPublished } from "../src/publish/publish.js";
 import { annotations, consoleLines, stateOfPosts, summary } from "../src/publish/report.js";
-import { readPosts, readSettings, startPost } from "../src/publish/sources.js";
+import { readPosts, readSettings, startPost, writeNote } from "../src/publish/sources.js";
 import { quietly } from "../src/quiet.js";
 import { changeSaved, refreshSaved } from "../src/reader/saved.js";
 import { checkAll, follow, subscriptions, unfollow, writeTimeline } from "../src/reader/sync.js";
@@ -34,6 +34,8 @@ const USAGE = `Usage:
   blygoth keys               make a key pair for phone alerts
   blygoth new [thread]       start a note, or a note that belongs to a thread
   blygoth new --thread       start a thread
+  blygoth write              save the note in NOTE_NAME, NOTE_TEXT, NOTE_NETWORKS and NOTE_STATE,
+                             if NOTE_APPROVAL shows that its author approved it
   blygoth publish            write what changed in the posts to BLYG_FOLDER
   blygoth share              send copies and mentions of posts that are online
 
@@ -159,6 +161,9 @@ async function main([command, ...names], env) {
     console.log(`PUSH_PUBLIC_KEY=${publicKey}\nPUSH_PRIVATE_KEY=${privateKey}`);
   } else if (command === "new") {
     console.log(await startPost(sourceOf(env), argument === "--thread" ? { kind: "thread" } : { thread: argument ?? null }));
+  } else if (command === "write") {
+    const { NOTE_NAME: name = "", NOTE_TEXT: text = "", NOTE_NETWORKS: networks = "", NOTE_STATE: state = "draft", NOTE_APPROVAL: approval = "" } = env;
+    console.log(await writeNote(sourceOf(env), { name, text, networks, state, approval }));
   } else if (command === "publish") {
     await publishNow(context);
   } else if (command === "share") {
