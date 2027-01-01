@@ -23,7 +23,7 @@ const NETWORKS = Object.keys(LABELS);
 const MOST_LISTED = 60;
 const SIGNS = {
   bold: ["Bold", "B"], italic: ["Italic", "I"], heading: ["Heading", "H"],
-  list: ["List"], quote: ["Quotation"], code: ["Code"], link: ["Link, or one of your posts"], picture: ["Picture"], undo: ["Undo"],
+  list: ["List"], quote: ["Quotation"], code: ["Code"], link: ["Link, or one of your posts (Ctrl+K)"], picture: ["Picture"], undo: ["Undo"],
 };
 
 /** Date and time here, as the name of a file. */
@@ -485,6 +485,14 @@ export function createWriter({ repository, github, startWorkflow, outcomeOf, mak
     $("panel").hidden = false;
   }
 
+  /** What a button does, or its keys. */
+  async function use(name) {
+    const ask = { link: askLink, picture: askPicture }[name];
+    if (!ask) return editor.run(name);
+    if (!library) openPanel(make("p", "small", "Opening your posts…"));
+    return await prepare() ? ask() : closePanel();
+  }
+
   /** One place for both kinds of links: an address, or some words of one's own post. */
   function askLink() {
     const input = make("input");
@@ -508,6 +516,10 @@ export function createWriter({ repository, github, startWorkflow, outcomeOf, mak
     }
     input.addEventListener("input", search);
     input.addEventListener("keydown", (event) => {
+      if (event.key === "Escape") {
+        closePanel();
+        editor.focus();
+      }
       if (event.key !== "Enter") return;
       event.preventDefault();
       results.querySelector("button")?.click();
@@ -745,7 +757,7 @@ export function createWriter({ repository, github, startWorkflow, outcomeOf, mak
     // Both at once: the second would only be asked for when the first is there.
     const [{ createEditor }] = await Promise.all([import("./editor.js"), import("./codemirror.js")]);
     editor = createEditor({
-      parent: $("editor"), nonce: "editor", onChange: onText, onPicture: async (file) => { if (await prepare()) takePicture(file); },
+      parent: $("editor"), nonce: "editor", onChange: onText, onLink: () => use("link"), onPicture: async (file) => { if (await prepare()) takePicture(file); },
       addressOf: async (name) => (await prepare() ? library.pictureAt(name) : null), titleOf: (name) => library?.named(name)?.caption ?? found(name)?.source,
       suggest: () => (library?.posts ?? []).filter(({ caption, state, file }) => caption && state !== "withdrawn" && file !== now().file),
     });
@@ -852,16 +864,11 @@ export function createWriter({ repository, github, startWorkflow, outcomeOf, mak
     const one = make("button", `tool ${name}`, letter ?? icon(name));
     one.type = "button";
     one.title = words;
-    one.setAttribute("aria-label", words);
+    one.setAttribute("aria-label", words.replace(/ \(.*/, ""));
     // The cursor, and the keyboard of a phone, stay where they are.
     one.addEventListener("pointerdown", (event) => event.preventDefault());
     one.addEventListener("mousedown", (event) => event.preventDefault());
-    one.addEventListener("click", async () => {
-      const ask = { link: askLink, picture: askPicture }[name];
-      if (!ask) return editor.run(name);
-      if (!library) openPanel(make("p", "small", "Opening your posts…"));
-      return await prepare() ? ask() : closePanel();
-    });
+    one.addEventListener("click", () => use(name));
     $("tools").append(one);
   }
   for (const name of ["live", "raw"]) $(name).addEventListener("click", () => look(name));

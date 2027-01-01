@@ -42,7 +42,7 @@ The top of the page says when your post is saved, and when it is online. This ta
 
 The buttons above the keyboard work on the words that you have chosen, or on the word at the cursor. Tap **H** again for a smaller heading, and the list again for numbers.
 
-Tap the link button to link to a page or to one of your own posts. Paste the address, or type some words of your post, and tap **Link**. **Quote** puts the whole post into your thread. You can also type `[[` in the text and choose a post.
+Tap the link button to link to a page or to one of your own posts. Paste the address, or type some words of your post, and tap **Link**. **Quote** puts the whole post into your thread. You can also type `[[` in the text and choose a post. On a computer, press Ctrl+K (on a Mac, ⌘K) instead of the button, and Enter to add the link.
 
 ### Add a picture
 

@@ -586,12 +586,17 @@ test("the reading page in a browser", { skip: !chromium && "Playwright is not in
     await page.click(".tool.link");
     await page.locator("#panel input").fill("fir");
     await page.locator("#panel").getByRole("button", { name: "Link" }).click();
-    await page.keyboard.type(" and ");
-    await page.click(".tool.link");
+    await page.keyboard.type(" and here");
+    await page.keyboard.press("Control+Shift+ArrowLeft");
+    // The keys do what the button does, and Escape goes back to the text.
+    await page.keyboard.press("Control+k");
+    await page.locator("#panel input").press("Escape");
+    assert.equal(await page.locator("#panel").isVisible(), false);
+    await page.keyboard.press("Control+k");
     await page.locator("#panel input").fill("example.org/a");
     await page.keyboard.press("Enter");
-    // The live view says the title; the text itself has the name of the file.
-    assert.equal(await text.innerText(), "See First and https://example.org/a");
+    // The live view says the title, but shows all of a link at the cursor; the text itself has the name of the file.
+    assert.equal(await text.innerText(), "See First and [here](https://example.org/a)");
     await page.click(".tool.picture");
     await page.locator("#panel input[type=file]").setInputFiles({ name: "x.gif", mimeType: "image/gif", buffer: GIF });
     await page.getByLabel("What does the picture show?").fill("A dot");
@@ -601,7 +606,7 @@ test("the reading page in a browser", { skip: !chromium && "Playwright is not in
     await page.click("#more summary");
     await page.getByLabel("In the hopper Graphs").check();
     await page.click("#raw");
-    assert.match((await text.innerText()).replace(/\n+/g, "\n"), /thread: "\[\[first\]\]"\nhoppers: \["Graphs"\]\n---\nSee \[\[first\]\] and https:\/\/example.org\/a\n!\[A dot\]\(\.\.\/pictures\/a-dot\.gif\)/);
+    assert.match((await text.innerText()).replace(/\n+/g, "\n"), /thread: "\[\[first\]\]"\nhoppers: \["Graphs"\]\n---\nSee \[\[first\]\] and \[here\]\(https:\/\/example.org\/a\)\n!\[A dot\]\(\.\.\/pictures\/a-dot\.gif\)/);
     await page.click("#preview");
     await page.locator("#shown img[src^=blob]").waitFor();
     assert.equal(await page.locator("#shown a").first().getAttribute("href"), new URL(`../t/${ID.b}/`, home).href);

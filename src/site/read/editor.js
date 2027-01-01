@@ -196,7 +196,7 @@ const untitled = EditorView.decorations.compute(["doc"], ({ doc }) => {
   return /^# ?$/.test(text) ? Decoration.set(Decoration.widget({ widget: new Words("Title", "ed-title"), side: 1 }).range(to)) : Decoration.none;
 });
 
-export function createEditor({ parent, nonce, suggest, titleOf, addressOf, onChange, onPicture }) {
+export function createEditor({ parent, nonce, suggest, titleOf, addressOf, onChange, onPicture, onLink }) {
   const view = new EditorView({ parent });
   const lock = new Compartment();
   const cutMarks = new Compartment();
@@ -257,6 +257,7 @@ export function createEditor({ parent, nonce, suggest, titleOf, addressOf, onCha
         untitled, autocompletion({ override: [posts], icons: false }),
         keymap.of([
           { key: "Mod-b", run: (target) => { COMMANDS.bold(target); return true; } }, { key: "Mod-i", run: (target) => { COMMANDS.italic(target); return true; } },
+          { key: "Mod-k", run: ({ state }) => { if (!state.readOnly) onLink(); return true; } },
           ...completionKeymap, { key: "Enter", run: nextLine }, ...defaultKeymap, ...historyKeymap,
         ]),
         ...(isLive ? [liveView({ titleOf, addressOf })] : []),
