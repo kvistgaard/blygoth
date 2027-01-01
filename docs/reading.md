@@ -38,12 +38,14 @@ If you don't find **RSS** on a site, click **Follow** in your bookmarks bar all 
 
 ### Read, save and respond
 
-Open your reading page. Under **Posts** are the new posts of all the sites that you follow. Click the name beside a post to see only the posts of that site, and **Posts** to see all of them again.
+Open your reading page. Under **Posts** are the new posts of all the sites that you follow. Click the name above a post to see only the posts of that site, and **Posts** to see all of them again.
 
-Beside each post are two icons:
+Under each post are these icons:
 
-- **The arrow** starts a response. It opens a new draft on GitHub that already quotes the post, or for a site that is not a blyg, names its address. Write your text, change `draft` to `publish` and click **Commit changes**.
-- **The bookmark** saves the post in a private list. Click **Saved** at the top to see it. Saved posts stay there when you no longer follow the site, but disappear if the author withdraws them.
+- **The arrow** starts a response. If you [prepared writing on the page](phone.md#prepare-it), it opens there. Otherwise, a new draft opens on GitHub that already quotes the post, or for a site that is not a blyg, names its address. Write your text, change `draft` to `publish` and click **Commit changes**.
+- **The quotation marks** quote the post in one of your threads. You see them under the posts of blygs, once you prepared writing on the page.
+- **The bookmark** saves the post in a private list. Click **Saved** to see it. Saved posts stay there when you no longer follow the site, but disappear if the author withdraws them.
+- **The square with an arrow** opens the original.
 
 ### Find blygs
 
@@ -51,7 +53,7 @@ On your reading page, open **Follow**. Under **Find blygs** are the blygs that a
 
 ### Stop following
 
-On your reading page, open **Follow**. Under **You follow**, click the name of the site, then **Stop following**, and then **Yes, stop**. Its posts leave your reading page, except those that you saved.
+On your reading page, open **Follow**. Under **You follow**, click **Following** beside the name of the site. Click again to follow it after all. Its posts leave your reading page, except those that you saved.
 
 ### Prepare your reading page
 

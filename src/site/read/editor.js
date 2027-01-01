@@ -190,6 +190,12 @@ function nextLine(view) {
  * `suggest()` gives the posts as `{ name, caption }`, `titleOf(name)` the words
  * for one, `addressOf(name)` a picture; `onPicture` gets a file that is pasted or dropped.
  */
+/** Says where the title of a new thread goes. */
+const untitled = EditorView.decorations.compute(["doc"], ({ doc }) => {
+  const { text, to } = doc.line(1);
+  return /^# ?$/.test(text) ? Decoration.set(Decoration.widget({ widget: new Words("Title", "ed-title"), side: 1 }).range(to)) : Decoration.none;
+});
+
 export function createEditor({ parent, nonce, suggest, titleOf, addressOf, onChange, onPicture }) {
   const view = new EditorView({ parent });
   const lock = new Compartment();
@@ -248,7 +254,7 @@ export function createEditor({ parent, nonce, suggest, titleOf, addressOf, onCha
       view.setState(EditorState.create({ doc: text, extensions: [
         EditorView.cspNonce.of(nonce), history(), markdown, EditorView.lineWrapping, placeholder(words), events, cutMarks.of([]), lock.of(EditorState.readOnly.of(isLocked)),
         EditorView.contentAttributes.of({ "aria-label": "Your text", autocapitalize: "sentences", autocorrect: "on", spellcheck: "true" }),
-        autocompletion({ override: [posts], icons: false }),
+        untitled, autocompletion({ override: [posts], icons: false }),
         keymap.of([
           { key: "Mod-b", run: (target) => { COMMANDS.bold(target); return true; } }, { key: "Mod-i", run: (target) => { COMMANDS.italic(target); return true; } },
           ...completionKeymap, { key: "Enter", run: nextLine }, ...defaultKeymap, ...historyKeymap,

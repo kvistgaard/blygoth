@@ -55,7 +55,7 @@ Only a thread can quote. A note can link to a post, as above.
 You read a post on somebody's blyg and want to quote it in yours.
 
 1. [Follow the blyg](reading.md#follow-a-site), if you don't follow it yet. Blygoth can quote only what it has collected.
-2. On your reading page, find the post and click the arrow beside it. A new draft opens on GitHub, with the quote already in it.
+2. On your reading page, find the post and click the arrow under it. A new draft opens on GitHub, with the quote already in it. If you [prepared writing on the page](phone.md#prepare-it), it opens there.
 3. Write your text, change `draft` to `publish` and click **Commit changes**.
 
 To put the quote into a thread that you have begun, write the `id` of the post in the brackets instead. It is the long word of 26 letters and digits in the address of the post.

@@ -5,6 +5,7 @@
 // saved. A post is its whole file here, as in any other editor; what one
 // chooses on the page only changes the settings at its top.
 import { LABELS, copiesOf } from "./count.js";
+import { icon } from "./icons.js";
 import { challengeOf } from "./note.js";
 import { partsOf, withSetting } from "./post.js";
 import { USUAL_COPIES, styleOf } from "./rules.js";
@@ -18,14 +19,11 @@ const PICTURE_SIDE = 1400;
 /** GitHub keeps the parts of a picture for five days. */
 const PARTS_LAST = 4 * 24 * 60 * 60 * 1000;
 const NETWORKS = Object.keys(LABELS);
+/** More are found with the search. */
+const MOST_LISTED = 60;
 const SIGNS = {
   bold: ["Bold", "B"], italic: ["Italic", "I"], heading: ["Heading", "H"],
-  list: ["List", "M9 6h11M9 12h11M9 18h11M4.5 6h.01M4.5 12h.01M4.5 18h.01"],
-  quote: ["Quotation", "M5 5v14M10 7h10M10 12h10M10 17h6"],
-  code: ["Code", "m8 7-5 5 5 5M16 7l5 5-5 5"],
-  link: ["Link, or one of your posts", "M10 14a4 4 0 0 0 6 .4l3-3a4 4 0 0 0-5.7-5.7l-1.5 1.5M14 10a4 4 0 0 0-6-.4l-3 3a4 4 0 0 0 5.7 5.7l1.5-1.5"],
-  picture: ["Picture", "M4 5h16v14H4zM4 16l5-5 4 4 3-3 4 4M15 9h.01"],
-  undo: ["Undo", "M9 6 4 11l5 5M4 11h10a5 5 0 0 1 0 10h-3"],
+  list: ["List"], quote: ["Quotation"], code: ["Code"], link: ["Link, or one of your posts"], picture: ["Picture"], undo: ["Undo"],
 };
 
 /** Date and time here, as the name of a file. */
@@ -83,7 +81,14 @@ async function smallEnough(file) {
   return { type, data: btoa(signs), sha256: [...hash].map((byte) => byte.toString(16).padStart(2, "0")).join("") };
 }
 
-export function createWriter({ repository, github, startWorkflow, outcomeOf, make, button, link, icon, fail, hasKey, found, tries: most }) {
+/** Words of a post as they go into the Markdown: its signs in them are only signs. */
+const quotation = (lines) => lines.map((line) => `> ${line.replace(/[\\`*_[\]<>~&|]/g, "\\$&").replace(/^(#+|[-+]|\d+(?=[.)]))(?=.?\s)/, (start) => (/\d/.test(start) ? `${start}\\` : `\\${start}`))}`).join("\n>\n");
+
+/**
+ * `goWriting`, `leave`, `openSheet` and `closeSheet` are the page's ways from
+ * one screen to another, and `onChange` tells it that what is written changed.
+ */
+export function createWriter({ repository, github, startWorkflow, outcomeOf, make, button, link, fail, hasKey, found, tries: most, goWriting, leave, openSheet, closeSheet, onChange }) {
   const NOTE = `blygoth-note:${repository}`;
   const PICTURE = `blygoth-picture:${repository}:`;
   let settings = null;
@@ -132,13 +137,18 @@ export function createWriter({ repository, github, startWorkflow, outcomeOf, mak
     const { works } = read();
     const others = works.filter((other) => other.key !== work.key && isChanged(other));
     change({ works: [work, ...others], current: work.key });
-    $("shelf").hidden = true;
-    $("open").setAttribute("aria-expanded", "false");
     if (view === "preview") view = "live";
     closePanel();
     fillEditor();
   }
   const begin = () => turnTo(blank(read().networks));
+  /** What was begun and not sent; otherwise something new. */
+  const goOn = () => {
+    const { works, current } = read();
+    const begun = works.find(({ key, file }) => key === current && !file) ?? works.find((work) => !work.file && isChanged(work));
+    if (!begun) begin();
+    else if (begun.key !== current || view === "preview") turnTo(begun);
+  };
   const workOn = (post) => {
     const source = post.source.replace(/^\uFEFF/, "").replace(/\r\n?/g, "\n");
     return { key: post.file, file: post.file, base: post.sha, source, from: source, hasReturns: post.source.includes("\r\n") };
@@ -146,6 +156,7 @@ export function createWriter({ repository, github, startWorkflow, outcomeOf, mak
   function open(post) {
     const kept = read().works.find(({ file }) => file === post.file);
     turnTo(kept && isChanged(kept) ? kept : workOn(post));
+    goWriting();
   }
 
   // The editor.
@@ -202,7 +213,7 @@ export function createWriter({ repository, github, startWorkflow, outcomeOf, mak
     style.setAttribute("aria-label", `What ${LABELS[network]} gets`);
     style.addEventListener("change", () => set(network, style.value || null));
     const count = make("span", "small count");
-    return [network, { box, style, count, row: make("li", null, make("label", null, box, LABELS[network]), style, count) }];
+    return [network, { box, style, count, row: make("li", null, make("label", null, box, icon(network), make("span", null, LABELS[network])), style, count, icon("tick")) }];
   }));
   $("networks").append(...[...rows.values()].map(({ row }) => row));
 
@@ -217,9 +228,10 @@ export function createWriter({ repository, github, startWorkflow, outcomeOf, mak
     for (const [network, { box, style, count, row }] of rows) {
       const isChosen = Boolean(post?.networks.includes(network));
       row.hidden = !offered.includes(network) && !isChosen;
+      row.classList.toggle("off", !isChosen);
       if (post) box.checked = isChosen;
       const copy = counts.get(LABELS[network]);
-      count.textContent = copy?.says ?? "";
+      count.textContent = isChosen ? copy?.says ?? "" : "";
       // Discord's line names its channels, so there the choice is the one for all networks.
       style.hidden = !isChosen || network === "discord" || !settings;
       if (!style.hidden) {
@@ -336,10 +348,13 @@ export function createWriter({ repository, github, startWorkflow, outcomeOf, mak
 
   function show() {
     showState();
+    onChange();
     if (!library) return;
     const state = read();
     const work = now();
     const { post, problem } = understood(work);
+    showShelf();
+    $("new").hidden = !isChanged(work);
     for (const name of ["live", "raw", "preview"]) $(name).setAttribute("aria-pressed", view === name);
     $("editor").hidden = $("tools").hidden = view === "preview";
     $("shown").hidden = view !== "preview";
@@ -353,7 +368,8 @@ export function createWriter({ repository, github, startWorkflow, outcomeOf, mak
     $("draft").hidden = Boolean(library.posts.find(({ file }) => file === work.file)?.published);
     $("draft").disabled = isBusy || !isChanged(work);
     $("publish").disabled = isBusy || !hasText(work) || (Boolean(work.file) && !isChanged(work) && post?.state === "publish");
-    $("publish").textContent = $("draft").hidden ? "Publish the change" : "Publish";
+    $("publish").querySelector("span").textContent = $("draft").hidden ? "Publish the change" : "Publish";
+    $("next").disabled = $("publish").disabled && $("draft").disabled;
     for (const element of $("note").querySelectorAll("fieldset input, fieldset select, #place, #extras :is(input, button), .tools button")) element.disabled = isLocked(state);
   }
 
@@ -371,8 +387,10 @@ export function createWriter({ repository, github, startWorkflow, outcomeOf, mak
 
   // The posts that can be opened.
 
+  const captionFor = (work) => (library ? library.captionOf(partsOf(work.source).text) : partsOf(work.source).text.replace(/[#*_>![\]]/g, "").trim().slice(0, 60)) || "Without text";
+
   function showShelf() {
-    const { works, current } = read();
+    $("shelf").hidden = false;
     const wanted = $("search").value.trim().toLowerCase();
     const row = (words, about, action) => {
       const name = button(words, action);
@@ -380,14 +398,20 @@ export function createWriter({ repository, github, startWorkflow, outcomeOf, mak
       return make("li", null, make("div", null, name, make("span", "small", about)));
     };
     const fits = (text) => !wanted || text.toLowerCase().includes(wanted);
-    const begun = works.filter((work) => work.key !== current && isChanged(work) && fits(work.source));
+    const begun = read().works.filter((work) => isChanged(work) && fits(work.source));
     const keys = new Set(begun.map(({ key }) => key));
     const posts = library.posts.filter((post) => post.state !== "withdrawn" && !keys.has(post.file) && fits(`${post.source} ${post.file}`));
     const isDraft = ({ published }) => !published;
+    const drafts = posts.filter(isDraft);
+    const online = posts.filter((post) => !isDraft(post));
+    const heading = (words, list) => (list.length ? [make("li", "part", words)] : []);
     $("found").replaceChildren(
-      ...begun.map((work) => row(library.captionOf(partsOf(work.source).text) ?? "Without text", "Not sent yet", () => turnTo(work))),
-      ...[...posts.filter(isDraft), ...posts.filter((post) => !isDraft(post))].slice(0, 60).map((post) =>
-        row(post.caption ?? post.name, post.problem ? "It has a problem" : isDraft(post) ? "Draft" : `${post.kind === "thread" ? "Thread" : "Note"}, ${new Date(post.published.created).toLocaleDateString("en-GB", { dateStyle: "medium" })}`, () => open(post))),
+      ...heading("Not finished", begun),
+      ...begun.map((work) => row(captionFor(work), "Not sent yet", () => { turnTo(work); goWriting(); })),
+      ...heading("Drafts", drafts),
+      ...drafts.slice(0, MOST_LISTED).map((post) => row(post.caption ?? post.name, post.problem ? "It has a problem" : "Draft", () => open(post))),
+      ...heading("Online", online),
+      ...online.slice(0, MOST_LISTED).map((post) => row(post.caption ?? post.name, `${post.kind === "thread" ? "Thread" : "Note"}, ${new Date(post.published.created).toLocaleDateString("en-GB", { dateStyle: "medium" })}`, () => open(post))),
     );
     if (!$("found").children.length) $("found").append(make("li", null, "Nothing found."));
   }
@@ -606,8 +630,10 @@ export function createWriter({ repository, github, startWorkflow, outcomeOf, mak
     const { sending, pictures } = read();
     const work = now();
     if (sending || !hasText(work)) return;
-    const source = withSetting(work.source, "state", state);
-    const tell = (words) => { change({ told: { words } }); $("sent").scrollIntoView({ block: "center" }); };
+    const parts = partsOf(work.source);
+    // A thread can go without a title, but then it has no empty one.
+    const source = withSetting(parts.head + parts.text.replace(/^\s*#[ \t]*(?:\n\s*|$)/, ""), "state", state);
+    const tell = (words) => { change({ told: { words } }); closeSheet(); };
     if (state === "publish") {
       // Better now than after some minutes.
       try {
@@ -630,7 +656,7 @@ export function createWriter({ repository, github, startWorkflow, outcomeOf, mak
       return tell(error.name === "NotAllowedError" ? "Nothing was sent, because you did not approve it, or this device has no passkey for it." : `Nothing was sent: ${error.message}`);
     }
     change({ told: null, sending: { key: work.key, post, approval } });
-    $("sent").scrollIntoView({ block: "center" });
+    leave();
     send();
     return undefined;
   }
@@ -654,18 +680,21 @@ export function createWriter({ repository, github, startWorkflow, outcomeOf, mak
     settings.origin = new URL("../", location.href).href;
     const { writing_key: isReady } = settings;
     $("passkey").hidden = Boolean(isReady);
-    if (!isReady) return;
+    $("own-message").textContent = isReady ? "" : "To write and change your posts here, first tap Write and prepare it.";
+    if (!isReady) return void ($("opening").hidden = true);
     await openPosts();
+    $("opening").hidden = true;
     $("note").hidden = false;
-    if (!editor) {
+    if (editor) show(); // with the cursor where it is
+    else {
       const { createEditor } = await import("./editor.js");
       editor = createEditor({
         parent: $("editor"), nonce: "editor", onChange: onText, onPicture: takePicture,
-        addressOf: (name) => library.pictureAt(name), titleOf: (name) => library.named(name)?.caption,
+        addressOf: (name) => library.pictureAt(name), titleOf: (name) => library.named(name)?.caption ?? found(name)?.source,
         suggest: () => library.posts.filter(({ caption, state, file }) => caption && state !== "withdrawn" && file !== now().file),
       });
+      fillEditor();
     }
-    fillEditor();
   }
 
   $("make-passkey").addEventListener("click", async () => {
@@ -690,8 +719,8 @@ export function createWriter({ repository, github, startWorkflow, outcomeOf, mak
       else fail(error);
     }
   });
-  for (const [name, [words, sign]] of Object.entries(SIGNS)) {
-    const one = make("button", `tool ${name}`, sign.length > 1 ? icon(sign) : sign);
+  for (const [name, [words, letter]] of Object.entries(SIGNS)) {
+    const one = make("button", `tool ${name}`, letter ?? icon(name));
     one.type = "button";
     one.title = words;
     one.setAttribute("aria-label", words);
@@ -703,43 +732,85 @@ export function createWriter({ repository, github, startWorkflow, outcomeOf, mak
   }
   for (const name of ["live", "raw", "preview"]) $(name).addEventListener("click", () => look(name));
   $("new").addEventListener("click", begin);
-  $("open").addEventListener("click", () => {
-    $("shelf").hidden = !$("shelf").hidden;
-    $("open").setAttribute("aria-expanded", !$("shelf").hidden);
-    if (!$("shelf").hidden) showShelf();
-  });
+  $("next").addEventListener("click", () => { document.activeElement?.blur(); openSheet("sheet"); });
   $("search").addEventListener("input", showShelf);
   $("place").addEventListener("change", choosePlace);
   $("draft").addEventListener("click", () => start("draft"));
   $("publish").addEventListener("click", () => start("publish"));
   // Enter in a field is not a wish to publish.
   $("note").addEventListener("submit", (event) => event.preventDefault());
-  addEventListener("storage", (event) => { if (event.key === NOTE) fillEditor(); });
+  addEventListener("storage", (event) => { if (event.key === NOTE) { fillEditor(); onChange(); } });
   showState();
 
-  return {
-    send,
-    async open() {
+  /** Reads everything again, as it may have been changed elsewhere. The first time, the page waits for it. */
+  const prepare = async () => {
+    try {
+      const reading = readSettings();
+      if (library) reading.catch(fail);
+      else await reading;
+    } catch (error) {
+      fail(error);
+    }
+    return Boolean(library);
+  };
+
+  /** Puts a post on the page; words that Publish would not find in the quoted post are not quoted alone. */
+  function beginQuote(work, { id, lines }, place) {
+    view = "live";
+    const withWords = (chosen) => ({ ...work, source: place(chosen ? `![[${id}]]\n${quotation(chosen)}` : `![[${id}]]`) });
+    let next = withWords(lines);
+    if (lines) {
       try {
-        await readSettings();
+        library.show(library.read(`---\nstate: draft\n---\n![[${id}]]\n${quotation(lines)}`, null));
       } catch (error) {
-        fail(error);
+        if (error.name !== "PostError") throw error;
+        next = withWords(null);
+        change({ told: { words: "These words cannot be quoted alone, so the whole post is quoted." } });
       }
-    },
-    /** Begins a response to a post in the reader; `answers` is its id or its address. */
-    async respond({ answers, isQuoted }) {
-      await this.open();
-      if (!library) return;
+    }
+    turnTo(next);
+  }
+
+  return {
+    send, prepare,
+    async open() { if (await prepare()) goOn(); },
+    /** The texts that were begun here and not sent. */
+    unfinished: () => read().works.filter(isChanged).map((work) => ({
+      words: captionFor(work),
+      async open() { goWriting(); if (await prepare()) turnTo(work); },
+    })),
+    /** The author's own threads, for a quote. */
+    threads: () => library.posts.filter(({ kind, title, state }) => kind === "thread" && title && state !== "withdrawn"),
+    /** Begins a response to a post in the reader. `id` is null for the entry of a feed, and `lines` are the chosen words. */
+    async respond({ id, address, lines }) {
+      if (!await prepare()) return;
       const post = blank(read().networks);
-      turnTo({ ...post, source: `${withSetting(post.source, "answers", answers)}${isQuoted ? `![[${answers}]]\n\n` : ""}` });
+      const head = withSetting(post.source, "answers", id ?? address);
+      if (id) beginQuote(post, { id, lines }, (block) => `${head}${block}\n\n`);
+      else turnTo({ ...post, source: `${head}${lines ? `${quotation(lines)}\n\n` : ""}` });
       editor.toEnd();
+    },
+    /** Quotes a post at the end of one of the author's threads, or in a new one. */
+    async quote({ id, lines, thread }) {
+      if (!await prepare()) return;
+      if (thread) {
+        const kept = read().works.find(({ file }) => file === thread.file);
+        const work = kept && isChanged(kept) ? kept : workOn(thread);
+        beginQuote(work, { id, lines }, (block) => `${work.source.trimEnd()}\n\n${block}\n\n`);
+        editor.toEnd();
+      } else {
+        const post = blank(read().networks);
+        beginQuote(post, { id, lines }, (block) => `${post.source}# \n\n${block}\n\n`);
+        editor.toEnd(1);
+      }
     },
     forget() {
       const ours = Object.keys(localStorage).filter((name) => name === NOTE || name.startsWith(PICTURE));
       for (const name of ours) localStorage.removeItem(name);
       editor = library = null;
       for (const name of ["editor", "shown", "found", "panel"]) $(name).replaceChildren();
-      $("note").hidden = true;
+      $("note").hidden = $("shelf").hidden = true;
+      $("opening").hidden = false;
       showState();
     },
   };

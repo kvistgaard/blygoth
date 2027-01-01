@@ -1,12 +1,14 @@
 // The files of the page on which the owner reads what they follow. They say
 // nothing about the owner's reading: the page gets that from the repository,
 // with a key that only the owner has.
+import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { escapeHtml } from "./html.js";
 import { GENERATOR } from "./feed.js";
 import { DIRECTORY } from "../mentions/watch.js";
+import { faviconOf } from "./pages.js";
 
 const SITE = path.join(path.dirname(fileURLToPath(import.meta.url)), "../site/read");
 export const FOLDER = "read";
@@ -36,15 +38,18 @@ function html(settings) {
   const repository = escapeHtml(settings.reading_page);
   const name = escapeHtml(settings.reading_page.split("/")[1]);
   const title = escapeHtml(settings.title);
+  const favicon = faviconOf(settings);
   return `<!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
 <meta http-equiv="Content-Security-Policy" content="${POLICY}">
 <meta name="referrer" content="no-referrer">
 <meta name="robots" content="noindex">
-<title>Reading – ${title}</title>
+<title>blygoth – ${title}</title>
+<meta name="theme-color" media="(prefers-color-scheme: light)" content="#fffff8">
+<meta name="theme-color" media="(prefers-color-scheme: dark)" content="#151515">
 <meta name="generator" content="${GENERATOR}">
 <link rel="manifest" href="app.webmanifest">
 <link rel="icon" href="icon-192.png">
@@ -53,19 +58,23 @@ function html(settings) {
 <script src="../theme.js"></script>
 <script src="read.js" type="module"></script>
 </head>
-<body>
+<body class="app" data-screen="posts">
 <div class="blyg">
-<header class="blyg-header bare"></header>
-<div class="masthead"><div class="masthead-text">
-<h1 class="site-name">Reading</h1>
-<p class="back"><a href="../">${title}</a></p>
-</div></div>
-<main data-repository="${repository}" data-directory="${DIRECTORY}">
+<nav id="bar" aria-label="blygoth" hidden>
+<span class="logo" data-icon="logo"></span>
+<button id="all" type="button" data-icon="posts"><span>Posts</span></button>
+<button id="saved" type="button" data-icon="saved"><span>Saved</span></button>
+<button id="find" type="button" data-icon="follow"><span>Follow</span></button>
+<button id="mine" type="button" data-icon="mine"${favicon ? ` data-favicon="../${favicon}"` : ""}><span>${title}</span></button>
+<button id="write" type="button" data-icon="write" aria-label="Write"><span>Write</span></button>
+</nav>
+<main data-repository="${repository}" data-directory="${DIRECTORY}" data-version="VERSION">
+<h1 class="logo" data-icon="logo" aria-label="blygoth"></h1>
 <noscript><p>This page needs scripts.</p></noscript>
 <div id="ready" hidden>
 <div class="notes"><p id="message" role="status"></p><ul id="jobs" aria-live="polite"></ul><p id="sent" role="status"></p></div>
 <section id="key" class="reading-tools" hidden>
-<p class="asked">Here you read the blygs and sites that you follow.</p>
+<p class="asked">Here you read the blygs and sites that you follow, and write your own.</p>
 <p>Their new posts come to this page by themselves, and only you can see it. Your list is in your private repository on GitHub, so each browser needs a key to it, once.</p>
 <p id="waiting" hidden></p>
 <ol>
@@ -79,7 +88,7 @@ function html(settings) {
 </details>
 </section>
 <div id="reading" hidden>
-<p class="views"><button id="all" type="button">Posts</button><button id="saved" type="button">Saved</button><button id="find" type="button">Follow</button><button id="write" type="button">Write</button></p>
+<div id="install" hidden><span class="tile" data-icon="logo"></span><p>Put blygoth on your home screen</p><button id="install-yes" type="button" class="pill main">Install</button><button id="install-no" type="button" class="icon" data-icon="close" aria-label="Not now"></button></div>
 <section id="ask" class="reading-tools" hidden>
 <div class="ask">
 <p class="asked">Follow <strong id="asked-host"></strong>?</p>
@@ -88,21 +97,28 @@ function html(settings) {
 </div>
 </section>
 <section id="following" class="reading-tools" hidden>
-<form id="follow-form"><input id="address" type="text" inputmode="url" aria-label="Address of a site, a blyg or an RSS feed" placeholder="Address of a site, blyg or feed" autocomplete="off" autocapitalize="off" spellcheck="false" required><button class="action main">Follow</button></form>
-<p class="small on-computer">Or stay on the site: drag this to your bookmarks bar, and click it there. <a id="bookmark" class="bookmark" href="${escapeHtml(bookmarkFor(new URL(`${FOLDER}/`, settings.origin).href))}">Follow</a></p>
-<p class="small on-phone">Or stay on the site: Share, then blygoth. For this, first open this page in Chrome on Android, and choose “Add to home screen” and “Install” in its menu.</p>
+<form id="follow-form"><span data-icon="follow"></span><input id="address" type="text" inputmode="url" enterkeyhint="go" aria-label="Address of a site, a blyg or an RSS feed" placeholder="Address of a site or blyg" autocomplete="off" autocapitalize="off" spellcheck="false" required><button class="pill main">Follow</button></form>
 <h2>You follow</h2>
 <ul id="followed" class="rows"></ul>
 <h2>Find blygs</h2>
 <p>From the list at <a href="https://blygger.com/" target="_blank" rel="noopener">blygger.com</a>, <span id="order">those added last first</span>. Click a name to look at a blyg.</p>
-<p><button id="reorder" type="button" class="action">Most active first</button></p>
+<p><button id="reorder" type="button" class="pill">Most active first</button></p>
 <ul id="blygs" class="rows"></ul>
+<p class="small on-computer">To follow a site while you are on it, drag this to your bookmarks bar, and click it there. <a id="bookmark" class="bookmark" href="${escapeHtml(bookmarkFor(new URL(`${FOLDER}/`, settings.origin).href))}">Follow</a></p>
+<p class="small on-phone">If you installed blygoth with Chrome on Android, you can also follow a site with Share.</p>
+</section>
+<section id="own" class="reading-tools" hidden>
+<h2 class="title"><a href="../">${title}</a></h2>
+<p id="own-message" class="small" role="status"></p>
+<div id="shelf" hidden><input id="search" type="search" aria-label="Search your posts" placeholder="Search your posts" autocomplete="off"><ul id="found" class="rows"></ul></div>
 <details><summary>The key in this browser</summary>
-<p><button id="forget" type="button" class="action">Remove the key from this browser</button></p>
+<p><button id="forget" type="button" class="pill">Remove the key from this browser</button></p>
 <p class="small">You can delete it for good in <a href="https://github.com/settings/personal-access-tokens" target="_blank" rel="noopener">your settings on GitHub</a>.</p>
 </details>
+<div class="foot"></div>
 </section>
 <section id="writing" class="reading-tools" hidden>
+<p id="opening" class="small">Opening…</p>
 <div id="passkey" hidden>
 <p>To write here, you need a <em>passkey</em>: your phone or computer then asks for your fingerprint, or its screen lock, for each post. Without it, GitHub refuses the post, even from someone who has the key of this page.</p>
 <ol>
@@ -114,27 +130,32 @@ function html(settings) {
 <p id="passkey-problem" class="problem" role="status"></p>
 </div>
 <form id="note" hidden>
-<div class="bar"><button id="new" type="button">New</button><button id="open" type="button" aria-expanded="false" aria-controls="shelf">Open</button>
-<span class="modes" role="group" aria-label="View"><button id="live" type="button">Live</button><button id="raw" type="button">Raw</button><button id="preview" type="button">Preview</button></span></div>
-<div id="shelf" hidden><input id="search" type="search" aria-label="Search your posts" placeholder="Search your posts" autocomplete="off"><ul id="found" class="rows"></ul></div>
+<div class="top"><button type="button" class="icon back" data-icon="back" aria-label="Back"></button>
+<p class="where"><select id="place" aria-label="Where it belongs"></select><button id="new" type="button" hidden>New</button></p>
+<span class="modes" role="group" aria-label="View"><button id="live" type="button">Live</button><button id="raw" type="button">Raw</button><button id="preview" type="button">Preview</button></span>
+<button id="next" type="button" class="pill main">Next</button></div>
 <p id="about" class="small"></p>
-<select id="place" aria-label="Where it belongs"></select>
 <div id="tools" class="tools" role="toolbar" aria-label="Formatting"></div>
 <div id="panel" class="ask" hidden></div>
 <div id="editor"></div>
 <div id="shown" hidden></div>
+<div class="shade"></div>
+<div id="sheet" class="sheet" tabindex="-1">
 <fieldset><legend>Also post to</legend><ul id="networks"></ul></fieldset>
-<details id="more"><summary>More</summary><div id="extras"></div></details>
-<p class="ends"><button id="draft" type="button" class="action">Save draft</button><button id="publish" type="button" class="action main">Publish</button></p>
+<details id="more"><summary data-icon="down">Hoppers, pin and more</summary><div id="extras"></div></details>
+<p class="ends"><button id="draft" type="button" class="pill">Save draft</button><button id="publish" type="button" class="pill main" data-icon="finger"><span>Publish</span></button></p>
+</div>
 </form>
 </section>
-<div id="only" class="only" hidden></div>
+<div id="only" hidden></div>
 <div id="posts"></div>
-<p><button id="older" type="button" class="action" hidden>Older posts</button></p>
+<p><button id="older" type="button" class="pill" hidden>Older posts</button></p>
 </div>
 </div>
 </main>
-<div class="foot"></div>
+<aside id="margin" hidden><h2>You follow</h2><ul id="followed-names"></ul><div id="unfinished" hidden><h2>Not finished</h2><ul></ul></div></aside>
+<div class="shade"></div>
+<div id="quoting" class="sheet" role="dialog" aria-label="Quote in" tabindex="-1"><h2>Quote in</h2><ul></ul></div>
 </div>
 </body>
 </html>
@@ -143,7 +164,7 @@ function html(settings) {
 
 /** Lets a phone install the page, and offer it when something is shared. */
 const manifest = ({ title }) => ({
-  id: "./", name: `Reading – ${title}`, short_name: "blygoth", start_url: "./", scope: "./", display: "standalone",
+  id: "./", name: `blygoth – ${title}`, short_name: "blygoth", start_url: "./", scope: "./", display: "standalone",
   background_color: "#fffff8", theme_color: "#fffff8",
   icons: [
     { src: "icon-192.png", sizes: "192x192", type: "image/png" },
@@ -160,12 +181,22 @@ export async function readingFiles(settings) {
   // Flat here, so each finds the others beside it.
   for (const name of SHARED) {
     const text = await readFile(path.join(SITE, "../..", name), "utf8");
-    files.set(`${FOLDER}/${path.basename(name)}`, text.replace(/(?<=^import .* from ")[^"]*\/(?=[^/"]+";$)/gm, "./"));
+    files.set(path.basename(name), text.replace(/(?<=^import .* from ")[^"]*\/(?=[^/"]+";$)/gm, "./"));
   }
-  for (const name of ["read.js", "clean.js", "write.js", "editor.js", "library.js", "read.css", "icon-192.png", "icon-512.png"]) {
-    files.set(`${FOLDER}/${name}`, await readFile(path.join(SITE, name)));
+  for (const name of ["read.js", "clean.js", "icons.js", "write.js", "editor.js", "library.js", "read.css"]) files.set(name, await readFile(path.join(SITE, name), "utf8"));
+  files.set("index.html", html(settings));
+
+  // An installed page stays open for days, and a browser keeps files for some
+  // minutes. So all parts carry the version in their address: they always fit
+  // together, and the page can find out that there is a newer one.
+  const look = await Promise.all(["style.css", "theme.js"].map((name) => readFile(path.join(SITE, "..", name), "utf8")));
+  const version = createHash("sha256").update(JSON.stringify([...files, look])).digest("hex").slice(0, 12);
+  for (const [name, text] of files) {
+    if (name.endsWith(".js")) files.set(name, text.replace(/(?<=\bfrom "\.\/[^"]+|import\("\.\/[^"]+)(?=")/gm, `?v=${version}`));
   }
-  files.set(`${FOLDER}/index.html`, html(settings));
-  files.set(`${FOLDER}/app.webmanifest`, `${JSON.stringify(manifest(settings), null, 2)}\n`);
-  return files;
+  files.set("index.html", files.get("index.html").replace("VERSION", version).replace(/(?<=(?:href|src)="[^":]+\.(?:js|css))(?=")/g, `?v=${version}`));
+
+  for (const name of ["icon-192.png", "icon-512.png"]) files.set(name, await readFile(path.join(SITE, name)));
+  files.set("app.webmanifest", `${JSON.stringify(manifest(settings), null, 2)}\n`);
+  return new Map([...files].map(([name, content]) => [`${FOLDER}/${name}`, content]));
 }

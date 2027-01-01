@@ -20,12 +20,13 @@ Blygoth then opens like any other app.
 
 ## Write a post
 
-1. Open your reading page, and tap **Write**.
+1. Open your reading page, and tap the button with the pen. On a computer it says **Write**.
 2. Above the text, choose what it is: a note on its own, a thread, or a note in one of your threads.
 3. Write your text. What you write stays in this browser until you send it, so you can stop and go on later.
-4. Under **Also post to**, tick the networks that get it too.
-5. Tap **Publish**, or **Save draft** to finish it later.
-6. Give your fingerprint.
+4. On a phone, tap **Next**. On a computer, everything is beside the text.
+5. Under **Also post to**, tap the networks that get it too.
+6. Tap **Publish**, or **Save draft** to finish it later.
+7. Give your fingerprint.
 
 The top of the page says when your post is saved, and when it is online. This takes a few minutes, and you can close the page.
 
@@ -39,7 +40,7 @@ The top of the page says when your post is saved, and when it is online. This ta
 
 ### Format, link and quote
 
-The buttons above the text work on the words that you have chosen, or on the word at the cursor. Tap **H** again for a smaller heading, and the list again for numbers.
+The buttons above the keyboard work on the words that you have chosen, or on the word at the cursor. Tap **H** again for a smaller heading, and the list again for numbers.
 
 Tap the link button to link to a page or to one of your own posts. Paste the address, or type some words of your post, and tap **Link**. **Quote** puts the whole post into your thread. You can also type `[[` in the text and choose a post.
 
@@ -55,27 +56,32 @@ The page makes a large photo smaller, and leaves out where it was taken. Each pi
 
 ### Choose what each network gets
 
-You see the networks that you have [connected](networks.md). The numbers say how much of each network's room your text takes. Below a network that you ticked, choose [what it gets](copies.md): what fits and the link, all of it in a thread, only the title and the link, or all of it without the link. In the text, ✂ shows where it is cut.
+You see the networks that you have [connected](networks.md). The numbers say how much of each network's room your text takes. Below the name of a network that you chose, choose [what it gets](copies.md): what fits and the link, all of it in a thread, only the title and the link, or all of it without the link. In the text, ✂ shows where it is cut.
 
 ## Change a post
 
-1. Tap **Open**. Your drafts come first, and then what is online.
+1. Tap the name of your blyg. Your drafts come first, and then what is online.
 2. Choose the post, and change it.
-3. Tap **Publish the change**, and give your fingerprint.
+3. Tap **Next**, then **Publish the change**, and give your fingerprint.
 
-Under **More**, you can say what changed, pin the version, put the post into a [hopper](notes-and-threads.md#hoppers), or [withdraw it](change.md).
+Under **Hoppers, pin and more**, you can say what changed, pin the version, put the post into a [hopper](notes-and-threads.md#hoppers), or [withdraw it](change.md).
 
 If you changed the post somewhere else in the meantime, the page says so and asks which text you want to keep.
 
-## Respond to a post
+## Respond to a post, or quote it
 
-Under a post in your reader, tap the arrow. Write opens with the post quoted, and you add your words below it. A post from an RSS feed can't be quoted, so your response links to it.
+- **Respond:** under a post in your reader, tap the arrow. A new text opens with the post quoted, and you add your words below it. Your post says that it responds to the other one.
+- **Quote:** tap the quotation marks, and choose a new thread or one of your own. The quote goes to its end.
+
+To quote only some words, select them first. Then tap one of the two icons.
+
+A post from an RSS feed can't be quoted, so there you can only respond, with a link to it.
 
 ## Prepare it
 
 You do this once. You need a [reading page](reading.md#prepare-your-reading-page) first.
 
-1. On your phone, open your reading page and tap **Write**.
+1. On your phone, open your reading page and tap the button with the pen.
 2. Tap **Make the passkey**, and give your fingerprint. A *passkey* is a key that your phone keeps and uses only after your fingerprint or screen lock.
 3. A line appears that begins with `"writing_key"`. Tap **Copy**.
 4. Tap **Open settings.json on GitHub**. Sign in to GitHub if it asks.

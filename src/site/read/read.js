@@ -2,6 +2,7 @@
 // nothing to show by itself: the posts are in a private repository on GitHub,
 // and the key for it is entered once and stays in this browser.
 import { cleaned, link, webAddress } from "./clean.js";
+import { icon } from "./icons.js";
 import { createWriter } from "./write.js";
 
 const PER_PAGE = 30;
@@ -11,22 +12,25 @@ const TRIES = 5;
 const FEED_HTML_LIMIT = 20_000;
 
 const $ = (id) => document.getElementById(id);
-const { repository: REPOSITORY, directory: DIRECTORY } = document.querySelector("main").dataset;
+const { repository: REPOSITORY, directory: DIRECTORY, version: VERSION } = document.querySelector("main").dataset;
 const KEY = `blygoth-key:${REPOSITORY}`;
 const JOBS = `blygoth-jobs:${REPOSITORY}`;
+const INSTALL = "blygoth-install";
 const WISHES = `blygoth-saves:${REPOSITORY}`;
 /** The most posts that one run saves; what GitHub takes as input has a limit. */
 const SAVED_AT_ONCE = 100;
 
 let timeline = null;
 let saved = null;
-let onlySaved = false;
-let finding = false;
-let writing = false;
+/** What is on the page: a screen, the site whose posts are shown alone (by the key of its subscription), and an open sheet. */
+const HOME = { screen: "posts", only: null, sheet: null };
+let at = HOME;
 /** Whether the passkey is there, so that a response can be written here. */
 let canWrite = false;
-/** The site whose posts are shown alone, by the key of its subscription. */
-let only = null;
+/** Sites that one stopped following since the page was opened, to follow them again. */
+const stopped = new Map();
+/** Whole posts that were opened, by reference. */
+const wholes = new Map();
 /** The site that was just agreed to, until the reader does something else. */
 let arriving = null;
 let directory = null;
@@ -91,11 +95,20 @@ function button(words, action) {
 
 const days = new Intl.DateTimeFormat("en-GB", { dateStyle: "medium" });
 const day = (iso) => days.format(new Date(iso)).replace("Sept", "Sep");
+/** As short as in other apps; the exact time is in its title. */
+function ago(iso) {
+  const minutes = Math.max(0, (Date.now() - new Date(iso)) / 60_000);
+  if (minutes < 1) return "now";
+  if (minutes < 60) return `${Math.floor(minutes)} min`;
+  if (minutes < 24 * 60) return `${Math.floor(minutes / 60)} h`;
+  return minutes < 7 * 24 * 60 ? `${Math.floor(minutes / 60 / 24)} d` : day(iso);
+}
 const hours = new Intl.DateTimeFormat("en-GB", { timeStyle: "short" });
 function time(iso) {
   const at = new Date(iso);
   // Three letters for every month: "Sept" is the only one with four.
-  const element = make("time", null, `${days.format(at).replace("Sept", "Sep")}, ${hours.format(at)}`);
+  const element = make("time", null, ago(iso));
+  element.title = `${day(iso)}, ${hours.format(at)}`;
   element.dateTime = iso;
   return element;
 }
@@ -128,24 +141,45 @@ function responseTo(post) {
   return `https://github.com/${REPOSITORY}/new/main/posts?${`${query}`.replaceAll("+", "%20")}`;
 }
 
-const SVG = "http://www.w3.org/2000/svg";
-function icon(shape) {
-  const element = document.createElementNS(SVG, "svg");
-  element.setAttribute("viewBox", "0 0 24 24");
-  element.setAttribute("aria-hidden", "true");
-  const path = document.createElementNS(SVG, "path");
-  path.setAttribute("d", shape);
-  element.append(path);
+function iconButton(name, words, action) {
+  const element = make("button", "icon", icon(name));
+  element.type = "button";
+  element.title = words;
+  element.setAttribute("aria-label", words);
+  element.addEventListener("click", action);
   return element;
 }
 
-function respondIcon(address) {
-  const element = link(address, icon("M9 6 4 11l5 5M4 11h10a6 6 0 0 1 6 6v2"));
+function iconLink(name, words, address) {
+  const element = link(address, icon(name));
   element.className = "icon";
-  element.title = "Respond";
-  element.setAttribute("aria-label", "Respond");
+  element.title = words;
+  element.setAttribute("aria-label", words);
   return element;
 }
+
+// Words that one chose in a post, to respond to them or to quote them alone.
+
+let chosen = null;
+/** The choice when the finger went down: the click itself may end it. */
+let picked = null;
+document.addEventListener("selectionchange", () => {
+  const selection = getSelection();
+  const range = selection.rangeCount && !selection.isCollapsed ? selection.getRangeAt(0) : null;
+  const around = range && (range.commonAncestorContainer.closest ? range.commonAncestorContainer : range.commonAncestorContainer.parentElement);
+  const box = around?.closest("#posts .item-content");
+  const lines = box ? `${selection}`.split(/\n+/).map((line) => line.replace(/\s+/g, " ").trim()).filter(Boolean) : [];
+  const article = lines.length ? box.closest("article") : null;
+  chosen = article && { article, lines };
+  for (const other of document.querySelectorAll("article.chosen")) if (other !== article) other.classList.remove("chosen");
+  article?.classList.add("chosen");
+});
+document.addEventListener("pointerdown", () => { picked = chosen; }, { capture: true, passive: true });
+const linesIn = (article) => {
+  const lines = (picked ?? chosen)?.article === article ? (picked ?? chosen).lines : null;
+  getSelection().removeAllRanges();
+  return lines;
+};
 
 // Saved posts. The Save workflow keeps the list, so the key need not write.
 
@@ -153,17 +187,15 @@ const referenceOf = ({ subscription, id }) => `${subscription}/${id}`;
 const isStored = (reference) => saved.some((entry) => referenceOf(entry) === reference);
 
 function saveIcon(reference) {
-  const element = make("button", "icon save", icon("M7 4h10v16l-5-4-5 4z"));
-  element.type = "button";
-  element.dataset.reference = reference;
-  element.setAttribute("aria-label", "Save");
-  element.addEventListener("click", () => {
+  const element = iconButton("saved", "Save", () => {
     const wishes = readWishes();
     const wanted = !(wishes[reference] ?? isStored(reference));
     delete wishes[reference]; // the last one saved comes last
     saveWishes({ ...wishes, [reference]: wanted });
     sendWishes();
   });
+  element.classList.add("save");
+  element.dataset.reference = reference;
   return element;
 }
 
@@ -181,8 +213,8 @@ function showSaved() {
 
 /** What the page lists now; a post that was just saved is there at once. */
 function listed() {
-  if (only) return timeline.entries.filter(({ subscription }) => subscription === only);
-  if (!onlySaved) return timeline.entries;
+  if (at.only) return timeline.entries.filter(({ subscription }) => subscription === at.only);
+  if (at.screen !== "saved") return timeline.entries;
   const wishes = readWishes();
   const coming = timeline.entries.filter((entry) => wishes[referenceOf(entry)] && !isStored(referenceOf(entry)));
   return [...coming, ...saved.filter((entry) => wishes[referenceOf(entry)] !== false)];
@@ -227,9 +259,21 @@ const sendWishes = () => navigator.locks.request(`${WISHES}:work`, async () => {
 function article(entry) {
   // An address from a feed can be anything.
   const post = { ...entry, link: webAddress(entry.link) };
-  const element = make("article", "thread");
+  const reference = referenceOf(post);
+  const element = make("article", "post");
+  const source = make("p", "source");
+  if (isFollowed(post.subscription) && post.subscription !== at.only) {
+    const name = make("button", "name", post.source);
+    name.type = "button";
+    name.title = `Only the posts of ${post.source}`;
+    name.addEventListener("click", () => showOnly(post.subscription));
+    source.append(name);
+  } else source.append(make("span", "name", post.source));
+  // A blyg has one author.
+  if (post.kind === "entry" && post.author && post.author !== post.source) source.append(" · ", post.author);
+  source.append(" · ", time(post.at));
   const short = content(post);
-  element.append(short);
+  element.append(source, short);
   if (post.html === undefined) {
     let whole = null;
     const toggle = button("Read on", async () => {
@@ -240,7 +284,11 @@ function article(entry) {
       } else {
         toggle.disabled = true;
         try {
-          whole ??= content(post, await stored(`${onlySaved && isStored(referenceOf(post)) ? "saved" : "items"}/${referenceOf(post)}`));
+          if (!whole) {
+            const item = await stored(`${at.screen === "saved" && isStored(reference) ? "saved" : "items"}/${reference}`);
+            wholes.set(post.id, item.content_html);
+            whole = content(post, item);
+          }
           short.replaceWith(whole);
           toggle.textContent = "Show less";
         } catch (error) {
@@ -250,68 +298,131 @@ function article(entry) {
       }
       (whole?.isConnected ? whole : short).append(line);
     });
+    toggle.className = "more";
     const line = make("p", null, toggle);
     short.append(line);
   }
-  if (isFollowed(post.subscription) && post.subscription !== only) {
-    const name = make("button", "name", post.source);
-    name.type = "button";
-    name.title = `Only the posts of ${post.source}`;
-    name.addEventListener("click", () => showOnly(post.subscription));
-    element.append(make("p", "source", name));
-  } else element.append(make("p", "source", post.source));
-  if (post.author && post.author !== post.source) element.append(make("p", null, post.author));
-  element.append(make("p", null, time(post.at)));
-  if (post.link) element.append(make("p", null, link(post.link, "Open the original")));
+  const isEntry = post.kind === "entry";
   const response = responseTo(post);
-  const respond = response && respondIcon(response);
-  respond?.addEventListener("click", (event) => {
-    // On GitHub only until writing here is prepared.
-    if (!canWrite) return;
-    event.preventDefault();
-    goWriting();
-    writer.respond({ answers: post.kind === "entry" ? post.link : post.id, isQuoted: post.kind !== "entry" });
-  });
-  element.append(make("p", "icons", ...(respond ? [respond] : []), saveIcon(referenceOf(post))));
+  const icons = make("p", "icons");
+  if (response) {
+    const respond = iconLink("respond", "Respond", response);
+    respond.addEventListener("click", (event) => {
+      // On GitHub only until writing here is prepared.
+      if (!canWrite) return;
+      event.preventDefault();
+      const lines = linesIn(element);
+      goWriting();
+      writer.respond({ id: isEntry ? null : post.id, address: post.link, lines }).catch(fail);
+    });
+    icons.append(respond);
+  }
+  // Only a post of a blyg can be quoted.
+  if (!isEntry) {
+    const quote = iconButton("cite", "Quote", () => askThread({ id: post.id, lines: linesIn(element) }));
+    quote.classList.add("quote");
+    icons.append(quote);
+  }
+  icons.append(saveIcon(reference), ...(post.link ? [iconLink("open", "Open the original", post.link)] : []), make("span", "hint", "only these words"));
+  element.append(icons);
   return element;
 }
 
+// The screens. Each is a step in the history of the browser, so the phone's
+// own way back works as in any app.
+
+const nameOf = ({ screen, only }) => `${screen}/${only ?? ""}`;
+const places = new Map();
+/** What #posts shows, so that it stays as it was when one comes back to it. */
+let drawn = null;
+
 function showPosts() {
+  if (!timeline) return;
   const entries = listed();
+  drawn = nameOf(at);
   $("posts").replaceChildren(...entries.slice(0, count).map(article));
-  if (!entries.length) $("posts").append(make("p", null, onlySaved ? "You have not saved any posts yet." : "There are no posts yet."));
-  const site = timeline.following?.find((followed) => followed.key === only);
-  const isList = !finding && !writing;
-  $("only").hidden = !isList || !site;
+  if (!entries.length) $("posts").append(make("p", "small", at.screen === "saved" ? "You have not saved any posts yet." : "There are no posts yet."));
+  $("older").hidden = entries.length <= count;
+  const site = at.only && siteOf(at.only);
   $("only").replaceChildren(...(site ? aboutSite(site) : []));
-  $("older").hidden = !isList || entries.length <= count;
-  $("posts").hidden = !isList;
-  $("following").hidden = !finding;
-  $("writing").hidden = !writing;
-  $("all").setAttribute("aria-pressed", !onlySaved && isList);
-  $("saved").setAttribute("aria-pressed", onlySaved && isList);
-  $("write").setAttribute("aria-pressed", writing);
-  $("find").setAttribute("aria-pressed", finding);
   showSaved();
 }
 
-function choose(which) {
-  onlySaved = which;
-  finding = writing = false;
-  only = null;
-  count = PER_PAGE;
-  showPosts();
+function draw() {
+  const { screen, only, sheet } = at;
+  const isList = screen === "posts" || screen === "saved";
+  document.body.dataset.screen = screen;
+  document.body.toggleAttribute("data-only", Boolean(only));
+  if (isList && drawn !== nameOf(at)) {
+    count = PER_PAGE;
+    showPosts();
+  }
+  $("posts").hidden = $("older").parentElement.hidden = !isList;
+  $("only").hidden = !isList || !only;
+  $("following").hidden = screen !== "follow";
+  $("own").hidden = screen !== "mine";
+  $("writing").hidden = screen !== "write";
+  for (const [id, name] of Object.entries({ all: "posts", saved: "saved", find: "follow", mine: "mine", write: "write" })) $(id).setAttribute("aria-pressed", screen === name && !only);
+  for (const element of document.querySelectorAll(".sheet")) element.classList.toggle("open", element.id === sheet);
 }
 
-const isFollowed = (subscription) => Boolean(timeline.following?.some(({ key: followed }) => followed === subscription));
+function show(next) {
+  places.set(nameOf(at), scrollY);
+  const isSame = nameOf(next) === nameOf(at);
+  at = next;
+  draw();
+  return isSame;
+}
 
+function go(screen, only = null) {
+  const next = { screen, only, sheet: null };
+  if (nameOf(next) !== nameOf(at)) history.pushState(next, "");
+  show(next);
+  scrollTo(0, 0);
+}
+
+/** Back to where one was before the present screen. */
+const leave = () => history.go(at.sheet ? -2 : -1);
+function openSheet(id) {
+  history.pushState({ ...at, sheet: id }, "");
+  show({ ...at, sheet: id });
+  $(id).focus({ preventScroll: true });
+}
+const closeSheet = () => { if (at.sheet) history.back(); };
+history.scrollRestoration = "manual";
+addEventListener("popstate", ({ state }) => {
+  if (!show(state?.screen ? state : HOME)) scrollTo(0, places.get(nameOf(at)) ?? 0);
+  if (at.screen === "follow") find();
+});
+
+const isFollowed = (subscription) => Boolean(timeline.following?.some(({ key: followed }) => followed === subscription));
+const siteOf = (subscription) => timeline.following?.find((followed) => followed.key === subscription) ?? stopped.get(subscription);
+
+/** Shows a site's posts alone, also when its first ones have just come. */
 function showOnly(subscription) {
-  onlySaved = false;
-  finding = writing = false;
-  only = subscription;
-  count = PER_PAGE;
-  showPosts();
-  $("reading").scrollIntoView();
+  drawn = null;
+  go("posts", subscription);
+}
+
+/** One of the author's threads for a quote, or a new one. */
+async function askThread(quote) {
+  const list = $("quoting").querySelector("ul");
+  list.replaceChildren(make("li", "small", "Opening…"));
+  openSheet("quoting");
+  if (!await writer.prepare()) return closeSheet();
+  const choice = (words, thread, ...sign) => {
+    const one = button("", () => {
+      // The screen for writing takes the place of the sheet.
+      history.replaceState({ screen: "write", only: null, sheet: null }, "");
+      show(history.state);
+      scrollTo(0, 0);
+      writer.quote({ ...quote, thread }).catch(fail);
+    });
+    one.className = "row";
+    one.append(...sign, words);
+    return make("li", null, one);
+  };
+  list.replaceChildren(choice("A new thread", null, icon("write")), ...writer.threads().map((thread) => choice(thread.title, thread)));
 }
 
 // Blygs to follow, from the directory of Blygger. The idea is Discover in
@@ -321,10 +432,6 @@ function showOnly(subscription) {
 const spelled = (address) => webAddress(address)?.replace(/^https?:\/\/(www\.)?/i, "").replace(/\/+$/, "").toLowerCase();
 
 async function find() {
-  finding = true;
-  writing = false;
-  only = null;
-  showPosts();
   if (directory) return;
   $("blygs").replaceChildren(make("li", null, "Opening the list…"));
   try {
@@ -341,7 +448,6 @@ async function find() {
 
 function showDirectory() {
   if (!directory || !timeline) return;
-  const followed = new Set((timeline.following ?? []).map(({ address }) => spelled(address)));
   const jobs = new Map(readJobs().map((job) => [job.address, job]));
   // The list itself has the most active first.
   const added = ({ listedAt }) => Date.parse(listedAt) || 0;
@@ -355,49 +461,74 @@ function showDirectory() {
     if (Date.parse(activity?.lastPost)) about.append("Last post: ", day(activity.lastPost));
     const words = make("div", null, link(origin, name), about);
     const job = jobs.get(origin);
-    if (followed.has(spelled(origin)) || followed.has(spelled(feed))) return make("li", null, words, make("span", "small", "You follow it"));
-    if (job && !job.state) return make("li", null, words, make("span", "small", "Adding…"));
+    const known = (timeline.following ?? []).find(({ address }) => [spelled(origin), spelled(feed)].includes(spelled(address)));
     if (job?.state && job.state !== "done") about.append(make("span", "problem", "It could not be added. The reason is at the top of the page."));
-    const follow = button("Follow", () => {
-      saveJobs(readJobs().filter((old) => old.address !== origin));
-      addJob({ address: origin, name });
-    });
-    follow.setAttribute("aria-label", `Follow ${name}`);
+    const follow = followButton({ key: known?.key, address: known?.address ?? origin, title: name });
     return make("li", null, words, follow);
   }));
+}
+
+/** One tap follows a site, or stops that. It says at once how things will be, as GitHub needs half a minute. */
+function followButton({ key: subscription, address, title }) {
+  const isIts = (job) => (job.unfollow ? job.unfollow === subscription : spelled(job.address) === spelled(address));
+  const last = readJobs().findLast((job) => !job.state && isIts(job));
+  const isOn = last ? !last.unfollow : Boolean(subscription && isFollowed(subscription));
+  const element = button(isOn ? "Following" : "Follow", () => {
+    saveJobs(readJobs().filter((job) => !job.state || !isIts(job)));
+    if (isOn) {
+      stopped.set(subscription, siteOf(subscription));
+      addJob({ unfollow: subscription, name: title });
+    } else addJob({ address, name: title });
+  });
+  element.className = isOn ? "pill" : "pill main";
+  if (isOn) element.prepend(icon("tick"));
+  element.setAttribute("aria-label", `${isOn ? "Following" : "Follow"} ${title}`);
+  element.title = isOn ? "Click to stop following. Its posts leave this page, except those that you saved." : "";
+  element.disabled = Boolean(last && isOn);
+  return element;
 }
 
 /** What stands above the posts of one site. */
 function aboutSite(followed) {
   const address = webAddress(followed.address);
-  const stop = button("Stop following", () => {
-    const sure = button("Yes, stop", () => {
-      question.replaceWith(stop);
-      addJob({ unfollow: followed.key, name: followed.title });
-    });
-    const no = button("No", () => { question.replaceWith(stop); stop.focus(); });
-    const question = make("span", null, "Its posts leave this page. ", sure, " ", no);
-    stop.replaceWith(question);
-    no.focus();
-  });
-  return [make("h2", null, address ? link(address, followed.title) : followed.title), stop,
+  const back = iconButton("back", "Back", () => history.back());
+  back.classList.add("back");
+  return [back, make("h2", "title", followed.title),
+    ...(address ? [make("p", "small", link(address, address.replace(/^https?:\/\/(www\.)?/, "").replace(/\/$/, "")))] : []), followButton(followed),
     ...(followed.problem ? [make("p", "problem", `The last check failed: ${followed.problem}`)] : [])];
 }
 
+const byTitle = (a, b) => a.title.localeCompare(b.title);
 function showFollowed() {
-  const following = timeline.following ?? [];
-  $("followed").replaceChildren(...following.map((followed) => {
+  if (!timeline) return;
+  const following = [...timeline.following ?? []].sort(byTitle);
+  const nameButton = (followed) => {
     const name = make("button", "name", followed.title);
     name.type = "button";
     name.addEventListener("click", () => showOnly(followed.key));
+    return name;
+  };
+  const rows = [...following, ...[...stopped.values()].filter((site) => !isFollowed(site.key))].sort(byTitle);
+  $("followed").replaceChildren(...rows.map((followed) => {
     // The newest come first.
     const last = timeline.entries.find(({ subscription }) => subscription === followed.key);
-    const about = make("span", "small", last ? "Last post: " : "No posts yet", ...(last ? [day(last.at)] : []));
-    const words = make("div", null, name, about);
+    const words = make("div", null, nameButton(followed), ...(last ? [make("span", "small", `Last post: ${day(last.at)}`)] : []));
     if (followed.problem) words.append(make("span", "problem", "The last check failed."));
-    return make("li", null, words);
+    return make("li", null, words, followButton(followed));
   }));
-  if (!following.length) $("followed").append(make("li", null, "Nothing yet."));
+  if (!rows.length) $("followed").append(make("li", null, "Nothing yet."));
+  $("followed-names").replaceChildren(...following.map((followed) => make("li", null, nameButton(followed))));
+}
+
+function showUnfinished() {
+  const texts = writer.unfinished();
+  $("unfinished").hidden = !texts.length;
+  $("unfinished").querySelector("ul").replaceChildren(...texts.map(({ words, open }) => {
+    const name = make("button", "name", words);
+    name.type = "button";
+    name.addEventListener("click", () => open().catch(fail));
+    return make("li", null, name);
+  }));
 }
 
 async function load() {
@@ -405,18 +536,20 @@ async function load() {
   const isSame = JSON.stringify(newest) === JSON.stringify(timeline);
   const isFirst = !timeline;
   timeline = newest;
-  if (only && !isFollowed(only)) only = null;
-  if (isFirst) github("contents/settings.json", { raw: true }).then(({ writing_key: line }) => { canWrite = Boolean(line); }, () => {});
+  if (at.only && !siteOf(at.only)) go("posts");
+  if (isFirst) github("contents/settings.json", { raw: true }).then(({ writing_key: line }) => { canWrite = Boolean(line); document.body.classList.toggle("can-write", canWrite); }, () => {});
   tell("");
   $("key").hidden = true;
-  $("reading").hidden = false;
+  $("reading").hidden = $("bar").hidden = $("margin").hidden = false;
   // Drawing the page again would close the post that is being read.
   $("waiting").hidden = true;
   if (isSame) return showSaved();
   showPosts();
+  draw();
   showFollowed();
   showDirectory();
-  if (isFirst && !timeline.following?.length) find();
+  showUnfinished();
+  if (isFirst && !timeline.following?.length) goFollowing();
 }
 
 // Messages and mistakes.
@@ -425,8 +558,13 @@ const tell = (words) => { $("message").textContent = words; };
 
 function askForKey(words) {
   tell(words);
-  $("reading").hidden = true;
+  $("reading").hidden = $("bar").hidden = $("margin").hidden = true;
   $("ask").hidden = true;
+  at = HOME;
+  drawn = null;
+  stopped.clear();
+  wholes.clear();
+  draw();
   $("posts").replaceChildren();
   $("followed").replaceChildren();
   timeline = null;
@@ -454,19 +592,23 @@ function addJob(job) {
 }
 
 function showJobs() {
-  $("jobs").replaceChildren(...readJobs().map((job) => {
+  // What one stopped following says so itself, unless it did not work.
+  $("jobs").replaceChildren(...readJobs().filter((job) => !job.unfollow || job.state === "failed" || job.state === "nothing").map((job) => {
     const words = {
-      done: job.unfollow ? `You no longer follow ${job.name}.` : `You follow ${job.name}.`,
-      nothing: `No blyg or feed could be added from ${job.name}. `,
+      done: `You follow ${job.name}.`,
+      nothing: job.unfollow ? `${job.name} could not be removed. ` : `No blyg or feed could be added from ${job.name}. `,
       failed: `That did not work for ${job.name}: ${job.problem} `,
-    }[job.state] ?? (job.unfollow ? `Removing ${job.name}. This takes about half a minute.` : `Adding ${job.name}. This takes about half a minute.`);
+    }[job.state] ?? `Adding ${job.name}. This takes about half a minute.`;
     const item = make("li", null, words);
     if (job.state === "nothing") item.append(link(`https://github.com/${REPOSITORY}/actions/runs/${job.run}`, "See why"), " ");
-    if (job.site && timeline && isFollowed(job.site) && job.site !== only) item.append(" ", button("See its posts", () => { removeJob(job.id); showOnly(job.site); }));
+    if (job.site && timeline && isFollowed(job.site) && job.site !== at.only) item.append(" ", button("See its posts", () => { removeJob(job.id); showOnly(job.site); }));
     if (job.state) item.append(" ", button("OK", () => removeJob(job.id)));
     return item;
   }));
   showDirectory();
+  showFollowed();
+  const site = timeline && at.only && siteOf(at.only);
+  if (site) $("only").replaceChildren(...aboutSite(site));
 }
 
 const pause = (ms) => new Promise((done) => { setTimeout(done, ms); });
@@ -533,21 +675,18 @@ const work = () => navigator.locks.request(`${JOBS}:work`, async () => {
 /** A post of somebody else that is in the reader, by its id. */
 function found(id) {
   const entry = [...timeline?.entries ?? [], ...saved ?? []].find((one) => one.id === id && one.kind !== "entry");
-  return entry && { link: webAddress(entry.link), html: entry.html, text: entry.text };
+  return entry && { source: entry.source, link: webAddress(entry.link), html: wholes.get(id) ?? entry.html, text: entry.text };
 }
 
-const writer = createWriter({ repository: REPOSITORY, github, startWorkflow, outcomeOf, make, button, link, icon, fail, hasKey: () => Boolean(key()), tries: TRIES, found });
+const goWriting = () => go("write");
+const writer = createWriter({
+  repository: REPOSITORY, github, startWorkflow, outcomeOf, make, button, link, fail, hasKey: () => Boolean(key()), tries: TRIES, found,
+  goWriting, leave, openSheet, closeSheet, onChange: showUnfinished,
+});
 
-function goWriting() {
-  finding = false;
-  writing = true;
-  only = null;
-  showPosts();
-}
-
-function write() {
-  goWriting();
-  writer.open();
+function goFollowing() {
+  go("follow");
+  find();
 }
 
 /** An address in what was typed or shared; Android puts it in the text. */
@@ -571,6 +710,7 @@ function ask() {
     $("waiting").hidden = false;
     return;
   }
+  go("posts");
   $("asked-host").textContent = new URL(asked).host;
   $("asked-address").textContent = asked;
   $("ask").hidden = false;
@@ -585,7 +725,7 @@ function takeAddress() {
   if (!bookmark.has("follow") && !["url", "text", "title"].some((name) => query.has(name))) return;
   asked = addressIn(bookmark.get("follow"), query.get("url"), query.get("text"), query.get("title"));
   // Loading the page again should not ask again.
-  history.replaceState(null, "", location.pathname);
+  history.replaceState(at, "", location.pathname);
   if (asked) ask();
   else tell("There was no web address in what you shared.");
 }
@@ -597,6 +737,7 @@ function answered(follow) {
 }
 
 async function start() {
+  history.replaceState(at, "");
   // Results that were seen before.
   saveJobs(readJobs().filter(({ state }) => state !== "done"));
   $("ready").hidden = false;
@@ -641,10 +782,42 @@ $("follow-form").addEventListener("submit", (event) => {
 });
 $("yes").addEventListener("click", () => answered(true));
 $("no").addEventListener("click", () => answered(false));
-$("all").addEventListener("click", () => choose(false));
-$("saved").addEventListener("click", () => choose(true));
-$("find").addEventListener("click", find);
-$("write").addEventListener("click", write);
+$("all").addEventListener("click", () => go("posts"));
+$("saved").addEventListener("click", () => {
+  drawn = null;
+  go("saved");
+});
+$("find").addEventListener("click", goFollowing);
+$("mine").addEventListener("click", () => {
+  go("mine");
+  writer.prepare();
+});
+$("write").addEventListener("click", () => {
+  goWriting();
+  writer.open().catch(fail);
+});
+for (const element of document.querySelectorAll("main .back")) element.addEventListener("click", () => history.back());
+for (const element of document.querySelectorAll(".shade")) element.addEventListener("click", closeSheet);
+addEventListener("keydown", (event) => { if (event.key === "Escape") closeSheet(); });
+for (const element of document.querySelectorAll("[data-icon]")) element.prepend(icon(element.dataset.icon));
+{
+  // The blyg has its own sign, where the owner gave it one.
+  const { favicon } = $("mine").dataset;
+  if (favicon?.endsWith(".svg")) {
+    const sign = make("span", "sign");
+    sign.style.maskImage = `url("${new URL(favicon, location.href).href}")`;
+    $("mine").firstElementChild.replaceWith(sign);
+  }
+}
+// Offered once. In the installed app, and where it can't be installed, the browser doesn't ask.
+addEventListener("beforeinstallprompt", (event) => {
+  if (localStorage.getItem(INSTALL) || !matchMedia("(pointer: coarse)").matches) return;
+  event.preventDefault();
+  $("install").hidden = false;
+  const done = () => { $("install").hidden = true; localStorage.setItem(INSTALL, "asked"); };
+  $("install-yes").onclick = () => { done(); event.prompt(); };
+  $("install-no").onclick = done;
+});
 $("reorder").addEventListener("click", () => {
   byActivity = !byActivity;
   showDirectory();
@@ -660,6 +833,7 @@ $("forget").addEventListener("click", () => {
   localStorage.removeItem(KEY);
   localStorage.removeItem(JOBS);
   localStorage.removeItem(WISHES);
+  localStorage.removeItem(INSTALL);
   writer.forget();
   showJobs();
   askForKey("The key is gone from this browser. To make it useless everywhere, delete it on GitHub too.");
@@ -681,11 +855,23 @@ addEventListener("storage", (event) => {
   if (event.key === WISHES && timeline) loadSaved().then(showSaved).catch(fail);
   if (event.key === KEY && !event.newValue) askForKey("");
 });
+/** Opens the page again if there is a newer one, but not under the hands of whoever writes. */
+async function renew() {
+  if (at.screen === "write") return;
+  const text = await fetch(location.pathname, { cache: "no-cache" }).then((response) => response.text(), () => "");
+  const [, version] = /data-version="(\w+)"/.exec(text) ?? [];
+  if (version && version !== VERSION) location.reload();
+}
 // An app on a phone stays open for days.
 let left = Date.now();
 document.addEventListener("visibilitychange", () => {
   if (document.visibilityState === "hidden") left = Date.now();
-  else if (timeline && Date.now() - left > 10 * 60 * 1000) load().then(() => Promise.all([work(), sendWishes(), writer.send()])).catch(fail);
+  else if (timeline && Date.now() - left > 10 * 60 * 1000) renew().then(load).then(() => Promise.all([work(), sendWishes(), writer.send()])).catch(fail);
+});
+
+// A browser that lays its keyboard over the page says how much it covers.
+visualViewport?.addEventListener("resize", () => {
+  document.documentElement.style.setProperty("--keyboard", `${visualViewport.scale > 1 ? 0 : Math.max(0, Math.round(innerHeight - visualViewport.height - visualViewport.offsetTop))}px`);
 });
 
 // Inside another page, a click could be meant for something else.

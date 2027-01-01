@@ -20,13 +20,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Code is shown in colours when its language is named, as on GitHub
 - Notes and threads can be written and changed on the reading page, on a phone too, with live preview, pictures and cross-posting, and each is approved with your fingerprint
 - A response to a post in the reader can be written on the reading page
+- On the reading page, a post or only some words of it can be quoted in a thread
+- The reading page offers to install itself on a phone
 
 ### Changed
 
+- The reading page looks and works like an app, in one way on a phone and in another on a computer
+- One click stops following a site
 - The icon of the reading page on a phone is the logo of blygoth
 - With the plugin, a picture dragged or pasted in Obsidian is written with its place, `![](../pictures/name.png)`
 - The theme switch is a word at the bottom right of the page: auto, light or dark
-- The reading page has three parts: Posts, Saved and Follow
+- The reading page has four parts: Posts, Saved, Follow and your blyg
 - The first visit to the reading page starts with what the page is for
 - A quote is cross-posted in quotation marks, or as a quote on Discord
 - A text written with AI is not cross-posted: a link to the post stands in its place

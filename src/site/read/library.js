@@ -83,7 +83,8 @@ export async function openLibrary({ github, origin, found, fresh }) {
         const own = byId.get(id);
         if (own) return { id, version: own.published?.version ?? 1, origin: null, html: htmlOf(own, doubts), page: new URL(`t/${id}/`, origin).href };
         const other = found(id);
-        if (!other) doubts.push(id);
+        // Of a long post, only its beginning is there until it is opened.
+        if (!other?.html) doubts.push(id);
         const from = other?.link ? new URL(other.link).origin : "https://blyg.invalid";
         return { id, version: 1, origin: `${from}/`, html: other?.html ?? `<p>${other?.text ? new Option(other.text).innerHTML : "A post of another blyg, which is not in your reader now."}</p>`, page: other?.link ?? "https://blyg.invalid/" };
       };
@@ -119,7 +120,7 @@ export async function openLibrary({ github, origin, found, fresh }) {
       } catch (error) {
         // Without the other post, nothing can be said about words from it.
         if (!(error instanceof PostError) || !doubts.length) throw error;
-        html = "<p>This quotes a post that is not in your reader now, so it can only be seen once it is published.</p>";
+        html = "<p>This quotes a post that is not in your reader now, or not all of it, so it can only be seen once it is published.</p>";
       }
       // The browser must not look for pictures at the address that only stands for them.
       const content = cleaned(html.replaceAll(`<img src="${PICTURES}`, `<img title="${PICTURES}`), origin);

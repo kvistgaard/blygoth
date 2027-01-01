@@ -44,6 +44,12 @@ test("publishes the reading page only where it is asked for, and takes it away a
   const page = await readFile(path.join(output, "read/index.html"), "utf8");
   assert.match(page, /data-repository="me\/my-blyg"/);
   assert.match(page, /script-src 'self';/);
+  // The parts of one version only go together.
+  const [, version] = /data-version="(\w+)"/.exec(page);
+  for (const name of ["read.js", "write.js", "editor.js", "library.js", "markdown.js"]) {
+    const imports = (await readFile(path.join(output, "read", name), "utf8")).match(/^(?:import .*|\} )from .*|import\("\.[^)]*\)/gm);
+    assert.ok(imports.length && imports.every((line) => line.includes(`.js?v=${version}"`)), `${name}: ${imports}`);
+  }
   assert.equal(JSON.parse(await readFile(path.join(output, "read/app.webmanifest"), "utf8")).share_target.method, "GET");
   const settings = JSON.parse(await readFile(path.join(folder, "settings.json"), "utf8"));
   delete settings.reading_page;
@@ -338,6 +344,7 @@ test("the reading page in a browser", { skip: !chromium && "Playwright is not in
       ["https://news.example/1", "https://news.example/more", "https://video.example/1"]);
     const second = page.locator("article").nth(1);
     assert.equal(await second.locator("a").count(), 0);
+    assert.equal(await page.getByLabel("Quote").first().isVisible(), false); // writing is not prepared
     await second.getByText("Read on").click();
     await second.getByText("The whole text").waitFor();
     await second.getByText("Show less").click();
@@ -393,14 +400,16 @@ test("the reading page in a browser", { skip: !chromium && "Playwright is not in
     // Its posts are shown alone.
     assert.equal(await page.locator("#only h2").textContent(), "New site");
     assert.equal(await page.locator("article").count(), 0);
-    await page.click("#all");
+    await page.click("#only .back");
     assert.equal(await page.locator("article").count(), 3);
   });
 
   await t.test("shows the posts of one site, and does not take away whoever reads on", async () => {
     await page.locator("article .name").first().click();
     assert.equal(await page.locator("#only h2").textContent(), "News");
-    assert.deepEqual(await page.locator("article .source").allTextContents(), ["News", "News"]);
+    assert.deepEqual(await page.locator("article .source .name").allTextContents(), ["News", "News"]);
+    await page.goBack();
+    assert.equal(await page.locator("article").count(), 3);
     await page.goto(`${home}#follow=https://again.example/`);
     await page.locator("#ask").waitFor();
     github.hold = Promise.withResolvers();
@@ -431,7 +440,7 @@ test("the reading page in a browser", { skip: !chromium && "Playwright is not in
     await rows.nth(2).waitFor();
     assert.match(await rows.first().textContent(), /^News blyg/);
     await page.getByText("Most active first").click();
-    assert.deepEqual(await rows.allTextContents(), ["New siteYou follow it", "News blygYou follow it", "<b>Notes</b>Ada. Last post: 20 Dec 2026Follow"]);
+    assert.deepEqual(await rows.allTextContents(), ["New siteFollowing", "News blygFollowing", "<b>Notes</b>Ada. Last post: 20 Dec 2026Follow"]);
     assert.equal(await page.locator("#posts").isVisible(), false);
     github.dispatched.length = 0;
     github.outcomes = ["failure"];
@@ -440,7 +449,7 @@ test("the reading page in a browser", { skip: !chromium && "Playwright is not in
     assert.deepEqual(github.dispatched, [{ address: "https://ada.example/blyg/" }]);
     await page.getByText("OK", { exact: true }).last().click();
     await page.click("#all");
-    assert.equal(await page.locator("#directory").isVisible(), false);
+    assert.equal(await page.locator("#following").isVisible(), false);
     assert.equal(await page.locator("article").count(), 3);
     await clean();
   });
@@ -479,9 +488,9 @@ test("the reading page in a browser", { skip: !chromium && "Playwright is not in
     await page.keyboard.type("here");
     await page.click(".italic");
     await page.keyboard.type(" ");
-    await page.getByText("15 / 300").waitFor();
     assert.deepEqual(await page.locator("#networks li:visible label").allTextContents(), ["Bluesky", "X"]);
     await page.getByLabel("Bluesky", { exact: true }).check();
+    await page.getByText("15 / 300").waitFor();
     await page.getByLabel("What Bluesky gets").selectOption("thread");
     await page.getByRole("button", { name: "Publish" }).click();
     await page.getByText("GitHub could not be reached").waitFor();
@@ -507,6 +516,7 @@ test("the reading page in a browser", { skip: !chromium && "Playwright is not in
     github.writing = "failure";
     await page.getByRole("button", { name: "Save draft" }).click();
     await page.getByText("It is still here").waitFor();
+    await page.click("#write");
     assert.equal(await text.innerText(), "Another");
     github.writing = "success";
     await page.getByRole("button", { name: "Save draft" }).click();
@@ -518,6 +528,7 @@ test("the reading page in a browser", { skip: !chromium && "Playwright is not in
   await t.test("writes links, quotes, threads and pictures, and shows what Publish would make of them", async () => {
     const text = page.locator(".cm-content");
     const sent = () => JSON.parse(github.notes.at(-1).post);
+    await page.click("#write");
     await text.click();
     await page.keyboard.type("See ");
     await page.click(".tool.link");
@@ -554,12 +565,12 @@ test("the reading page in a browser", { skip: !chromium && "Playwright is not in
     const text = page.locator(".cm-content");
     const sent = () => JSON.parse(github.notes.at(-1).post);
     const before = files["posts/first.md"];
-    const open = async (name) => { await page.click("#open"); await page.locator("#found").getByRole("button", { name }).click(); };
-    await page.click("#new");
+    const open = async (name) => { await page.click("#mine"); await page.locator("#found").getByRole("button", { name }).click(); };
+    await page.click("#write");
     await text.click();
     await page.keyboard.type("Kept");
-    await page.click("#open");
-    assert.deepEqual(await page.locator("#found .small").allTextContents(), ["It has a problem", "Thread, 20 Dec 2026"]);
+    await page.click("#mine");
+    assert.deepEqual(await page.locator("#found .small").allTextContents(), ["Not sent yet", "It has a problem", "Thread, 20 Dec 2026"]);
     await page.locator("#found").getByRole("button", { name: "First" }).click();
     assert.equal(await page.getByRole("button", { name: "Publish the change" }).isDisabled(), true);
     await text.click();
@@ -581,12 +592,14 @@ test("the reading page in a browser", { skip: !chromium && "Playwright is not in
     await page.keyboard.press("Control+End");
     await page.keyboard.type("Mine");
     files["posts/first.md"] = before.replace("---\n# ", "x-other: 1\n---\n# ");
-    await page.click("#write");
+    await page.click("#all");
+    await open("First");
     await page.getByRole("button", { name: "Keep mine" }).click();
     await page.click("#raw");
     assert.match((await text.innerText()), /x-other: 1[^]*Mine/);
     await page.click("#live");
     await page.locator("#sent").getByText("OK").click();
+    if (!await page.locator("#extras").isVisible()) await page.click("#more summary");
     await page.getByRole("button", { name: "Withdraw from the blyg" }).click();
     await page.getByRole("button", { name: "Yes, withdraw it" }).click();
     await page.getByText("Your post is").waitFor();
@@ -600,23 +613,54 @@ test("the reading page in a browser", { skip: !chromium && "Playwright is not in
     await clean();
   });
 
-  await t.test("stops following after a second click, and explains a key that may only read", async () => {
+  await t.test("quotes only the chosen words, in a new thread or at the end of one", async () => {
+    const choose = (words) => page.evaluate((wanted) => {
+      const walker = document.createTreeWalker(document.querySelector("#posts"), NodeFilter.SHOW_TEXT);
+      while (walker.nextNode() && !walker.currentNode.data.includes(wanted));
+      const at = walker.currentNode.data.indexOf(wanted);
+      getSelection().setBaseAndExtent(walker.currentNode, at, walker.currentNode, at + wanted.length);
+    }, words);
+    await choose("Идея & more");
+    await page.locator("article.chosen .hint").waitFor();
+    await page.locator("article.chosen").getByLabel("Quote").click();
+    await page.getByRole("button", { name: "A new thread" }).click();
+    await page.keyboard.type("Ideas");
+    await page.click("#preview");
+    assert.equal((await page.locator("#shown blockquote").first().innerText()).trim(), "Идея & more");
+    await page.click("#raw");
+    assert.match((await page.locator(".cm-content").innerText()).replace(/\n+/g, "\n"), new RegExp(`\n# Ideas\n!\\[\\[${ID.a}\\]\\]\n> Идея `));
+    await page.click("#live");
+    await page.goBack();
+    await page.locator("article").filter({ hasText: "more" }).getByLabel("Quote").click();
+    await page.locator("#quoting").getByRole("button", { name: "First" }).click();
+    await page.click("#raw");
+    assert.match((await page.locator(".cm-content").innerText()).trim(), new RegExp(`The \\*first\\* thread[^]*!\\[\\[${ID.a}\\]\\]$`));
+    await page.click("#live");
+    await page.goBack();
+    await clean();
+  });
+
+  await t.test("stops following with one click, follows again, and explains a key that may only read", async () => {
+    const following = (name) => page.locator("#followed").getByRole("button", { name });
     github.dispatchStatus = 403;
     await page.click("#find");
-    await page.locator("#followed .name").first().click();
-    await page.getByText("Stop following").click();
-    await page.getByText("Yes, stop").click();
+    await following("Following News").click();
     await page.getByText("the key may not start workflows").waitFor();
+    await following("Following News").waitFor();
     github.dispatchStatus = 200;
     github.dispatched.length = 0;
-    await page.getByText("Stop following").click();
-    await page.getByText("Yes, stop").click();
-    await page.getByText("You no longer follow News.").waitFor();
-    assert.deepEqual(github.dispatched, [{ unfollow: "k1" }]);
+    github.timeline = { ...github.timeline, following: github.timeline.following.filter(({ key }) => key !== "k1") };
+    await following("Following News").click();
+    // Before GitHub is done.
+    await following("Follow News").waitFor();
+    await page.waitForFunction(() => !localStorage.getItem(Object.keys(localStorage).find((name) => name.includes("jobs"))).includes('"unfollow":"k1","name":"News"}'));
+    await following("Follow News").click();
+    await page.getByText("You follow New site.").waitFor();
+    assert.deepEqual(github.dispatched, [{ unfollow: "k1" }, { address: "https://news.example/rss" }]);
   });
 
   await t.test("stays empty inside another page, and forgets the key", async () => {
-    await page.click("#find");
+    await page.click("#mine");
     await page.getByText("The key in this browser").click();
     await page.click("#forget");
     await page.locator("#key").waitFor();
