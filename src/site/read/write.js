@@ -23,8 +23,8 @@ const NETWORKS = Object.keys(LABELS);
 /** More are found with the search. */
 const MOST_LISTED = 60;
 const SIGNS = {
-  bold: ["Bold", "B"], italic: ["Italic", "I"], heading: ["Heading", "H"],
-  list: ["List"], quote: ["Quotation"], code: ["Code"], link: ["Link, or one of your posts (Ctrl+K)"], picture: ["Picture"], undo: ["Undo"],
+  bold: ["Bold (Ctrl+B)", "B"], italic: ["Italic (Ctrl+I)", "I"], heading: ["Heading", "H"],
+  list: ["List"], quote: ["Quotation"], code: ["Code"], link: ["Link, or one of your posts (Ctrl+K)"], picture: ["Picture (Ctrl+U)"], undo: ["Undo (Ctrl+Z)"],
 };
 
 /** Date and time here, as the name of a file. */
@@ -180,8 +180,9 @@ export function createWriter({ repository, github, startWorkflow, outcomeOf, mak
   function keep(source, { isOutside = false } = {}) {
     const state = read();
     write({ ...state, works: state.works.map((work) => (work.key === state.current ? { ...work, source } : work)) });
-    if (isOutside) fillEditor();
-    else show();
+    // What is undone later should not begin anew here.
+    if (isOutside) editor?.update(view === "raw" ? source : partsOf(source).text);
+    show();
   }
   const set = (name, value) => keep(withSetting(now().source, name, value), { isOutside: view === "raw" });
 
@@ -454,6 +455,7 @@ export function createWriter({ repository, github, startWorkflow, outcomeOf, mak
     $("new").hidden = !isChanged(work);
     for (const name of ["live", "raw", "preview"]) $(name).setAttribute("aria-pressed", view === name);
     $("editor").hidden = $("tools").hidden = view === "preview";
+    $("tools").classList.toggle("unwanted", settings?.writing_toolbar === false);
     $("shown").hidden = view !== "preview";
     showAbout(work, state);
     showPlace(work, post);
@@ -539,6 +541,30 @@ export function createWriter({ repository, github, startWorkflow, outcomeOf, mak
     if (!library) openPanel(make("p", "small", "Opening your posts…"));
     return await prepare() ? ask() : closePanel();
   }
+  /** Ctrl+U goes straight to the files. */
+  async function chooseFile() {
+    await use("picture");
+    const choose = $("panel").querySelector("input[type=file]");
+    choose?.addEventListener("cancel", () => {
+      // What was used before can still be chosen here.
+      const held = $("panel").querySelector(".thumbnails button");
+      if (held) return held.focus();
+      closePanel();
+      return editor.focus();
+    });
+    choose?.click();
+  }
+  /** The same keys when the cursor is not in the text, where the editor knows them. */
+  function onKeys(event) {
+    const isTyping = event.target.closest?.(".cm-editor, textarea, input:not([type=checkbox])");
+    if (!(event.ctrlKey || event.metaKey) || event.altKey || event.defaultPrevented || isTyping || !editor || $("editor").offsetParent === null) return;
+    // On a Cyrillic keyboard the key has another letter, but the same number.
+    const letter = /^[a-z]$/i.test(event.key) ? event.key.toLowerCase() : String.fromCharCode(event.keyCode).toLowerCase();
+    const action = { z: () => editor.run(event.shiftKey ? "redo" : "undo"), y: () => editor.run("redo"), u: chooseFile, k: () => use("link") }[letter];
+    if (!action) return;
+    event.preventDefault();
+    if (!isLocked()) action();
+  }
 
   /** One place for both kinds of links: an address, or some words of one's own post. */
   function askLink() {
@@ -563,10 +589,6 @@ export function createWriter({ repository, github, startWorkflow, outcomeOf, mak
     }
     input.addEventListener("input", search);
     input.addEventListener("keydown", (event) => {
-      if (event.key === "Escape") {
-        closePanel();
-        editor.focus();
-      }
       if (event.key !== "Enter") return;
       event.preventDefault();
       results.querySelector("button")?.click();
@@ -823,7 +845,7 @@ export function createWriter({ repository, github, startWorkflow, outcomeOf, mak
     // Both at once: the second would only be asked for when the first is there.
     const [{ createEditor }] = await Promise.all([import("./editor.js"), import("./codemirror.js")]);
     editor = createEditor({
-      parent: $("editor"), nonce: "editor", onChange: onText, onLink: () => use("link"), onPicture: async (file) => { if (await prepare()) takePicture(file); },
+      parent: $("editor"), nonce: "editor", onChange: onText, onLink: () => use("link"), onChoose: chooseFile, onPicture: async (file) => { if (await prepare()) takePicture(file); },
       addressOf: async (name) => (await prepare() ? library.pictureAt(name) : null), titleOf: (name) => library?.named(name)?.caption ?? found(name)?.source,
       suggest: () => (library?.posts ?? []).filter(({ caption, state, file }) => caption && state !== "withdrawn" && file !== now().file),
     });
@@ -937,6 +959,12 @@ export function createWriter({ repository, github, startWorkflow, outcomeOf, mak
     one.addEventListener("click", () => use(name));
     $("tools").append(one);
   }
+  document.addEventListener("keydown", onKeys);
+  $("panel").addEventListener("keydown", (event) => {
+    if (event.key !== "Escape") return;
+    closePanel();
+    editor.focus();
+  });
   for (const name of ["live", "raw"]) $(name).addEventListener("click", () => look(name));
   $("preview").addEventListener("click", async () => { if (await prepare()) look("preview"); });
   $("new").addEventListener("click", begin);

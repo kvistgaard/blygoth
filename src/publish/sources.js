@@ -41,6 +41,7 @@ export async function readSettings(folder) {
     throw new Error(`settings.json: \`x_limit\` must be a number from ${X_LIMIT.least} to ${X_LIMIT.most}, without quotes`);
   }
   if (settings.responses !== undefined && typeof settings.responses !== "boolean") throw new Error("settings.json: `responses` must be true or false, without quotes");
+  if (settings.writing_toolbar !== undefined && typeof settings.writing_toolbar !== "boolean") throw new Error("settings.json: `writing_toolbar` must be true or false, without quotes");
   if (settings.reading_page !== undefined && !/^[\w-]+\/[\w.-]+$/.test(settings.reading_page)) {
     throw new Error("settings.json: `reading_page` must be the repository with your posts, such as “name/my-blyg”");
   }

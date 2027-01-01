@@ -196,7 +196,7 @@ const untitled = EditorView.decorations.compute(["doc"], ({ doc }) => {
   return /^# ?$/.test(text) ? Decoration.set(Decoration.widget({ widget: new Words("Title", "ed-title"), side: 1 }).range(to)) : Decoration.none;
 });
 
-export function createEditor({ parent, nonce, suggest, titleOf, addressOf, onChange, onPicture, onLink }) {
+export function createEditor({ parent, nonce, suggest, titleOf, addressOf, onChange, onPicture, onLink, onChoose }) {
   const view = new EditorView({ parent });
   const lock = new Compartment();
   const cutMarks = new Compartment();
@@ -258,12 +258,26 @@ export function createEditor({ parent, nonce, suggest, titleOf, addressOf, onCha
         keymap.of([
           { key: "Mod-b", run: (target) => { COMMANDS.bold(target); return true; } }, { key: "Mod-i", run: (target) => { COMMANDS.italic(target); return true; } },
           { key: "Mod-k", run: ({ state }) => { if (!state.readOnly) onLink(); return true; } },
+          // On Windows, CodeMirror knows only Ctrl+Y for this.
+          { key: "Mod-Shift-z", run: (target) => { redo(target); return true; } },
+          // Before the one of CodeMirror, which takes back a selection.
+          { key: "Mod-u", run: ({ state }) => { if (!state.readOnly) onChoose(); return true; } },
           ...completionKeymap, { key: "Enter", run: nextLine }, ...defaultKeymap, ...historyKeymap,
         ]),
         ...(isLive ? [liveView({ titleOf, addressOf })] : []),
         EditorView.updateListener.of(({ docChanged, state }) => { if (docChanged) onChange(state.doc.toString()); }),
       ] }));
       parent.classList.toggle("raw", !isLive);
+    },
+    /** The same text, changed from outside. It can be undone. */
+    update(text) {
+      const old = view.state.doc.toString();
+      if (old === text) return;
+      let from = 0;
+      while (from < old.length && old[from] === text[from]) from++;
+      let same = 0;
+      while (same < Math.min(old.length, text.length) - from && old.at(-1 - same) === text.at(-1 - same)) same++;
+      view.dispatch({ changes: { from, to: old.length - same, insert: text.slice(from, text.length - same) } });
     },
     lock: (isLocked) => view.dispatch({ effects: lock.reconfigure(EditorState.readOnly.of(isLocked)) }),
     /** Marks where a copy is cut: `places` is a list of `[place, words]`. */
@@ -276,10 +290,11 @@ export function createEditor({ parent, nonce, suggest, titleOf, addressOf, onCha
     run(name) { COMMANDS[name](view); view.focus(); },
     /** On lines of its own. */
     insertBlock(text) {
-      const { main } = view.state.selection;
-      const before = view.state.doc.sliceString(0, main.from);
+      // After words that are chosen, not in their place.
+      const { to } = view.state.selection.main;
+      const before = view.state.doc.sliceString(0, to);
       const gap = !before.trim() || /\n[ \t]*\n$/.test(before) ? "" : before.endsWith("\n") ? "\n" : "\n\n";
-      insert(`${gap}${text}\n\n`);
+      insert(`${gap}${text}\n\n`, { at: { from: to, to } });
     },
     insert, link,
     chosen: () => view.state.doc.sliceString(view.state.selection.main.from, view.state.selection.main.to),

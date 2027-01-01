@@ -60,6 +60,7 @@ test("publishes the reading page only where it is asked for, and takes it away a
 
 test("refuses a reading page without a proper repository", async () => {
   await assert.rejects(readSettings(await folderWith({ reading_page: true })), /reading_page/);
+  await assert.rejects(readSettings(await folderWith({ writing_toolbar: "no" })), /writing_toolbar/);
 });
 
 test("the timeline says what is followed and how each post opens", async () => {
@@ -643,8 +644,20 @@ test("the reading page in a browser", { skip: !chromium && "Playwright is not in
     await page.keyboard.press("Enter");
     // The live view says the title, but shows all of a link at the cursor; the text itself has the name of the file.
     assert.match(await text.innerText(), /^See First and (?:here|\[here\]\(https:\/\/example.org\/a\))$/);
-    await page.click(".tool.picture");
-    await page.locator("#panel input[type=file]").setInputFiles({ name: "x.gif", mimeType: "image/gif", buffer: GIF });
+    // Undone and done again, in the text and beside it.
+    await page.waitForTimeout(600); // What follows at once is undone together.
+    await page.keyboard.type(" gone");
+    for (const [undo, redo] of [["Control+z", "Control+y"], ["Control+z", "Control+Shift+Z"]]) {
+      await page.keyboard.press(undo);
+      assert.doesNotMatch(await text.innerText(), /gone/);
+      await page.keyboard.press(redo);
+      assert.match(await text.innerText(), /gone/);
+      await page.focus("#place");
+    }
+    await page.keyboard.press("Control+z");
+    assert.match(await text.innerText(), /^See First and (?:here|\[here\]\(https:\/\/example.org\/a\))$/);
+    const [chooser] = await Promise.all([page.waitForEvent("filechooser"), page.keyboard.press("Control+u")]);
+    await chooser.setFiles({ name: "x.gif", mimeType: "image/gif", buffer: GIF });
     await page.getByLabel("What does the picture show?").fill("A dot");
     await page.keyboard.press("Enter");
     await page.locator("#editor img[src^=blob]").waitFor();
@@ -652,6 +665,10 @@ test("the reading page in a browser", { skip: !chromium && "Playwright is not in
     await page.click("#more summary");
     await page.getByLabel("In the hopper Graphs").check();
     await page.click("#raw");
+    // A change made beside the text can be undone with it.
+    await page.getByLabel("In the hopper Graphs").uncheck();
+    await page.keyboard.press("Control+z");
+    assert.equal(await page.getByLabel("In the hopper Graphs").isChecked(), true);
     assert.match((await text.innerText()).replace(/\n+/g, "\n"), /thread: "\[\[first\]\]"\nhoppers: \["Graphs"\]\n---\nSee \[\[first\]\] and \[here\]\(https:\/\/example.org\/a\)\n!\[A dot\]\(\.\.\/pictures\/a-dot\.gif\)/);
     await page.click("#preview");
     await page.locator("#shown img[src^=blob]").waitFor();
@@ -737,6 +754,26 @@ test("the reading page in a browser", { skip: !chromium && "Playwright is not in
     await page.click("#mine");
     assert.equal(await page.locator("#found").getByText("broken").count(), 0);
     files["posts/broken.md"] = broken;
+    await page.click("#all");
+    await clean();
+  });
+
+  await t.test("leaves out the toolbar on a computer when the settings say so", async () => {
+    github.damage = { writing_toolbar: false };
+    await page.click("#all");
+    await page.click("#write");
+    await page.locator("#tools.unwanted").waitFor({ state: "attached" });
+    const wide = page.viewportSize();
+    await page.setViewportSize({ width: 1200, height: 800 });
+    assert.equal(await page.locator("#tools").isVisible(), false);
+    await page.setViewportSize({ width: 400, height: 800 });
+    assert.equal(await page.locator(".tool:visible").count(), 9);
+    await page.setViewportSize(wide);
+    github.damage = {};
+    await page.click("#all");
+    await page.reload();
+    await page.click("#write");
+    await page.locator("#tools:not(.unwanted)").waitFor();
     await page.click("#all");
     await clean();
   });

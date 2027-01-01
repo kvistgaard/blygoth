@@ -283,3 +283,5 @@ button.name:hover { text-decoration: var(--pencil) underline 1px; text-underline
   #sheet .ends { flex-flow: column-reverse; }
   #sheet #draft { border: 0; color: var(--ink-soft); }
 }
+/* Only where there are keys to use instead. */
+@media (min-width: 1000px) and (pointer: fine) { .reading-tools #tools.unwanted { display: none; } }
