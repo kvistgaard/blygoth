@@ -453,6 +453,7 @@ export function createWriter({ repository, github, startWorkflow, outcomeOf, mak
     const { post, problem } = understood(work);
     if (library) showShelf();
     $("new").hidden = !isChanged(work);
+    showDrafts();
     for (const name of ["live", "raw", "preview"]) $(name).setAttribute("aria-pressed", view === name);
     $("editor").hidden = $("tools").hidden = view === "preview";
     $("tools").classList.toggle("unwanted", settings?.writing_toolbar === false);
@@ -493,30 +494,51 @@ export function createWriter({ repository, github, startWorkflow, outcomeOf, mak
 
   const captionFor = (work) => (library ? library.captionOf(partsOf(work.source).text) : partsOf(work.source).text.replace(/[#*_>![\]]/g, "").trim().slice(0, 60)) || "Without text";
 
-  function showShelf() {
-    $("shelf").hidden = false;
-    const wanted = $("search").value.trim().toLowerCase();
-    const row = (words, about, action) => {
-      const name = button(words, action);
-      name.className = "name";
-      return make("li", null, make("div", null, name, make("span", "small", about)));
-    };
-    const fits = (text) => !wanted || text.toLowerCase().includes(wanted);
-    const begun = read().works.filter((work) => isChanged(work) && fits(work.source));
+  const row = (words, about, action) => {
+    const name = button(words, action);
+    name.className = "name";
+    return make("li", null, make("div", null, name, make("span", "small", about)));
+  };
+  const heading = (words, list) => (list.length ? [make("li", "part", words)] : []);
+
+  /** What is not online yet: on its way in this browser, waiting for its time, or a draft. */
+  function pending(isWanted = () => true) {
+    const begun = read().works.filter((work) => isChanged(work) && isWanted(work.source, work));
     const keys = new Set(begun.map(({ key }) => key));
-    const posts = library.posts.filter((post) => post.state !== "withdrawn" && !keys.has(post.file) && fits(`${post.source} ${post.file}`));
+    const posts = (library?.posts ?? []).filter((post) => post.state !== "withdrawn" && !keys.has(post.file) && isWanted(`${post.source} ${post.file}`, post));
     const scheduled = posts.filter(isWaiting).sort((a, b) => waitsUntil(a) - waitsUntil(b));
     const others = posts.filter((post) => !isWaiting(post));
     const drafts = others.filter(({ published }) => !published);
-    const online = others.filter(({ published }) => published);
-    const heading = (words, list) => (list.length ? [make("li", "part", words)] : []);
-    $("found").replaceChildren(
+    const list = [
       ...heading("Not finished", begun),
       ...begun.map((work) => row(captionFor(work), "Not sent yet", () => { turnTo(work); goWriting(); })),
       ...heading("Scheduled", scheduled),
       ...scheduled.map((post) => row(post.caption ?? post.name, `${post.published ? "A change, on" : "On"} ${dayAndTime(waitsUntil(post))}`, () => open(post))),
       ...heading("Drafts", drafts),
       ...drafts.slice(0, MOST_LISTED).map((post) => row(post.caption ?? post.name, post.problem ? "It has a problem" : "Draft", () => open(post))),
+    ];
+    return { list, count: begun.length + scheduled.length + drafts.length, online: others.filter(({ published }) => published) };
+  }
+  /** The same while one writes, without the text that is open. */
+  const besides = () => {
+    const work = now();
+    return pending((_, { key, file }) => (key ? key !== work.key : file !== work.file));
+  };
+  function showDrafts() {
+    const { count } = besides();
+    $("drafts").hidden = !count;
+    $("drafts").textContent = `Drafts (${count})`;
+  }
+  function askDraft() {
+    if ($("panel").querySelector(".drafts")) return closePanel();
+    return openPanel(make("ul", "rows drafts", ...besides().list));
+  }
+
+  function showShelf() {
+    $("shelf").hidden = false;
+    const wanted = $("search").value.trim().toLowerCase();
+    const { list, online } = pending((text) => !wanted || text.toLowerCase().includes(wanted));
+    $("found").replaceChildren(...list,
       ...heading("Online", online),
       ...online.slice(0, MOST_LISTED).map((post) => row(post.caption ?? post.name, `${post.kind === "thread" ? "Thread" : "Note"}, ${new Date(post.published.created).toLocaleDateString("en-GB", { dateStyle: "medium" })}`, () => open(post))),
     );
@@ -967,6 +989,7 @@ export function createWriter({ repository, github, startWorkflow, outcomeOf, mak
   });
   for (const name of ["live", "raw"]) $(name).addEventListener("click", () => look(name));
   $("preview").addEventListener("click", async () => { if (await prepare()) look("preview"); });
+  $("drafts").addEventListener("click", askDraft);
   $("new").addEventListener("click", begin);
   $("next").addEventListener("click", () => { document.activeElement?.blur(); openSheet("sheet"); });
   $("search").addEventListener("input", showShelf);

@@ -732,6 +732,16 @@ test("the reading page in a browser", { skip: !chromium && "Playwright is not in
     await page.click("#all");
     await page.click("#write");
     await page.click("#live");
+    // What is not online yet can be reached while one writes.
+    await open("First");
+    await page.locator("#drafts").click();
+    const listed = await page.locator("#panel li").allTextContents();
+    assert.deepEqual([listed[0], ...listed.slice(-2)], ["Not finished", "Drafts", "brokenIt has a problem"]);
+    assert.ok(listed.includes("KeptNot sent yet"));
+    await page.locator("#panel").getByRole("button", { name: "Kept" }).click();
+    assert.equal(await text.innerText(), "Kept");
+    assert.equal(await page.locator("#panel").isVisible(), false);
+    assert.equal(await page.locator("#drafts").textContent(), `Drafts (${listed.length - 3})`);
     // What was never sent goes at once, and a draft with the approval of its author; both only after a question.
     await open("Kept");
     await page.locator("#about").getByRole("button", { name: "Delete" }).click();
