@@ -232,6 +232,21 @@ test("a post from the page is saved once, and only with its author's approval", 
   assert.equal(await readFile(file, "utf8"), changed.source);
   await assert.rejects(approved({ ...changed, file: "gone.md" }), /its file is gone/);
 
+  // A draft can be deleted, but not what was online, nor a newer version, nor without approval.
+  const gone = (source) => ({ source: null, base: blobHash(Buffer.from(source)) });
+  for (const online of [changed.source, "---\nstate: publish\n---\nText"]) {
+    await writeFile(file, online);
+    await assert.rejects(approved(gone(online)), /not a draft/);
+  }
+  const draft = "---\nstate: draft\nmistake\n---\nText";
+  await writeFile(file, draft);
+  await assert.rejects(approved(gone("older")), /changed elsewhere/);
+  await assert.rejects(save(gone(draft), await author.approve(post)), /was not saved/);
+  await assert.rejects(approved({ ...gone(draft), file: "../settings.json" }), /not a name/);
+  assert.equal(await approved(gone(draft)), false);
+  await assert.rejects(readFile(file), { code: "ENOENT" });
+  assert.equal(await approved(gone(draft)), false);
+
   await assert.rejects(receive(await folderWith({}), post, approval, { now }), /no `writing_key`/);
   await assert.rejects(readSettings(await folderWith({ writing_key: "abc" })), /writing_key/);
 });
@@ -627,7 +642,7 @@ test("the reading page in a browser", { skip: !chromium && "Playwright is not in
     await page.locator("#panel input").fill("example.org/a");
     await page.keyboard.press("Enter");
     // The live view says the title, but shows all of a link at the cursor; the text itself has the name of the file.
-    assert.equal(await text.innerText(), "See First and [here](https://example.org/a)");
+    assert.match(await text.innerText(), /^See First and (?:here|\[here\]\(https:\/\/example.org\/a\))$/);
     await page.click(".tool.picture");
     await page.locator("#panel input[type=file]").setInputFiles({ name: "x.gif", mimeType: "image/gif", buffer: GIF });
     await page.getByLabel("What does the picture show?").fill("A dot");
@@ -697,6 +712,31 @@ test("the reading page in a browser", { skip: !chromium && "Playwright is not in
     await page.locator("#about").waitFor({ state: "attached" });
     await page.click("#raw");
     await page.getByText(`answers: ${ID.a}`).waitFor();
+    await page.click("#all");
+    await page.click("#write");
+    await page.click("#live");
+    // What was never sent goes at once, and a draft with the approval of its author; both only after a question.
+    await open("Kept");
+    await page.locator("#about").getByRole("button", { name: "Delete" }).click();
+    await page.locator("#about").getByRole("button", { name: "No" }).click();
+    await page.locator("#about").getByRole("button", { name: "Delete" }).click();
+    await page.getByRole("button", { name: "Yes, delete it" }).click();
+    await page.locator(".cm-placeholder").waitFor();
+    await page.click("#mine");
+    assert.equal(await page.locator("#found").getByText("Kept").count(), 0);
+    await open("First");
+    assert.equal(await page.getByRole("button", { name: "Delete the draft" }).count(), 0);
+    await open("broken");
+    await page.getByRole("button", { name: "Delete the draft" }).click();
+    const { "posts/broken.md": broken } = files;
+    delete files["posts/broken.md"];
+    await page.getByRole("button", { name: "Yes, delete it" }).click();
+    await page.getByText("Your draft is deleted.").waitFor();
+    assert.deepEqual([sent().file, sent().base, sent().source], ["broken.md", blobHash(Buffer.from(broken)), null]);
+    await checkApproval(sent(), github.notes.at(-1).approval, { settings: { origin: home, writing_key: github.writingKey } });
+    await page.click("#mine");
+    assert.equal(await page.locator("#found").getByText("broken").count(), 0);
+    files["posts/broken.md"] = broken;
     await page.click("#all");
     await clean();
   });

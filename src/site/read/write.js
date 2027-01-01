@@ -391,9 +391,16 @@ export function createWriter({ repository, github, startWorkflow, outcomeOf, mak
 
   function showAbout(work, state) {
     $("about").replaceChildren();
+    // Always a line, so that the text does not move when one begins to write.
+    if (!work.file) {
+      const away = sure("Delete", "It is only in this browser. Delete it for good?", "Yes, delete it", throwAway);
+      if (!isChanged(work) || isLocked(state)) away.style.visibility = "hidden";
+      $("about").append("A new post. ", away);
+    }
     if (!work.file || !library) return;
     const post = library.posts.find(({ file }) => file === work.file);
     $("about").append(post?.published ? "Online. " : "A draft. ", isChanged(work) ? "Your changes are not sent yet." : "");
+    if (post && !post.published && [null, "draft"].includes(post.state) && !state.sending) $("about").append(" ", sure("Delete the draft", "Delete it from your posts?", "Yes, delete it", () => start(null)));
     if (post && post.sha !== work.base && state.sending?.key !== work.key) {
       const theirs = partsOf(post.source.replace(/\r\n?/g, "\n"));
       $("about").append(" It was changed elsewhere since you opened it. ",
@@ -608,7 +615,7 @@ export function createWriter({ repository, github, startWorkflow, outcomeOf, mak
   function showState() {
     const { sending, told } = read();
     $("sent").replaceChildren();
-    if (sending) $("sent").append(sending.isSaved ? "Your post is saved and goes online. This takes a few minutes." : sending.post.pictures.length ? "Saving your post and its pictures. This takes a minute or two." : "Saving your post. This takes about half a minute.");
+    if (sending) $("sent").append(sending.isSaved ? "Your post is saved and goes online. This takes a few minutes." : sending.post.source === null ? "Deleting your draft. This takes about half a minute." : sending.post.pictures.length ? "Saving your post and its pictures. This takes a minute or two." : "Saving your post. This takes about half a minute.");
     else if (told) $("sent").append(told.words, " ", ...(told.page ? [link(told.page, "Open it"), " "] : []), ...(told.run ? [link(`https://github.com/${repository}/actions/runs/${told.run}`, "See why"), " "] : []), ...(told.isUnapproved ? [button("Approve it without the passkey", () => askLine().catch(fail)), " "] : []), button("OK", () => change({ told: null })));
   }
 
@@ -641,10 +648,19 @@ export function createWriter({ repository, github, startWorkflow, outcomeOf, mak
     return { works: [next, ...others], current: next.key, pictures };
   }
 
+  /** What was never sent is only here. */
+  function throwAway() {
+    change(withoutSent({ key: now().key, post: { pictures: [] } }));
+    if (view === "preview") view = "live";
+    closePanel();
+    fillEditor();
+  }
+
   async function carryOut(sending) {
     const { post, approval } = sending;
     let { run, isSaved } = sending;
-    const isDraft = /^state[ \t]*: draft$/m.test(partsOf(post.source).head.replace(/\r/g, ""));
+    const isRemoval = post.source === null;
+    const isDraft = /^state[ \t]*: draft$/m.test(partsOf(post.source ?? "").head.replace(/\r/g, ""));
     if (!isSaved) {
       if (!run) {
         const pictures = [];
@@ -659,10 +675,11 @@ export function createWriter({ repository, github, startWorkflow, outcomeOf, mak
         run = await startWorkflow("write", { post: JSON.stringify({ ...post, pictures }), approval });
         change({ sending: { ...sending, run } });
       }
-      if (await outcomeOf(run) !== "success") return { told: { words: "Your post was not saved. It is still here.", run } };
+      if (await outcomeOf(run) !== "success") return { told: { words: isRemoval ? "Your draft was not deleted." : "Your post was not saved. It is still here.", run } };
       change({ ...withoutSent(sending), sending: { ...sending, run, isSaved: true } });
       if (library) await openPosts();
       fillEditor();
+      if (isRemoval) return { told: { words: "Your draft is deleted." } };
       if (isDraft) return { told: { words: "Your post is saved as a draft." } };
     }
     let publishing = await publishRun(run);
@@ -696,13 +713,15 @@ export function createWriter({ repository, github, startWorkflow, outcomeOf, mak
     }
   });
 
+  /** Sends what is written, with this state; null deletes the draft. */
   async function start(state) {
     const { sending, pictures } = read();
     const work = now();
-    if (sending || !hasText(work)) return;
+    const isRemoval = state === null;
+    if (sending || !(isRemoval || hasText(work))) return;
     const parts = partsOf(work.source);
     // A thread can go without a title, but then it has no empty one.
-    const source = withSetting(parts.head + parts.text.replace(/^\s*#[ \t]*(?:\n\s*|$)/, ""), "state", state);
+    const source = isRemoval ? null : withSetting(parts.head + parts.text.replace(/^\s*#[ \t]*(?:\n\s*|$)/, ""), "state", state);
     const tell = (words) => { change({ told: { words } }); closeSheet(); };
     // A connection that breaks here is no reason to stop: the post is kept and sent again.
     await renew().catch(() => {});
@@ -719,8 +738,8 @@ export function createWriter({ repository, github, startWorkflow, outcomeOf, mak
     }
     const at = new Date();
     const post = {
-      file: work.file ?? `${nameFor(at)}.md`, base: work.base, source: work.hasReturns ? source.replaceAll("\n", "\r\n") : source, at: at.toISOString(),
-      pictures: Object.entries(pictures).filter(([name]) => source.includes(encodeURI(name).replaceAll("(", "%28")) || source.includes(name)).map(([name, sha256]) => ({ name, sha256 })),
+      file: work.file ?? `${nameFor(at)}.md`, base: work.base, source: !isRemoval && work.hasReturns ? source.replaceAll("\n", "\r\n") : source, at: at.toISOString(),
+      pictures: isRemoval ? [] : Object.entries(pictures).filter(([name]) => source.includes(encodeURI(name).replaceAll("(", "%28")) || source.includes(name)).map(([name, sha256]) => ({ name, sha256 })),
     };
     if (JSON.stringify(post).length > LONGEST) return tell("This is too long to send from here. Please write it on GitHub or in Obsidian.");
     let approval;

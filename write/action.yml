@@ -38,7 +38,7 @@ runs:
       run: |
         node "$GITHUB_ACTION_PATH/../bin/blygoth.js" receive
         bash "$GITHUB_ACTION_PATH/../scripts/save.sh" . pictures "Add pictures from the reading page"
-        bash "$GITHUB_ACTION_PATH/../scripts/save.sh" . posts "Save a post from the reading page"
+        bash "$GITHUB_ACTION_PATH/../scripts/save.sh" . posts "Save a change from the reading page"
     # What a workflow pushes starts no other workflow.
     - if: steps.receive.outputs.publish == 'yes'
       shell: bash

@@ -19,6 +19,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Obsidian asks what a picture shows when you add it
 - Code is shown in colours when its language is named, as on GitHub
 - Notes and threads can be written and changed on the reading page, on a phone too, with live preview, pictures and cross-posting, from each device that you approved once with your fingerprint or on GitHub
+- Drafts can be deleted on the reading page
 - Ctrl+K adds a link while you write on the reading page
 - A response to a post in the reader can be written on the reading page
 - On the reading page, a post or only some words of it can be quoted in a thread
