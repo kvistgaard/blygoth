@@ -1,15 +1,32 @@
-// Writing a note. The Write workflow in the repository saves it, so the key of
+// Writing posts. The Write workflow in the repository saves them, so the key of
 // this page still need not write files. And the key is not enough: the author
-// approves each note with a passkey, and the workflow checks that (see
-// src/publish/approval.js). What is typed stays in this browser until the note
-// is saved.
+// approves each post with a passkey, and the workflow checks that (see
+// src/publish/approval.js). What is typed stays in this browser until it is
+// saved. A post is its whole file here, as in any other editor; what one
+// chooses on the page only changes the settings at its top.
 import { LABELS, copiesOf } from "./count.js";
-import { challengeOf, noteSource } from "./note.js";
+import { challengeOf } from "./note.js";
+import { partsOf, withSetting } from "./post.js";
+import { USUAL_COPIES, styleOf } from "./rules.js";
 
 const $ = (id) => document.getElementById(id);
 /** GitHub takes 65,535 characters for all that a workflow is started with. */
 const LONGEST = 60_000;
+/** So much of a picture goes with one run of the workflow; a picture is made to fit in a few. */
+const PICTURE_MOST = 180_000;
+const PICTURE_SIDE = 1400;
+/** GitHub keeps the parts of a picture for five days. */
+const PARTS_LAST = 4 * 24 * 60 * 60 * 1000;
 const NETWORKS = Object.keys(LABELS);
+const SIGNS = {
+  bold: ["Bold", "B"], italic: ["Italic", "I"], heading: ["Heading", "H"],
+  list: ["List", "M9 6h11M9 12h11M9 18h11M4.5 6h.01M4.5 12h.01M4.5 18h.01"],
+  quote: ["Quotation", "M5 5v14M10 7h10M10 12h10M10 17h6"],
+  code: ["Code", "m8 7-5 5 5 5M16 7l5 5-5 5"],
+  link: ["Link, or one of your posts", "M10 14a4 4 0 0 0 6 .4l3-3a4 4 0 0 0-5.7-5.7l-1.5 1.5M14 10a4 4 0 0 0-6-.4l-3 3a4 4 0 0 0 5.7 5.7l1.5-1.5"],
+  picture: ["Picture", "M4 5h16v14H4zM4 16l5-5 4 4 3-3 4 4M15 9h.01"],
+  undo: ["Undo", "M9 6 4 11l5 5M4 11h10a5 5 0 0 1 0 10h-3"],
+};
 
 /** Date and time here, as the name of a file. */
 function nameFor(now) {
@@ -31,56 +48,474 @@ async function makePasskey() {
   return base64url(response.getPublicKey());
 }
 
-async function approve(note) {
+async function approve(post) {
   const { response } = await navigator.credentials.get({ publicKey: {
-    challenge: await challengeOf(note), rpId: location.hostname, userVerification: "required",
+    challenge: await challengeOf(post), rpId: location.hostname, userVerification: "required",
   } });
   return JSON.stringify({ data: base64url(response.authenticatorData), client: base64url(response.clientDataJSON), signature: base64url(response.signature) });
 }
 
-export function createWriter({ repository, github, startWorkflow, outcomeOf, make, button, link, fail, hasKey, tries: most }) {
+/** A picture that is small enough to send, as `{ type, data }` with its bytes in Base64. */
+async function smallEnough(file) {
+  const whole = { "image/png": "png", "image/gif": "gif", "image/jpeg": "jpg", "image/webp": "webp" }[file.type];
+  let blob = file;
+  let type = whole;
+  // A photo is always made anew, which also leaves out where it was taken.
+  if (file.size > PICTURE_MOST || !["png", "gif"].includes(type)) {
+    if (type === "gif") throw new Error("This GIF is too large to send from here. Please add it on GitHub or in Obsidian.");
+    const picture = await createImageBitmap(file).catch(() => { throw new Error("This file cannot be read as a picture."); });
+    type = "jpg";
+    for (let side = PICTURE_SIDE, quality = 0.85; ; quality > 0.6 ? quality -= 0.1 : side *= 0.8) {
+      const scale = Math.min(1, side / Math.max(picture.width, picture.height));
+      const canvas = new OffscreenCanvas(Math.max(1, Math.round(picture.width * scale)), Math.max(1, Math.round(picture.height * scale)));
+      const pen = canvas.getContext("2d");
+      pen.fillStyle = "#fff"; // behind what is transparent
+      pen.fillRect(0, 0, canvas.width, canvas.height);
+      pen.drawImage(picture, 0, 0, canvas.width, canvas.height);
+      blob = await canvas.convertToBlob({ type: "image/jpeg", quality });
+      if (blob.size <= PICTURE_MOST) break;
+    }
+  }
+  const bytes = new Uint8Array(await blob.arrayBuffer());
+  let signs = "";
+  for (let at = 0; at < bytes.length; at += 8192) signs += String.fromCharCode(...bytes.subarray(at, at + 8192));
+  const hash = new Uint8Array(await crypto.subtle.digest("SHA-256", bytes));
+  return { type, data: btoa(signs), sha256: [...hash].map((byte) => byte.toString(16).padStart(2, "0")).join("") };
+}
+
+export function createWriter({ repository, github, startWorkflow, outcomeOf, make, button, link, icon, fail, hasKey, found, tries: most }) {
   const NOTE = `blygoth-note:${repository}`;
-  // `sending` is the note on its way, as it was approved; `told` how the last one ended.
-  const read = () => ({ text: "", networks: [], sending: null, told: null, ...JSON.parse(localStorage.getItem(NOTE) ?? "{}") });
-  const change = (values) => {
-    localStorage.setItem(NOTE, JSON.stringify({ ...read(), ...values }));
-    show();
-  };
+  const PICTURE = `blygoth-picture:${repository}:`;
   let settings = null;
   /** The networks with an account. */
   let offered = NETWORKS;
+  let library = null;
+  let editor = null;
+  let view = "live";
+
+  // What is kept in this browser. `works` are the posts that are being written,
+  // `current` is the one on the page, `sending` the one on its way, as it was
+  // approved, and `told` says how the last one ended. `pictures` has the new
+  // ones by name; each is kept apart, by its hash.
+
+  const blank = (networks) => ({ key: crypto.randomUUID(), file: null, base: null, source: withSetting("---\nstate: draft\n---\n", "networks", networks.join(" ")) });
+  function read() {
+    const { text, ...kept } = JSON.parse(localStorage.getItem(NOTE) ?? "{}");
+    const state = { works: [], current: null, networks: [], pictures: {}, sending: null, told: null, ...kept };
+    // As the first version of this page kept it.
+    if (state.sending && !state.sending.post) state.sending = null;
+    if (!state.works.length) {
+      const first = blank(state.networks);
+      state.works = [{ ...first, source: first.source + (text ?? "") }];
+    }
+    if (!state.works.some(({ key }) => key === state.current)) state.current = state.works[0].key;
+    return state;
+  }
+  const write = (state) => localStorage.setItem(NOTE, JSON.stringify(state));
+  const change = (values) => { write({ ...read(), ...values }); show(); };
+  const now = () => { const { works, current } = read(); return works.find(({ key }) => key === current); };
+  const hasText = (work) => Boolean(partsOf(work.source).text.trim());
+  const isChanged = (work) => (work.file ? work.source !== work.from : hasText(work));
+  const isLocked = ({ sending, current } = read()) => Boolean(sending && !sending.isSaved && sending.key === current);
+
+  /** Saves what is written. The editor has it already unless `isOutside`. */
+  function keep(source, { isOutside = false } = {}) {
+    const state = read();
+    write({ ...state, works: state.works.map((work) => (work.key === state.current ? { ...work, source } : work)) });
+    if (isOutside) fillEditor();
+    else show();
+  }
+  const set = (name, value) => keep(withSetting(now().source, name, value), { isOutside: view === "raw" });
+
+  /** Puts another post on the page. What was not changed need not be kept. */
+  function turnTo(work) {
+    const { works } = read();
+    const others = works.filter((other) => other.key !== work.key && isChanged(other));
+    change({ works: [work, ...others], current: work.key });
+    $("shelf").hidden = true;
+    $("open").setAttribute("aria-expanded", "false");
+    if (view === "preview") view = "live";
+    closePanel();
+    fillEditor();
+  }
+  const begin = () => turnTo(blank(read().networks));
+  const workOn = (post) => {
+    const source = post.source.replace(/^\uFEFF/, "").replace(/\r\n?/g, "\n");
+    return { key: post.file, file: post.file, base: post.sha, source, from: source, hasReturns: post.source.includes("\r\n") };
+  };
+  function open(post) {
+    const kept = read().works.find(({ file }) => file === post.file);
+    turnTo(kept && isChanged(kept) ? kept : workOn(post));
+  }
+
+  // The editor.
+
+  const onText = (text) => keep(view === "raw" ? text : partsOf(now().source).head + text);
+  const addressOf = (name) => {
+    const picture = JSON.parse(localStorage.getItem(PICTURE + read().pictures[name]) ?? "null");
+    return picture && URL.createObjectURL(new Blob([Uint8Array.from(atob(picture.data), (sign) => sign.charCodeAt(0))], { type: picture.type === "jpg" ? "image/jpeg" : `image/${picture.type}` }));
+  };
+  const addresses = new Map();
+  /** One address for each picture, however often it is drawn. */
+  const fresh = (name) => {
+    const hash = read().pictures[name];
+    if (hash && !addresses.has(hash)) addresses.set(hash, addressOf(name));
+    return hash ? addresses.get(hash) : null;
+  };
+
+  async function fillEditor() {
+    if (!editor) return show();
+    const { source } = now();
+    editor.set(view === "raw" ? source : partsOf(source).text, { isLive: view !== "raw", isLocked: isLocked(), words: "Write here" });
+    show();
+  }
+
+  function look(at) {
+    view = at;
+    closePanel();
+    fillEditor();
+  }
+
+  // What stands around the text.
+
+  /** What Publish would read, or the reason why it cannot. */
+  function understood(work) {
+    try {
+      return { post: library.read(work.source, work.file) };
+    } catch (error) {
+      if (error.name !== "PostError") throw error;
+      return { problem: error.message };
+    }
+  }
 
   const rows = new Map(NETWORKS.map((network) => {
     const box = make("input");
     box.type = "checkbox";
-    box.addEventListener("change", () => change({ networks: NETWORKS.filter((name) => rows.get(name).box.checked) }));
-    const count = make("span", "small");
-    return [network, { box, count, row: make("li", null, make("label", null, box, LABELS[network]), count) }];
+    box.addEventListener("change", () => {
+      const chosen = NETWORKS.filter((name) => rows.get(name).box.checked);
+      const source = withSetting(now().source, "networks", chosen.join(" "));
+      const state = read();
+      write({ ...state, networks: chosen });
+      keep(box.checked || network === "discord" ? source : withSetting(source, network, null), { isOutside: view === "raw" });
+    });
+    const style = make("select", "style");
+    style.setAttribute("aria-label", `What ${LABELS[network]} gets`);
+    style.addEventListener("change", () => set(network, style.value || null));
+    const count = make("span", "small count");
+    return [network, { box, style, count, row: make("li", null, make("label", null, box, LABELS[network]), style, count) }];
   }));
   $("networks").append(...[...rows.values()].map(({ row }) => row));
 
-  function show() {
-    const { text, networks, sending } = read();
-    if ($("text").value !== text) $("text").value = text;
-    // Once it is saved, the next one can be written.
-    $("text").readOnly = Boolean(sending && !sending.isSaved);
-    for (const element of $("note").querySelectorAll("button, input")) element.disabled = Boolean(sending) || (element.tagName === "BUTTON" && !text.trim());
-    const counts = text.trim() && settings ? new Map(copiesOf(noteSource({ text, networks: NETWORKS }), settings, () => null).map(({ label, says }) => [label, says])) : new Map();
+  const STYLE_NAMES = { cut: "cut", thread: "thread", link: "link", nolink: "no link" };
+  const WHAT = { cut: "what fits, and the link", thread: "all of it, in a thread", link: "title and link", nolink: "all of it, no link" };
+  function showNetworks(work, post) {
+    const { text } = partsOf(work.source);
+    const wordsFor = (name) => library?.named(name)?.caption ?? null;
+    const counts = text.trim() && settings ? new Map(copiesOf(withSetting(work.source, "networks", NETWORKS.join(" ")), settings, wordsFor).map((copy) => [copy.label, copy])) : new Map();
     $("networks").parentElement.hidden = !offered.length;
-    for (const [network, { box, count, row }] of rows) {
-      row.hidden = !offered.includes(network);
-      box.checked = networks.includes(network);
-      count.textContent = counts.get(LABELS[network]) ?? "";
+    const places = new Map();
+    for (const [network, { box, style, count, row }] of rows) {
+      const isChosen = Boolean(post?.networks.includes(network));
+      row.hidden = !offered.includes(network) && !isChosen;
+      if (post) box.checked = isChosen;
+      const copy = counts.get(LABELS[network]);
+      count.textContent = copy?.says ?? "";
+      // Discord's line names its channels, so there the choice is the one for all networks.
+      style.hidden = !isChosen || network === "discord" || !settings;
+      if (!style.hidden) {
+        const usual = post.copies ?? styleOf((typeof settings.copies === "string" ? settings.copies : settings.copies?.[network]) ?? "") ?? USUAL_COPIES[network];
+        style.replaceChildren(new Option(WHAT[usual], ""), ...Object.keys(WHAT).filter((name) => name !== usual).map((name) => new Option(WHAT[name], STYLE_NAMES[name])));
+        style.value = post.styles[network] && post.styles[network] !== usual ? STYLE_NAMES[post.styles[network]] : "";
+      }
+      if (isChosen) for (const at of copy?.cuts ?? []) places.set(at, [...(places.get(at) ?? []), LABELS[network]]);
     }
-    showState();
+    // The counts were made with other settings at the top, so the places move with them.
+    const moved = partsOf(withSetting(work.source, "networks", NETWORKS.join(" "))).head.length - (view === "raw" ? partsOf(work.source).head.length : 0);
+    editor?.setCuts([...places].map(([at, labels]) => [at - moved, labels.join(", ")]));
   }
 
-  /** Above the page, because one may read on while the note is on its way. */
+  /** On its own, as a new thread, or in one that there is. */
+  function showPlace(work, post) {
+    const place = $("place");
+    place.hidden = !post;
+    if (!post) return;
+    const threads = library.posts.filter((other) => other.kind === "thread" && other.title && other.state !== "withdrawn" && other.file !== work.file);
+    let current = null;
+    try { current = library.threadOf(post); } catch { /* it is named wrong, and the preview says how */ }
+    const isThread = !post.thread && post.kind === "thread";
+    // What is published as one stays one.
+    const isFixed = Boolean(library.posts.find(({ file }) => file === work.file)?.published);
+    const inThread = make("optgroup");
+    inThread.label = "A note in a thread";
+    inThread.append(...threads.map((thread) => new Option(`In “${thread.title}”`, thread.file)));
+    place.replaceChildren(...(isFixed && isThread ? [] : [new Option("A note on its own", "note")]), ...(isFixed && !isThread ? [] : [new Option("A thread", "thread")]), ...(threads.length && !(isFixed && isThread) ? [inThread] : []));
+    if (post.thread && !current) place.append(new Option(`In “${post.thread}”`, "?"));
+    place.value = post.thread ? current?.file ?? "?" : isThread ? "thread" : "note";
+  }
+
+  function choosePlace() {
+    const { value } = $("place");
+    let { source } = now();
+    const { head, text } = partsOf(source);
+    const title = /^\s*# ?/;
+    if (value === "thread" && !title.test(text)) source = `${head}# ${text.trimStart()}`;
+    if (value === "note" && title.test(text)) source = head + text.replace(title, "");
+    source = withSetting(source, "thread", value === "note" || value === "thread" ? null : `"[[${value.slice(0, -3)}]]"`);
+    keep(source, { isOutside: true });
+    if (value === "thread") editor?.toEnd(1);
+  }
+
+  /** A line with a box to tick. */
+  function choice(words, isTicked, onChange, about) {
+    const box = make("input");
+    box.type = "checkbox";
+    box.checked = isTicked;
+    box.addEventListener("change", () => onChange(box.checked));
+    return make("li", null, make("label", null, box, make("span", null, words, ...(about ? [make("span", "small", about)] : []))));
+  }
+
+  function field(words, value, onChange, about) {
+    const input = make("input");
+    input.type = "text";
+    input.value = value ?? "";
+    input.addEventListener("change", () => onChange(input.value.replace(/\s+/g, " ").trim()));
+    return make("li", "field", make("label", null, make("span", null, words, ...(about ? [make("span", "small", about)] : [])), input));
+  }
+
+  function showExtras(work, post) {
+    // Not while one types there.
+    if ($("extras").contains(document.activeElement) && document.activeElement.type === "text") return;
+    $("more").hidden = !post;
+    if (!post) return;
+    const isOnline = Boolean(library.posts.find(({ file }) => file === work.file)?.published);
+    const same = (one) => one.normalize("NFC").toLowerCase();
+    const hoppers = [...new Map([...library.hoppers, ...post.hoppers].map((name) => [same(name), name])).values()];
+    const putIn = (names) => set("hoppers", names.length ? `[${names.map((name) => JSON.stringify(name)).join(", ")}]` : null);
+    const has = (name) => post.hoppers.some((one) => same(one) === same(name));
+    const list = make("ul");
+    if (isOnline) list.append(field("What changed", post.note, (value) => set("note", value ? JSON.stringify(value) : null), "Readers see it beside the new version."));
+    if (!post.thread) list.append(choice("Keep at the top of the blyg", post.top, (isTicked) => set("keep at top", isTicked ? "yes" : null)));
+    list.append(choice("Pin this version", post.pin.includes("now"), (isTicked) => set("pin", isTicked ? "now" : null), "It then stays online at its own address. This cannot be undone."));
+    for (const name of hoppers) list.append(choice(`In the hopper ${name}`, has(name), (isTicked) => putIn(isTicked ? [...post.hoppers, name] : post.hoppers.filter((one) => same(one) !== same(name)))));
+    list.append(field("In a new hopper", "", (value) => { if (value && !has(value)) putIn([...post.hoppers, value.replace(/[",[\]]/g, "")]); }, "A list of posts with its own page. Write its name."));
+    list.append(field("Language", post.language, (value) => set("language", value || null), `If it is not the usual one of your blyg: a code, such as en or bg.`));
+    list.append(field("Topics", post.topics.join(" "), (value) => set("topics", value || null), "Addresses of concepts, for the metadata."));
+    list.append(field("Responds to", post.answers, (value) => set("answers", value || null), "The address of a page."));
+    const ends = make("p");
+    if (work.file && isChanged(work)) ends.append(sure("Undo all changes", "What you changed here is lost.", "Yes, undo them", () => {
+      const post = library.posts.find(({ file }) => file === work.file);
+      if (post) turnTo(workOn(post));
+    }), " ");
+    if (isOnline) ends.append(sure("Withdraw from the blyg", "Its text goes offline, and its page says that it was withdrawn.", "Yes, withdraw it", () => start("withdrawn")));
+    $("extras").replaceChildren(list, ends);
+  }
+
+  /** A button that asks once more. */
+  function sure(words, question, yes, action) {
+    const first = button(words, () => {
+      const no = button("No", () => { asked.replaceWith(first); first.focus(); });
+      const asked = make("span", null, `${question} `, button(yes, action), " ", no);
+      first.replaceWith(asked);
+      no.focus();
+    });
+    return first;
+  }
+
+  function showAbout(work, state) {
+    const post = library.posts.find(({ file }) => file === work.file);
+    $("about").replaceChildren();
+    if (!work.file) return;
+    $("about").append(post?.published ? "Online. " : "A draft. ", isChanged(work) ? "Your changes are not sent yet." : "");
+    if (post && post.sha !== work.base && state.sending?.key !== work.key) {
+      const theirs = partsOf(post.source.replace(/\r\n?/g, "\n"));
+      $("about").append(" It was changed elsewhere since you opened it. ",
+        button("Take the newer text", () => turnTo(workOn(post))), " ",
+        button("Keep mine", () => turnTo({ ...workOn(post), source: theirs.head + partsOf(work.source).text })));
+    }
+  }
+
+  function show() {
+    showState();
+    if (!library) return;
+    const state = read();
+    const work = now();
+    const { post, problem } = understood(work);
+    for (const name of ["live", "raw", "preview"]) $(name).setAttribute("aria-pressed", view === name);
+    $("editor").hidden = $("tools").hidden = view === "preview";
+    $("shown").hidden = view !== "preview";
+    showAbout(work, state);
+    showPlace(work, post);
+    showNetworks(work, post);
+    showExtras(work, post);
+    if (view === "preview") showPreview(post, problem);
+    editor?.lock(isLocked(state));
+    const isBusy = Boolean(state.sending);
+    $("draft").hidden = Boolean(library.posts.find(({ file }) => file === work.file)?.published);
+    $("draft").disabled = isBusy || !isChanged(work);
+    $("publish").disabled = isBusy || !hasText(work) || (Boolean(work.file) && !isChanged(work) && post?.state === "publish");
+    $("publish").textContent = $("draft").hidden ? "Publish the change" : "Publish";
+    for (const element of $("note").querySelectorAll("fieldset input, fieldset select, #place, #extras :is(input, button), .tools button")) element.disabled = isLocked(state);
+  }
+
+  function showPreview(post, problem) {
+    const box = make("div", "item-content");
+    try {
+      if (!post) throw new Error(problem);
+      box.append(library.show(post));
+      for (const passage of box.querySelectorAll(".blyg-tk-gen")) passage.prepend(make("p", "ai-label", "Written with AI, as stated by the author"));
+    } catch (error) {
+      box.replaceChildren(make("p", "problem", `${error.message}.`.replace(/([.?!”])\.$/, "$1")));
+    }
+    $("shown").replaceChildren(make("article", post?.kind === "thread" ? "thread" : "fragment", box));
+  }
+
+  // The posts that can be opened.
+
+  function showShelf() {
+    const { works, current } = read();
+    const wanted = $("search").value.trim().toLowerCase();
+    const row = (words, about, action) => {
+      const name = button(words, action);
+      name.className = "name";
+      return make("li", null, make("div", null, name, make("span", "small", about)));
+    };
+    const fits = (text) => !wanted || text.toLowerCase().includes(wanted);
+    const begun = works.filter((work) => work.key !== current && isChanged(work) && fits(work.source));
+    const keys = new Set(begun.map(({ key }) => key));
+    const posts = library.posts.filter((post) => post.state !== "withdrawn" && !keys.has(post.file) && fits(`${post.source} ${post.file}`));
+    const isDraft = ({ published }) => !published;
+    $("found").replaceChildren(
+      ...begun.map((work) => row(library.captionOf(partsOf(work.source).text) ?? "Without text", "Not sent yet", () => turnTo(work))),
+      ...[...posts.filter(isDraft), ...posts.filter((post) => !isDraft(post))].slice(0, 60).map((post) =>
+        row(post.caption ?? post.name, post.problem ? "It has a problem" : isDraft(post) ? "Draft" : `${post.kind === "thread" ? "Thread" : "Note"}, ${new Date(post.published.created).toLocaleDateString("en-GB", { dateStyle: "medium" })}`, () => open(post))),
+    );
+    if (!$("found").children.length) $("found").append(make("li", null, "Nothing found."));
+  }
+
+  // Links, quotes and pictures.
+
+  function closePanel() {
+    $("panel").hidden = true;
+    $("panel").replaceChildren();
+  }
+  function openPanel(...content) {
+    $("panel").replaceChildren(...content, make("p", null, button("Cancel", () => { closePanel(); editor.focus(); })));
+    $("panel").hidden = false;
+  }
+
+  /** One place for both kinds of links: an address, or some words of one's own post. */
+  function askLink() {
+    const input = make("input");
+    input.type = "text";
+    input.setAttribute("aria-label", "Address, or words of one of your posts");
+    input.placeholder = "Address, or words of your post";
+    input.autocapitalize = "off";
+    const results = make("ul", "rows");
+    const done = (action) => { closePanel(); action(); };
+    const isNote = Boolean(understood(now()).post?.thread);
+    function search() {
+      const words = input.value.trim();
+      const address = /^(?:https?:\/\/|mailto:)\S+$/i.test(words) ? words : /^[^\s/@]+\.[a-z]{2,}(?:\/\S*)?$/i.test(words) ? `https://${words}` : null;
+      if (address) return results.replaceChildren(make("li", null, make("span", null, address), button("Link", () => done(() => editor.link(address)))));
+      const posts = library.posts.filter((post) => post.caption && post.state !== "withdrawn" && post.file !== now().file && `${post.caption} ${post.name}`.toLowerCase().includes(words.toLowerCase())).slice(0, 8);
+      results.replaceChildren(...posts.map((post) => make("li", null, make("span", null, post.caption), make("span", "pair",
+        button("Link", () => done(() => { const chosen = editor.chosen().replace(/\s+/g, " ").trim(); editor.insert(`[[${post.name}${chosen ? `|${chosen}` : ""}]]`); })),
+        // Only threads quote posts.
+        ...(isNote ? [] : [button("Quote", () => done(() => editor.insertBlock(`![[${post.name}]]`)))])))));
+      return undefined;
+    }
+    input.addEventListener("input", search);
+    input.addEventListener("keydown", (event) => {
+      if (event.key !== "Enter") return;
+      event.preventDefault();
+      results.querySelector("button")?.click();
+    });
+    openPanel(input, results);
+    search();
+    input.focus();
+  }
+
+  const slug = (words) => (words.normalize("NFC").toLowerCase().match(/[\p{L}\p{M}\p{N}]+/gu) ?? []).slice(0, 6).join("-").slice(0, 60);
+  const markFor = (name, words) => `![${words.replace(/[\\[\]]/g, " ").replace(/\s+/g, " ").trim()}](../pictures/${encodeURI(name).replaceAll("(", "%28").replaceAll(")", "%29")})`;
+
+  function askPicture() {
+    const choose = make("input");
+    choose.type = "file";
+    choose.accept = "image/*";
+    choose.hidden = true;
+    choose.addEventListener("change", () => { if (choose.files[0]) takePicture(choose.files[0]); });
+    const held = [...library.pictures.keys()].filter((name) => /\.(?:jpe?g|png|gif|webp)$/i.test(name)).slice(-12).reverse();
+    const shelf = make("p", "thumbnails", ...held.map((name) => {
+      const one = button("", () => describe({ name, address: library.pictureAt(name) }));
+      one.setAttribute("aria-label", name);
+      const picture = make("img");
+      library.pictureAt(name).then((address) => { picture.src = address; }, () => {});
+      one.append(picture);
+      return one;
+    }));
+    openPanel(make("p", null, button("Choose a picture", () => choose.click()), choose), ...(held.length ? [make("p", "small", "Or one that you have used:"), shelf] : []));
+  }
+
+  async function takePicture(file) {
+    openPanel(make("p", null, "Making the picture ready…"));
+    try {
+      const { type, data, sha256 } = await smallEnough(file);
+      if (!localStorage.getItem(PICTURE + sha256)) localStorage.setItem(PICTURE + sha256, JSON.stringify({ type, data, parts: [], at: 0 }));
+      upload(sha256).catch(() => {}); // tried again with the post
+      describe({ type, sha256, address: URL.createObjectURL(file), called: file.name.replace(/\.\w+$/, "") });
+    } catch (error) {
+      openPanel(make("p", "problem", error.name === "QuotaExceededError" ? "This browser has no room for more pictures until the others are sent." : error.message));
+    }
+  }
+
+  function describe({ name, type, sha256, address, called }) {
+    const picture = make("img", "ed-picture");
+    picture.alt = "";
+    Promise.resolve(address).then((at) => { picture.src = at; }, () => {});
+    const words = make("input");
+    words.type = "text";
+    words.setAttribute("aria-label", "What does the picture show?");
+    const add = () => {
+      let place = name;
+      if (!place) {
+        const { pictures } = read();
+        const stem = slug(words.value) || slug(called) || "picture";
+        for (let number = 1; !place; number++) {
+          const free = `${stem}${number > 1 ? `-${number}` : ""}.${type}`;
+          if (!library.pictures.has(free) && (!pictures[free] || pictures[free] === sha256)) place = free;
+        }
+        change({ pictures: { ...pictures, [place]: sha256 } });
+      }
+      closePanel();
+      editor.insertBlock(markFor(place, words.value));
+    };
+    words.addEventListener("keydown", (event) => {
+      if (event.key !== "Enter" || event.isComposing) return;
+      event.preventDefault();
+      add();
+    });
+    openPanel(picture, make("p", null, "What does the picture show?"), words, make("p", "small", "For people who can’t see it."), make("p", null, button("Put it in", add)));
+    words.focus();
+  }
+
+  /** Sends the parts of a picture that are not at GitHub yet, and gives their runs. */
+  const upload = (hash) => navigator.locks.request(PICTURE + hash, async () => {
+    const held = () => JSON.parse(localStorage.getItem(PICTURE + hash));
+    if (Date.now() - held().at > PARTS_LAST) localStorage.setItem(PICTURE + hash, JSON.stringify({ ...held(), parts: [], at: Date.now() }));
+    const { data } = held();
+    for (let number = held().parts.length; number * LONGEST < data.length; number++) {
+      const run = await startWorkflow("write", { part: data.slice(number * LONGEST, (number + 1) * LONGEST) });
+      localStorage.setItem(PICTURE + hash, JSON.stringify({ ...held(), parts: [...held().parts, String(run)] }));
+    }
+    return held().parts;
+  });
+
+  /** Above the page, because one may read on while the post is on its way. */
   function showState() {
     const { sending, told } = read();
     $("sent").replaceChildren();
-    if (sending) $("sent").append(sending.isSaved ? "Your note is saved and goes online. This takes a few minutes." : "Saving your note. This takes about half a minute.");
-    else if (told) $("sent").append(told.words, " ", ...(told.run ? [link(`https://github.com/${repository}/actions/runs/${told.run}`, "See why"), " "] : []), button("OK", () => change({ told: null })));
+    if (sending) $("sent").append(sending.isSaved ? "Your post is saved and goes online. This takes a few minutes." : sending.post.pictures.length ? "Saving your post and its pictures. This takes a minute or two." : "Saving your post. This takes about half a minute.");
+    else if (told) $("sent").append(told.words, " ", ...(told.page ? [link(told.page, "Open it"), " "] : []), ...(told.run ? [link(`https://github.com/${repository}/actions/runs/${told.run}`, "See why"), " "] : []), button("OK", () => change({ told: null })));
   }
 
   /** The run of Publish that the Write workflow started. */
@@ -90,57 +525,114 @@ export function createWriter({ repository, github, startWorkflow, outcomeOf, mak
     return found?.id;
   }
 
+  /** Whether Publish had something to say about this post, and where it is now. */
+  async function published(file) {
+    const { posts } = await github("contents/data/published.json", { raw: true });
+    const entry = posts.find((post) => post.file === file);
+    if (entry?.problem) return { words: `Your post is saved, but it is not online: ${entry.problem}.` };
+    if (entry?.state === "withdrawn") return { words: "Your post is withdrawn." };
+    return { words: "Your post is online.", ...(entry?.id && { page: new URL(`../t/${entry.id}/`, location.href).href }) };
+  }
+
+  /** What is saved is no longer needed here, except what was written since. */
+  function withoutSent({ key, post }) {
+    const { works, pictures, current, networks } = read();
+    for (const { name, sha256 } of post.pictures) {
+      localStorage.removeItem(PICTURE + sha256);
+      delete pictures[name];
+    }
+    const others = works.filter((work) => work.key !== key);
+    if (current !== key) return { works: others, pictures };
+    const next = blank(networks);
+    return { works: [next, ...others], current: next.key, pictures };
+  }
+
   async function carryOut(sending) {
-    const { name, text, networks, state, approval } = sending;
+    const { post, approval } = sending;
     let { run, isSaved } = sending;
+    const isDraft = /^state[ \t]*: draft$/m.test(partsOf(post.source).head.replace(/\r/g, ""));
     if (!isSaved) {
       if (!run) {
-        run = await startWorkflow("write", { name, text, networks: networks.join(" "), state, approval });
+        const pictures = [];
+        for (const { name, sha256 } of post.pictures) pictures.push({ name, sha256, parts: await upload(sha256) });
+        for (const { name, sha256, parts } of pictures) {
+          for (const part of parts) {
+            if (await outcomeOf(part) === "success") continue;
+            localStorage.setItem(PICTURE + sha256, JSON.stringify({ ...JSON.parse(localStorage.getItem(PICTURE + sha256)), parts: [] }));
+            return { told: { words: `Your post was not saved, because the picture ${name} did not arrive. It is still here, so you can send it again.`, run: part } };
+          }
+        }
+        run = await startWorkflow("write", { post: JSON.stringify({ ...post, pictures }), approval });
         change({ sending: { ...sending, run } });
       }
-      if (await outcomeOf(run) !== "success") return { told: { words: "Your note was not saved. It is still here.", run } };
-      if (state === "draft") return { text: "", told: { words: "Your note is saved as a draft." } };
-      change({ text: "", sending: { ...sending, run, isSaved: true } });
+      if (await outcomeOf(run) !== "success") return { told: { words: "Your post was not saved. It is still here.", run } };
+      change({ ...withoutSent(sending), sending: { ...sending, run, isSaved: true } });
+      if (library) await openPosts();
+      fillEditor();
+      if (isDraft) return { told: { words: "Your post is saved as a draft." } };
     }
     let publishing = await publishRun(run);
     for (let tries = 0; publishing; tries++) {
       const conclusion = await outcomeOf(publishing);
-      if (conclusion === "success") return { told: { words: "Your note is online." } };
+      if (conclusion === "success") {
+        const told = await published(post.file);
+        if (library) await openPosts();
+        return { told };
+      }
       // Only one run can wait on GitHub: a newer one, such as the regular check, takes its place.
-      if (conclusion !== "cancelled" || tries === most) return { told: { words: "Your note is saved, but publishing had a problem.", run: publishing } };
+      if (conclusion !== "cancelled" || tries === most) return { told: { words: "Your post is saved, but publishing had a problem.", run: publishing } };
       publishing = await startWorkflow("publish", {});
     }
-    return { told: { words: "Your note is saved. It should be online in a few minutes." } };
+    return { told: { words: "Your post is saved. It should be online in a few minutes." } };
   }
 
-  /** In one tab only. Without a connection, the note waits until the page is opened again. */
+  /** In one tab only. Without a connection, the post waits until the page is opened again. */
   const send = () => navigator.locks.request(`${NOTE}:work`, async () => {
-    const note = read();
-    if (!note.sending || !hasKey()) return;
+    const { sending } = read();
+    if (!sending || !hasKey()) return;
     try {
-      change({ ...await carryOut(note.sending), sending: null });
+      change({ ...await carryOut(sending), sending: null });
     } catch (error) {
       if (error.status === 401 || !error.status) return fail(error);
-      change({ sending: null, told: { words: read().sending?.isSaved ? "Your note is saved, but it is not known whether it is online." : {
-        403: "The key may not start workflows, so your note was not sent. On GitHub, set its permission Actions to “Read and write”.",
-        404: `${repository} has no workflow “write.yml” yet, so your note was not sent.`,
-      }[error.status] ?? `Your note was not sent: ${error.message}.` } });
+      change({ sending: null, told: { words: read().sending?.isSaved ? "Your post is saved, but it is not known whether it is online." : {
+        403: "The key may not start workflows, so your post was not sent. On GitHub, set its permission Actions to “Read and write”.",
+        404: `${repository} has no workflow “write.yml” yet, so your post was not sent.`,
+        422: `Your post was not sent, because “write.yml” in ${repository} is an older one. Copy the new one from the template of blygoth.`,
+      }[error.status] ?? `Your post was not sent: ${error.message}.` } });
     }
   });
 
   async function start(state) {
-    const { text, networks, sending } = read();
-    if (!text.trim() || sending) return;
-    if (text.length > LONGEST) return change({ told: { words: "This is too long to send from here. Please write it on GitHub or in Obsidian." } });
-    const note = { name: nameFor(new Date()), text, networks: networks.filter((network) => offered.includes(network)), state };
+    const { sending, pictures } = read();
+    const work = now();
+    if (sending || !hasText(work)) return;
+    const source = withSetting(work.source, "state", state);
+    const tell = (words) => { change({ told: { words } }); $("sent").scrollIntoView({ block: "center" }); };
+    if (state === "publish") {
+      // Better now than after some minutes.
+      try {
+        library.show(library.read(source, work.file));
+      } catch (error) {
+        if (error.name !== "PostError") throw error;
+        return tell(`This cannot be published yet. ${error.message}.`);
+      }
+    }
+    const at = new Date();
+    const post = {
+      file: work.file ?? `${nameFor(at)}.md`, base: work.base, source: work.hasReturns ? source.replaceAll("\n", "\r\n") : source, at: at.toISOString(),
+      pictures: Object.entries(pictures).filter(([name]) => source.includes(encodeURI(name).replaceAll("(", "%28")) || source.includes(name)).map(([name, sha256]) => ({ name, sha256 })),
+    };
+    if (JSON.stringify(post).length > LONGEST) return tell("This is too long to send from here. Please write it on GitHub or in Obsidian.");
     let approval;
     try {
-      approval = await approve(note);
+      approval = await approve(post);
     } catch (error) {
-      return change({ told: { words: error.name === "NotAllowedError" ? "Nothing was sent, because you did not approve it, or this device has no passkey for it." : `Nothing was sent: ${error.message}` } });
+      return tell(error.name === "NotAllowedError" ? "Nothing was sent, because you did not approve it, or this device has no passkey for it." : `Nothing was sent: ${error.message}`);
     }
-    change({ told: null, sending: { ...note, approval } });
+    change({ told: null, sending: { key: work.key, post, approval } });
+    $("sent").scrollIntoView({ block: "center" });
     send();
+    return undefined;
   }
 
   /** Publish says which ones; before its first run, all are shown. */
@@ -152,12 +644,28 @@ export function createWriter({ repository, github, startWorkflow, outcomeOf, mak
     }
   }
 
+  async function openPosts() {
+    const { openLibrary } = await import("./library.js");
+    library = await openLibrary({ github, origin: settings.origin, found, fresh });
+  }
+
   async function readSettings() {
-    await readNetworks();
-    settings = { ...await github("contents/settings.json", { raw: true }), origin: new URL("../", location.href).href };
-    $("passkey").hidden = Boolean(settings.writing_key);
-    $("note").hidden = !settings.writing_key;
-    show();
+    [settings] = await Promise.all([github("contents/settings.json", { raw: true }), readNetworks()]);
+    settings.origin = new URL("../", location.href).href;
+    const { writing_key: isReady } = settings;
+    $("passkey").hidden = Boolean(isReady);
+    if (!isReady) return;
+    await openPosts();
+    $("note").hidden = false;
+    if (!editor) {
+      const { createEditor } = await import("./editor.js");
+      editor = createEditor({
+        parent: $("editor"), nonce: "editor", onChange: onText, onPicture: takePicture,
+        addressOf: (name) => library.pictureAt(name), titleOf: (name) => library.named(name)?.caption,
+        suggest: () => library.posts.filter(({ caption, state, file }) => caption && state !== "withdrawn" && file !== now().file),
+      });
+    }
+    fillEditor();
   }
 
   $("make-passkey").addEventListener("click", async () => {
@@ -182,28 +690,57 @@ export function createWriter({ repository, github, startWorkflow, outcomeOf, mak
       else fail(error);
     }
   });
-  $("text").addEventListener("input", () => change({ text: $("text").value }));
-  $("draft").addEventListener("click", () => start("draft"));
-  $("note").addEventListener("submit", (event) => {
-    event.preventDefault();
-    start("publish");
+  for (const [name, [words, sign]] of Object.entries(SIGNS)) {
+    const one = make("button", `tool ${name}`, sign.length > 1 ? icon(sign) : sign);
+    one.type = "button";
+    one.title = words;
+    one.setAttribute("aria-label", words);
+    // The cursor, and the keyboard of a phone, stay where they are.
+    one.addEventListener("pointerdown", (event) => event.preventDefault());
+    one.addEventListener("mousedown", (event) => event.preventDefault());
+    one.addEventListener("click", () => ({ link: askLink, picture: askPicture }[name] ?? (() => editor.run(name)))());
+    $("tools").append(one);
+  }
+  for (const name of ["live", "raw", "preview"]) $(name).addEventListener("click", () => look(name));
+  $("new").addEventListener("click", begin);
+  $("open").addEventListener("click", () => {
+    $("shelf").hidden = !$("shelf").hidden;
+    $("open").setAttribute("aria-expanded", !$("shelf").hidden);
+    if (!$("shelf").hidden) showShelf();
   });
-  addEventListener("storage", (event) => { if (event.key === NOTE) show(); });
-  show();
+  $("search").addEventListener("input", showShelf);
+  $("place").addEventListener("change", choosePlace);
+  $("draft").addEventListener("click", () => start("draft"));
+  $("publish").addEventListener("click", () => start("publish"));
+  // Enter in a field is not a wish to publish.
+  $("note").addEventListener("submit", (event) => event.preventDefault());
+  addEventListener("storage", (event) => { if (event.key === NOTE) fillEditor(); });
+  showState();
 
   return {
     send,
     async open() {
       try {
         await readSettings();
-        $("text").focus();
       } catch (error) {
         fail(error);
       }
     },
+    /** Begins a response to a post in the reader; `answers` is its id or its address. */
+    async respond({ answers, isQuoted }) {
+      await this.open();
+      if (!library) return;
+      const post = blank(read().networks);
+      turnTo({ ...post, source: `${withSetting(post.source, "answers", answers)}${isQuoted ? `![[${answers}]]\n\n` : ""}` });
+      editor.toEnd();
+    },
     forget() {
-      localStorage.removeItem(NOTE);
-      show();
+      const ours = Object.keys(localStorage).filter((name) => name === NOTE || name.startsWith(PICTURE));
+      for (const name of ours) localStorage.removeItem(name);
+      editor = library = null;
+      for (const name of ["editor", "shown", "found", "panel"]) $(name).replaceChildren();
+      $("note").hidden = true;
+      showState();
     },
   };
 }

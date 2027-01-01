@@ -1,14 +1,10 @@
-// A note that is written on the phone: the page for writing and the workflow
-// that saves it share this file, because both must mean the same note.
+// A post that is written on the reading page, as the page sends it and the Write
+// workflow receives it: `file` in the folder posts, its whole `source`, the
+// `base` it was made from (git's hash of that file, or null for a new post),
+// the time `at` which it was approved, and new `pictures` as `{ name, sha256 }`.
 
-const written = (text) => text.replace(/\r\n?/g, "\n").trim();
-
-/** The file it is saved in. */
-export const noteSource = ({ text, networks = [], state = "draft" }) =>
-  `---\nstate: ${state}\nnetworks: ${networks.join(" ")}\ncopies:\nhoppers:\n---\n\n${written(text)}\n`;
-
-/** What the author approves with a fingerprint: these words in this file, for these networks, as a draft or not. */
-export async function challengeOf({ name, text, networks = [], state }) {
-  const note = JSON.stringify(["A note for blygoth", name, state, networks, written(text)]);
-  return new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(note)));
+/** What the author approves with a fingerprint: all of that, and nothing else. */
+export async function challengeOf({ file, base, source, at, pictures = [] }) {
+  const post = JSON.stringify(["A post for blygoth", file, base, source, at, pictures.map(({ name, sha256 }) => [name, sha256])]);
+  return new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(post)));
 }

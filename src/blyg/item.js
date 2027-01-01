@@ -1,6 +1,6 @@
 // Reading an item document (§5) with the checks a reader owes it (§13).
 import { createHash } from "node:crypto";
-import { ITEM_ID, canonicalOrigin, resolveUrl } from "./origin.js";
+import { ITEM_ID, canonicalOrigin } from "./origin.js";
 
 const KINDS = new Set(["fragment", "thread", "withdrawn"]);
 // eslint-disable-next-line no-control-regex
@@ -27,7 +27,7 @@ export function parseItem(text) {
   return { item };
 }
 
-export const pageOf = (item) => resolveUrl(item.page, item.origin);
+export { pageOf } from "./origin.js";
 
 /** Every item this document names, with the relation §15.4 gives it, strongest first. */
 export function referencesOf(item) {

@@ -10,11 +10,14 @@ import { DIRECTORY } from "../mentions/watch.js";
 
 const SITE = path.join(path.dirname(fileURLToPath(import.meta.url)), "../site/read");
 export const FOLDER = "read";
-/** What the page for writing counts with, as the Obsidian plugin does. */
-const SHARED = ["crosspost/count.js", "crosspost/rules.js", "crosspost/text.js", "publish/embeds.js", "publish/gap-marks.js", "publish/note.js"];
-// The page holds a key: it runs only its own scripts, and talks only to GitHub
-// and, without the key, to the directory of blygs.
-const POLICY = `default-src 'none'; connect-src https://api.github.com ${DIRECTORY}; img-src 'self' https:; media-src https:; style-src 'self'; script-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'none'`;
+/** What the page for writing works with: the counts are those of the Obsidian plugin. */
+const SHARED = ["crosspost/count.js", "crosspost/rules.js", "crosspost/text.js", "publish/embeds.js", "publish/gap-marks.js", "publish/note.js",
+  // What Publish makes of a post, for the preview.
+  "blyg/origin.js", "publish/error.js", "publish/post.js", "publish/markdown.js", "publish/gaps.js", "publish/html.js", "vendor/markdown-it.js", "vendor/codemirror.js"];
+// The page holds a key: it runs only its own scripts, and talks only to its own
+// site, to GitHub and, without the key, to the directory of blygs.
+// The editor makes its own styles; the word for them is no secret, and is for styles only.
+const POLICY = `default-src 'none'; connect-src 'self' https://api.github.com ${DIRECTORY}; img-src 'self' https: blob:; media-src https:; style-src 'self' 'nonce-editor'; script-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'none'`;
 
 /** GitHub's form for a new key, filled in as far as an address can do that. */
 function newKeyAddress(repository) {
@@ -72,7 +75,7 @@ function html(settings) {
 </ol>
 <form id="key-form"><input id="key-value" type="password" aria-label="Key" placeholder="github_pat_…" autocomplete="off" spellcheck="false" required><button class="action main">Open</button></form>
 <details><summary>What the key can do</summary>
-<p>With it, one can read everything in ${name}, unpublished posts too, and start or stop its workflows, such as Follow and Publish. It cannot change your posts or open your other repositories. To add a note, one also needs your fingerprint or screen lock. It stays in this browser, and is sent only to GitHub.</p>
+<p>With it, one can read everything in ${name}, unpublished posts too, and start or stop its workflows, such as Follow and Publish. It cannot open your other repositories. To add or change a post, one also needs your fingerprint or screen lock. It stays in this browser, and is sent only to GitHub.</p>
 </details>
 </section>
 <div id="reading" hidden>
@@ -101,7 +104,7 @@ function html(settings) {
 </section>
 <section id="writing" class="reading-tools" hidden>
 <div id="passkey" hidden>
-<p>To write here, you need a <em>passkey</em>: your phone or computer then asks for your fingerprint, or its screen lock, for each note. Without it, GitHub refuses the note, even from someone who has the key of this page.</p>
+<p>To write here, you need a <em>passkey</em>: your phone or computer then asks for your fingerprint, or its screen lock, for each post. Without it, GitHub refuses the post, even from someone who has the key of this page.</p>
 <ol>
 <li><button id="make-passkey" type="button" class="action">Make the passkey</button></li>
 <li id="line-step" hidden>Copy this line. <button id="copy-line" type="button" class="action">Copy</button><code id="line"></code></li>
@@ -111,9 +114,18 @@ function html(settings) {
 <p id="passkey-problem" class="problem" role="status"></p>
 </div>
 <form id="note" hidden>
-<textarea id="text" aria-label="Your note" placeholder="Write here" rows="7" required></textarea>
+<div class="bar"><button id="new" type="button">New</button><button id="open" type="button" aria-expanded="false" aria-controls="shelf">Open</button>
+<span class="modes" role="group" aria-label="View"><button id="live" type="button">Live</button><button id="raw" type="button">Raw</button><button id="preview" type="button">Preview</button></span></div>
+<div id="shelf" hidden><input id="search" type="search" aria-label="Search your posts" placeholder="Search your posts" autocomplete="off"><ul id="found" class="rows"></ul></div>
+<p id="about" class="small"></p>
+<select id="place" aria-label="Where it belongs"></select>
+<div id="tools" class="tools" role="toolbar" aria-label="Formatting"></div>
+<div id="panel" class="ask" hidden></div>
+<div id="editor"></div>
+<div id="shown" hidden></div>
 <fieldset><legend>Also post to</legend><ul id="networks"></ul></fieldset>
-<p class="ends"><button id="draft" type="button" class="action">Save draft</button><button class="action main">Publish</button></p>
+<details id="more"><summary>More</summary><div id="extras"></div></details>
+<p class="ends"><button id="draft" type="button" class="action">Save draft</button><button id="publish" type="button" class="action main">Publish</button></p>
 </form>
 </section>
 <div id="only" class="only" hidden></div>
@@ -150,7 +162,7 @@ export async function readingFiles(settings) {
     const text = await readFile(path.join(SITE, "../..", name), "utf8");
     files.set(`${FOLDER}/${path.basename(name)}`, text.replace(/(?<=^import .* from ")[^"]*\/(?=[^/"]+";$)/gm, "./"));
   }
-  for (const name of ["read.js", "clean.js", "write.js", "read.css", "icon-192.png", "icon-512.png"]) {
+  for (const name of ["read.js", "clean.js", "write.js", "editor.js", "library.js", "read.css", "icon-192.png", "icon-512.png"]) {
     files.set(`${FOLDER}/${name}`, await readFile(path.join(SITE, name)));
   }
   files.set(`${FOLDER}/index.html`, html(settings));

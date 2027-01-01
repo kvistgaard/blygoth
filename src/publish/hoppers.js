@@ -10,16 +10,15 @@ import { pageOf } from "../blyg/item.js";
 import MarkdownIt from "../vendor/markdown-it.js";
 import { captionOf, escapeHtml, headingOf, textContent } from "./html.js";
 import { cdata, rfc822 } from "./feed.js";
+import { slugOf } from "./post.js";
 
+export { slugOf };
 const FOLDER = "hoppers";
 const STATES = { private: false, draft: false, public: true, publish: true, published: true };
 const NEW = "---\nstate: private\n---\n";
 const UNTOUCHED = /^---\r?\n(?:title: .*\r?\n)?state: private\r?\n---\r?\n$/;
 const HEAD = /^\uFEFF?\s*---[ \t]*\r?\n(?:[\s\S]*?\n)?---[ \t]*(?:\r?\n|$)/;
 const markdown = new MarkdownIt({ html: false, linkify: true });
-
-/** The part of the address that stands for a hopper; names with the same one are the same hopper. */
-export const slugOf = (name) => (name.normalize("NFC").toLowerCase().match(/[\p{L}\p{M}\p{N}]+/gu) ?? []).join("-");
 
 /** Without the signs that a file name cannot hold on every system. */
 const fileNameOf = (name) => name.replace(/[\\/:*?"<>|#^[\]\p{C}]+/gu, " ").replace(/\s+/g, " ").trim().replace(/^\.+|\.+$/g, "");

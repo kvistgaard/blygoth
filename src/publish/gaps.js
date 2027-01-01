@@ -2,7 +2,7 @@
 // [/TK]` on lines of its own. A filled gap holds the text as well, after a sign
 // that may say who wrote it, when, and from which web pages: `[= model, time,
 // https://…]`. The marks and what was asked for are never published (§5.7).
-import { pageOf } from "../blyg/item.js";
+import { pageOf } from "../blyg/origin.js";
 import { PostError } from "./error.js";
 import { ANSWER, GAP, isPictures, withoutCode } from "./gap-marks.js";
 import { bakesOf, captionOf, escapeHtml, listed, shortened } from "./html.js";

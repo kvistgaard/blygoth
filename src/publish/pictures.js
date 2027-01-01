@@ -4,7 +4,8 @@ import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { crc32, inflateSync } from "node:zlib";
-import { PostError } from "./markdown.js";
+import { PostError } from "./error.js";
+import { picturesOf, withPictures } from "./post.js";
 
 export const MIME = { jpg: "image/jpeg", png: "image/png", gif: "image/gif", webp: "image/webp" };
 
@@ -289,10 +290,6 @@ const CLEANERS = { jpg: cleanJpeg, png: cleanPng, webp: cleanWebp, gif: cleanGif
  */
 export const withoutPrivateData = (bytes, type) => CLEANERS[type](bytes);
 
-// `../pictures/` is how a file in posts/ reaches the folder, so previews show the picture.
-const PICTURE = /(!\[(?:[^\]\\]|\\.)*\]\(\s*<?)(?:\.{0,2}\/)?(pictures\/[^\s)>]+)/g;
-const WITH_SPACES = /(!\[(?:[^\]\\]|\\.)*\]\(\s*)((?:\.{0,2}\/)?pictures\/[^)<>"\n]*?\.(?:jpe?g|png|gif|webp))(?=\s*[)"])/gi;
-
 /**
  * Give each picture from the author's `pictures/` folder its public address in
  * the text. Returns the text and the files to publish.
@@ -301,11 +298,9 @@ export async function placePictures(source, folder) {
   if (source.includes("](https://github.com/user-attachments/") || source.includes('src="https://github.com/user-attachments/')) {
     throw new PostError("A picture was added through GitHub's editor, where only you can see it. Upload it to the folder pictures, and write ![what it shows](../pictures/its-name.jpg)");
   }
-  const markdown = source.replace(WITH_SPACES, (_, start, name) => start + name.replaceAll(" ", "%20"));
   const files = new Map();
   const names = new Map();
-  for (const [, , name] of markdown.matchAll(PICTURE)) {
-    if (names.has(name)) continue;
+  for (const name of picturesOf(source)) {
     const file = path.normalize(path.join(folder, decodeURI(name)));
     if (!file.startsWith(path.join(folder, "pictures") + path.sep)) throw new PostError(`${name} is outside the pictures folder`);
     let bytes;
@@ -326,5 +321,5 @@ export async function placePictures(source, folder) {
     files.set(address, bytes);
     names.set(name, address);
   }
-  return { markdown: markdown.replace(PICTURE, (whole, before, name) => before + names.get(name)), files };
+  return { markdown: withPictures(source, (name) => names.get(name)), files };
 }

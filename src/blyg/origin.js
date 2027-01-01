@@ -59,3 +59,5 @@ export function parseManifest(text) {
     return null;
   }
 }
+
+export const pageOf = (item) => resolveUrl(item.page, item.origin);

@@ -18,7 +18,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A list of your pictures in Obsidian, which opens when you type `![`
 - Obsidian asks what a picture shows when you add it
 - Code is shown in colours when its language is named, as on GitHub
-- A note can be written on the reading page, on a phone too, and saved as a draft or published, with your fingerprint
+- Notes and threads can be written and changed on the reading page, on a phone too, with live preview, pictures and cross-posting, and each is approved with your fingerprint
+- A response to a post in the reader can be written on the reading page
 
 ### Changed
 

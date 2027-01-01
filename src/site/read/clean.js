@@ -11,7 +11,7 @@ const REMOVED = new Set(`script style template noscript object embed svg title t
   plaintext annotation annotation-xml head`.split(/\s+/));
 const PLAIN = new Set(["title", "alt", "lang", "dir", "datetime", "display", "scope"]);
 const NUMBER = new Set(["width", "height", "start", "colspan", "rowspan"]);
-const CLASSES = new Set(["blyg-transclusion", "blyg-partial"]);
+const CLASSES = new Set(["blyg-transclusion", "blyg-partial", "blyg-tk-gen"]);
 const MATH_NAMESPACE = "http://www.w3.org/1998/Math/MathML";
 
 /** A web address in full, or null for anything else, such as `javascript:`. */

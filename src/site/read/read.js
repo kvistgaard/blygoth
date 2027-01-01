@@ -23,6 +23,8 @@ let saved = null;
 let onlySaved = false;
 let finding = false;
 let writing = false;
+/** Whether the passkey is there, so that a response can be written here. */
+let canWrite = false;
 /** The site whose posts are shown alone, by the key of its subscription. */
 let only = null;
 /** The site that was just agreed to, until the reader does something else. */
@@ -55,19 +57,20 @@ class Refused extends Error {
   }
 }
 
-async function github(path, { raw = false, body } = {}) {
+/** `as` is for the content of a file by its hash, which never changes: the browser may keep it. */
+async function github(path, { raw = false, as = null, body } = {}) {
   const response = await fetch(`https://api.github.com/repos/${REPOSITORY}/${path}`, {
     method: body ? "POST" : "GET",
-    cache: "no-store",
+    cache: as ? "force-cache" : "no-store",
     headers: {
       authorization: `Bearer ${key()}`,
-      accept: raw ? "application/vnd.github.raw+json" : "application/vnd.github+json",
+      accept: raw || as ? "application/vnd.github.raw+json" : "application/vnd.github+json",
       ...(body && { "content-type": "application/json" }),
     },
     body: body && JSON.stringify(body),
   });
   if (!response.ok) throw new Refused(response.status);
-  return response.json();
+  return response[as ?? "json"]();
 }
 
 const stored = (name) => github(`contents/data/${name}.json`, { raw: true });
@@ -261,7 +264,15 @@ function article(entry) {
   element.append(make("p", null, time(post.at)));
   if (post.link) element.append(make("p", null, link(post.link, "Open the original")));
   const response = responseTo(post);
-  element.append(make("p", "icons", ...(response ? [respondIcon(response)] : []), saveIcon(referenceOf(post))));
+  const respond = response && respondIcon(response);
+  respond?.addEventListener("click", (event) => {
+    // On GitHub only until writing here is prepared.
+    if (!canWrite) return;
+    event.preventDefault();
+    goWriting();
+    writer.respond({ answers: post.kind === "entry" ? post.link : post.id, isQuoted: post.kind !== "entry" });
+  });
+  element.append(make("p", "icons", ...(respond ? [respond] : []), saveIcon(referenceOf(post))));
   return element;
 }
 
@@ -395,6 +406,7 @@ async function load() {
   const isFirst = !timeline;
   timeline = newest;
   if (only && !isFollowed(only)) only = null;
+  if (isFirst) github("contents/settings.json", { raw: true }).then(({ writing_key: line }) => { canWrite = Boolean(line); }, () => {});
   tell("");
   $("key").hidden = true;
   $("reading").hidden = false;
@@ -518,13 +530,23 @@ const work = () => navigator.locks.request(`${JOBS}:work`, async () => {
 
 // Writing.
 
-const writer = createWriter({ repository: REPOSITORY, github, startWorkflow, outcomeOf, make, button, link, fail, hasKey: () => Boolean(key()), tries: TRIES });
+/** A post of somebody else that is in the reader, by its id. */
+function found(id) {
+  const entry = [...timeline?.entries ?? [], ...saved ?? []].find((one) => one.id === id && one.kind !== "entry");
+  return entry && { link: webAddress(entry.link), html: entry.html, text: entry.text };
+}
 
-function write() {
+const writer = createWriter({ repository: REPOSITORY, github, startWorkflow, outcomeOf, make, button, link, icon, fail, hasKey: () => Boolean(key()), tries: TRIES, found });
+
+function goWriting() {
   finding = false;
   writing = true;
   only = null;
   showPosts();
+}
+
+function write() {
+  goWriting();
   writer.open();
 }
 

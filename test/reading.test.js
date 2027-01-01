@@ -9,7 +9,9 @@ import path from "node:path";
 import test from "node:test";
 import { checkApproval } from "../src/publish/approval.js";
 import { publish } from "../src/publish/publish.js";
-import { parsePost, readSettings, writeNote } from "../src/publish/sources.js";
+import { parsePost, readSettings } from "../src/publish/sources.js";
+import { partsOf, withSetting } from "../src/publish/post.js";
+import { blobHash, receive } from "../src/publish/receive.js";
 import { changeSaved, readSaved, refreshSaved } from "../src/reader/saved.js";
 import { challengeOf } from "../src/publish/note.js";
 import { heldItems } from "../src/publish/items.js";
@@ -120,10 +122,10 @@ function passkey(origin = ME) {
   const hash = (data) => createHash("sha256").update(data).digest();
   return {
     line: publicKey.export({ format: "der", type: "spki" }).toString("base64url"),
-    async approve(note, { flags = 5, site = origin, type = "webauthn.get" } = {}) {
+    async approve(post, { flags = 5, site = origin, type = "webauthn.get" } = {}) {
       const { hostname, origin: from } = new URL(site);
       const data = Buffer.concat([hash(hostname), Buffer.from([flags, 0, 0, 0, 0])]);
-      const challenge = Buffer.from(await challengeOf({ ...note, networks: note.networks.split(" ") })).toString("base64url");
+      const challenge = Buffer.from(await challengeOf(post)).toString("base64url");
       const client = Buffer.from(JSON.stringify({ type, challenge, origin: from, crossOrigin: false }));
       const signature = sign("sha256", Buffer.concat([data, hash(client)]), privateKey);
       return JSON.stringify({ data: data.toString("base64url"), client: client.toString("base64url"), signature: signature.toString("base64url") });
@@ -131,31 +133,81 @@ function passkey(origin = ME) {
   };
 }
 
-test("a note from the page becomes a file, once, and only with its author's approval", async () => {
+// The smallest GIF there is.
+const GIF = Buffer.from("R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7", "base64");
+
+test("a post from the page is saved once, and only with its author's approval", async () => {
   const author = passkey();
   const folder = await folderWith({ writing_key: author.line });
-  const at = { now: Date.parse("2027-01-01T13:33:00Z") };
-  const note = { name: "2027-01-01-143205", text: "---\r\nstate: withdrawn\r\n---\r\n$(rm) `x`", networks: "bluesky x", state: "publish" };
-  const approval = await author.approve(note);
-  const save = (change = {}, options = at) => writeNote(folder, { ...note, approval, ...change }, options);
-  for (const change of [{ approval: "" }, { approval: "null" }, { approval: "{}" }, { text: "Another" }, { state: "draft" }, { networks: "bluesky" }, { name: "2027-01-01-143206" },
-    { approval: await passkey().approve(note) }, { approval: await author.approve(note, { flags: 1 }) },
-    { approval: await author.approve(note, { site: "https://evil.example/" }) }, { approval: await author.approve(note, { type: "webauthn.create" }) }]) {
+  const now = Date.parse("2027-01-01T13:33:00Z");
+  const post = { file: "2027-01-01-143205.md", base: null, source: "---\nstate: publish\n---\n$(rm) `x`\n", at: "2027-01-01T13:32:05Z", pictures: [] };
+  const approval = await author.approve(post);
+  const save = (change = {}, signature = approval) => receive(folder, { ...post, ...change }, signature, { now });
+  for (const change of [{ source: "Another" }, { file: "2027-01-01-143206.md" }, { base: "0".repeat(40) }, { at: "2027-01-01T13:32:06Z" }, { pictures: [{ name: "a.gif", sha256: "0", parts: [] }] }]) {
     await assert.rejects(save(change), /was not saved/, JSON.stringify(change));
   }
-  await assert.rejects(save({}, { now: Date.parse("2027-01-04T00:00:00Z") }), /too long ago/);
-  const file = await save();
-  const post = parsePost(null, await readFile(file, "utf8"));
-  assert.deepEqual([post.state, post.networks, post.body], ["publish", ["bluesky", "x"], "---\nstate: withdrawn\n---\n$(rm) `x`"]);
-  assert.equal(await save(), file);
-  const approved = async (change) => save({ ...change, approval: await author.approve({ ...note, ...change }) });
-  await assert.rejects(approved({ text: "Another" }), /EEXIST/);
-  for (const wrong of [{ name: "../settings" }, { state: "withdrawn" }, { networks: "myspace" }, { text: " " }]) {
-    await assert.rejects(approved({ name: "2027-01-01-143206", ...wrong }), { name: "PostError" });
+  for (const signature of ["", "null", "{}", await passkey().approve(post), await author.approve(post, { flags: 1 }),
+    await author.approve(post, { site: "https://evil.example/" }), await author.approve(post, { type: "webauthn.create" })]) {
+    await assert.rejects(save({}, signature), /was not saved/);
   }
-  const without = await folderWith({});
-  await assert.rejects(writeNote(without, { ...note, approval }, at), /no `writing_key`/);
+  await assert.rejects(receive(folder, null, approval), /was not saved/);
+  await assert.rejects(receive(folder, post, approval, { now: Date.parse("2027-01-04T00:00:00Z") }), /too long ago/);
+  const file = path.join(folder, "posts", post.file);
+  assert.equal(await save(), true);
+  assert.equal(await readFile(file, "utf8"), post.source);
+  // Publish has added its lines in the meantime, and the page sends the post again.
+  const kept = withSetting(post.source, "id", ID.a);
+  await writeFile(file, kept);
+  await save();
+  assert.equal(await readFile(file, "utf8"), kept);
+
+  const approved = async (change) => save(change, await author.approve({ ...post, ...change }));
+  await assert.rejects(approved({ source: "Another" }), /another post with this name/);
+  for (const wrong of [{ file: "../settings.json" }, { file: "notes.md" }, { file: "2027-01-01-143206.md", source: "---\nstate: gone\n---\nText" }, { file: "2027-01-01-143206.md", source: "---\n---\n" },
+    { base: blobHash(Buffer.from(kept)), file: "../posts/first.md" }]) {
+    await assert.rejects(approved(wrong), { name: "PostError" }, JSON.stringify(wrong));
+  }
+  // A change holds only for the version that it was made from.
+  const changed = { base: blobHash(Buffer.from(kept)), source: kept.replace("publish", "draft").replace("$(rm)", "New") };
+  await assert.rejects(approved({ ...changed, base: blobHash(Buffer.from("older")) }), /changed elsewhere/);
+  assert.equal(await approved(changed), false);
+  assert.equal(await readFile(file, "utf8"), changed.source);
+  await assert.rejects(approved({ ...changed, file: "gone.md" }), /its file is gone/);
+
+  await assert.rejects(receive(await folderWith({}), post, approval, { now }), /no `writing_key`/);
   await assert.rejects(readSettings(await folderWith({ writing_key: "abc" })), /writing_key/);
+});
+
+test("the pictures of a post from the page come in parts, and only those that were approved", async () => {
+  const author = passkey();
+  const folder = await folderWith({ writing_key: author.line });
+  const now = Date.parse("2027-01-01T13:33:00Z");
+  const text = GIF.toString("base64");
+  const parts = { 1: text.slice(0, 30), 2: text.slice(30), 3: "AAAA" };
+  const sha256 = createHash("sha256").update(GIF).digest("hex");
+  const send = async (picture, number) => {
+    const post = { file: `2027-01-01-14320${number}.md`, base: null, source: "![A dot](../pictures/a-dot.gif)", at: "2027-01-01T13:32:05Z", pictures: [{ name: "a-dot.gif", sha256, parts: ["1", "2"], ...picture }] };
+    return receive(folder, post, await author.approve(post), { now, readPart: async (run) => parts[run] });
+  };
+  for (const wrong of [{ parts: ["1", "3"] }, { parts: [] }, { parts: ["1; rm"] }, { parts: undefined }, { name: "../posts/a.gif" }, { name: "a.svg" }, { name: ".gif" },
+    { parts: ["3"], sha256: createHash("sha256").update(Buffer.from("AAAA", "base64")).digest("hex") }]) {
+    await assert.rejects(send(wrong, 1), { name: "PostError" }, JSON.stringify(wrong));
+  }
+  await send({}, 1);
+  assert.deepEqual(await readFile(path.join(folder, "pictures/a-dot.gif")), GIF);
+  await send({}, 2); // the same picture in another post
+  await writeFile(path.join(folder, "pictures/a-dot.gif"), "another");
+  await assert.rejects(send({}, 3), /another picture/);
+});
+
+test("one setting of a post is changed, and the rest stays", () => {
+  const source = "---\nid: 1\nhoppers:\n  - One\n  - Two\nx-other: 1\naliases:\n  - \"A\"\n---\n\nText\n---\n";
+  assert.equal(withSetting(source, "hoppers", '["Three"]'), source.replace("hoppers:\n  - One\n  - Two", 'hoppers: ["Three"]'));
+  assert.equal(withSetting(source, "hoppers", null), source.replace("hoppers:\n  - One\n  - Two\n", ""));
+  assert.equal(withSetting(source, "keep at top", "yes"), source.replace('"A"\n', '"A"\nkeep at top: yes\n'));
+  assert.equal(withSetting("Text", "state", "draft"), "---\nstate: draft\n---\nText");
+  assert.equal(withSetting("---\n---\nText", "state", "draft"), "---\nstate: draft\n---\nText");
+  assert.equal(partsOf(source).text, "\nText\n---\n");
 });
 
 // In a browser, where there is one: `npm install playwright`, or a global one.
@@ -171,6 +223,11 @@ const HOSTILE = `<p onclick="parent.hacked=1" style="position:fixed" id="yes">Fi
 
 test("the reading page in a browser", { skip: !chromium && "Playwright is not installed" }, async (t) => {
   const { output } = await site({ reading_page: REPOSITORY });
+  const files = {
+    "posts/first.md": `---\nid: ${ID.b}\nstate: publish\naliases:\n  - "First"\n---\n# First\n\nThe *first* thread\n`,
+    "posts/broken.md": "---\nstate: gone\n---\nText\n", "hoppers/Graphs.md": "---\nstate: public\n---\n",
+  };
+  await writeFile(path.join(output, "items/index.json"), JSON.stringify({ items: [{ id: ID.b, kind: "thread", created: "2026-12-20T10:00:00Z", version: 1 }] }));
   const server = createServer(async (request, response) => {
     const name = new URL(request.url, "http://localhost").pathname;
     const file = path.join(output, name.endsWith("/") ? `${name}index.html` : name);
@@ -183,8 +240,9 @@ test("the reading page in a browser", { skip: !chromium && "Playwright is not in
   const home = `http://localhost:${server.address().port}/read/`;
 
   const context = await browser.newContext();
+  context.setDefaultTimeout(8000);
   const github = {
-    notes: [], dispatched: [], outcomes: [], runs: 0, saves: [], saved: null, dispatchStatus: 200,
+    notes: [], parts: [], dispatched: [], outcomes: [], runs: 0, saves: [], saved: null, dispatchStatus: 200,
     timeline: {
       following: [{ key: "k1", type: "feed", title: "News", address: "https://news.example/rss", problem: null }],
       entries: [
@@ -225,12 +283,17 @@ test("the reading page in a browser", { skip: !chromium && "Playwright is not in
     }
     if (name === "actions/runs/save") return json({ status: "completed", conclusion: github.saves.length === 1 ? "cancelled" : "success" });
     if (name === "contents/settings.json") return json({ origin: ME, copies: { x: "no link" }, x_limit: 280, writing_key: github.writingKey });
+    if (name === "git/trees/main") return json({ tree: Object.entries(files).map(([place, text]) => ({ path: place, type: "blob", sha: blobHash(Buffer.from(text)) })) });
+    if (name.startsWith("git/blobs/")) return route.fulfill({ headers, body: Object.values(files).find((text) => blobHash(Buffer.from(text)) === name.slice(10)) });
+    if (name === "contents/data/published.json") return json({ posts: [{ file: JSON.parse(github.notes.at(-1).post).file, id: ID.c ?? ID.a, state: "publish", problem: null }] });
     if (name === "contents/data/networks.json") return json({ connected: ["bluesky", "x"] });
     if (name === "actions/workflows/write.yml/dispatches") {
-      github.notes.push(request.postDataJSON().inputs);
+      const { inputs } = request.postDataJSON();
+      if (inputs.part) { github.parts.push(inputs.part); return json({ workflow_run_id: `write${github.parts.length}` }); }
+      github.notes.push(inputs);
       return github.notes.length === 1 ? route.abort() : json({ workflow_run_id: "write" });
     }
-    if (name === "actions/runs/write") return json({ status: "completed", conclusion: github.writing ?? "success", created_at: "2027-01-01T13:00:00Z" });
+    if (name.startsWith("actions/runs/write")) return json({ status: "completed", conclusion: github.writing ?? "success", created_at: "2027-01-01T13:00:00Z" });
     if (name === "actions/workflows/publish.yml/runs") return json({ workflow_runs: [{ id: "publish" }] });
     if (name === "actions/runs/publish") return json({ status: "completed", conclusion: "success" });
     if (name.startsWith("actions/runs/")) {
@@ -408,38 +471,131 @@ test("the reading page in a browser", { skip: !chromium && "Playwright is not in
     await page.getByText("not in settings.json yet").waitFor();
     github.writingKey = JSON.parse(`{${(await page.textContent("#line")).slice(0, -1)}}`).writing_key;
     await page.click("#passkey-saved");
-    await page.fill("#text", "Hello from *here*");
+    const text = page.locator(".cm-content");
+    const sent = () => JSON.parse(github.notes.at(-1).post);
+    await text.click();
+    await page.keyboard.type("Hello from ");
+    await page.click(".italic");
+    await page.keyboard.type("here");
+    await page.click(".italic");
+    await page.keyboard.type(" ");
     await page.getByText("15 / 300").waitFor();
     assert.deepEqual(await page.locator("#networks li:visible label").allTextContents(), ["Bluesky", "X"]);
-    await page.getByLabel("Bluesky").check();
+    await page.getByLabel("Bluesky", { exact: true }).check();
+    await page.getByLabel("What Bluesky gets").selectOption("thread");
     await page.getByRole("button", { name: "Publish" }).click();
     await page.getByText("GitHub could not be reached").waitFor();
     await page.reload();
-    await page.getByText("Your note is online.").waitFor();
+    await page.getByText("Your post is online.").waitFor();
     assert.equal(github.notes.length, 2);
     assert.deepEqual(github.notes[0], github.notes[1]);
     // What the page sent is what the workflow accepts.
-    await checkApproval({ ...github.notes[0], networks: ["bluesky"] }, github.notes[0].approval, { settings: { origin: home, writing_key: github.writingKey } });
-    assert.match(github.notes[0].name, /^\d{4}-\d{2}-\d{2}-\d{6}$/);
-    assert.deepEqual([github.notes[0].text, github.notes[0].networks, github.notes[0].state], ["Hello from *here*", "bluesky", "publish"]);
+    await checkApproval(sent(), github.notes[0].approval, { settings: { origin: home, writing_key: github.writingKey } });
+    assert.match(sent().file, /^\d{4}-\d{2}-\d{2}-\d{6}\.md$/);
+    assert.deepEqual([sent().base, sent().source], [null, "---\nstate: publish\nnetworks: bluesky\nbluesky: thread\n---\nHello from *here* "]);
     await page.click("#write");
-    assert.equal(await page.inputValue("#text"), "");
-    assert.equal(await page.getByLabel("Bluesky").isChecked(), true);
+    await text.waitFor();
+    await page.locator(".cm-placeholder").waitFor();
+    assert.equal(await page.getByLabel("Bluesky", { exact: true }).isChecked(), true);
     await device.send("WebAuthn.setUserVerified", { authenticatorId, isUserVerified: false });
-    await page.fill("#text", "Refused");
+    await text.click();
+    await page.keyboard.type("Another");
     await page.getByRole("button", { name: "Publish" }).click();
     await page.getByText("Nothing was sent").waitFor();
     assert.equal(github.notes.length, 2);
     await device.send("WebAuthn.setUserVerified", { authenticatorId, isUserVerified: true });
     github.writing = "failure";
-    await page.fill("#text", "Another");
     await page.getByRole("button", { name: "Save draft" }).click();
     await page.getByText("It is still here").waitFor();
-    assert.equal(await page.inputValue("#text"), "Another");
+    assert.equal(await text.innerText(), "Another");
     github.writing = "success";
     await page.getByRole("button", { name: "Save draft" }).click();
     await page.getByText("saved as a draft").waitFor();
-    assert.equal(github.notes.at(-1).state, "draft");
+    assert.match(sent().source, /^---\nstate: draft\n/);
+    await clean();
+  });
+
+  await t.test("writes links, quotes, threads and pictures, and shows what Publish would make of them", async () => {
+    const text = page.locator(".cm-content");
+    const sent = () => JSON.parse(github.notes.at(-1).post);
+    await text.click();
+    await page.keyboard.type("See ");
+    await page.click(".tool.link");
+    await page.locator("#panel input").fill("fir");
+    await page.locator("#panel").getByRole("button", { name: "Link" }).click();
+    await page.keyboard.type(" and ");
+    await page.click(".tool.link");
+    await page.locator("#panel input").fill("example.org/a");
+    await page.keyboard.press("Enter");
+    // The live view says the title; the text itself has the name of the file.
+    assert.equal(await text.innerText(), "See First and https://example.org/a");
+    await page.click(".tool.picture");
+    await page.locator("#panel input[type=file]").setInputFiles({ name: "x.gif", mimeType: "image/gif", buffer: GIF });
+    await page.getByLabel("What does the picture show?").fill("A dot");
+    await page.keyboard.press("Enter");
+    await page.locator("#editor img[src^=blob]").waitFor();
+    await page.selectOption("#place", "first.md");
+    await page.click("#more summary");
+    await page.getByLabel("In the hopper Graphs").check();
+    await page.click("#raw");
+    assert.match((await text.innerText()).replace(/\n+/g, "\n"), /thread: "\[\[first\]\]"\nhoppers: \["Graphs"\]\n---\nSee \[\[first\]\] and https:\/\/example.org\/a\n!\[A dot\]\(\.\.\/pictures\/a-dot\.gif\)/);
+    await page.click("#preview");
+    await page.locator("#shown img[src^=blob]").waitFor();
+    assert.equal(await page.locator("#shown a").first().getAttribute("href"), new URL(`../t/${ID.b}/`, home).href);
+    await page.getByRole("button", { name: "Publish" }).click();
+    await page.getByText("Your post is online.").waitFor();
+    assert.equal(github.parts.join(""), GIF.toString("base64"));
+    assert.deepEqual(sent().pictures, [{ name: "a-dot.gif", sha256: createHash("sha256").update(GIF).digest("hex"), parts: ["write1"] }]);
+    await checkApproval(sent(), github.notes.at(-1).approval, { settings: { origin: home, writing_key: github.writingKey } });
+    await clean();
+  });
+
+  await t.test("changes a post, says when it was changed elsewhere, and refuses what Publish would", async () => {
+    const text = page.locator(".cm-content");
+    const sent = () => JSON.parse(github.notes.at(-1).post);
+    const before = files["posts/first.md"];
+    const open = async (name) => { await page.click("#open"); await page.locator("#found").getByRole("button", { name }).click(); };
+    await page.click("#new");
+    await text.click();
+    await page.keyboard.type("Kept");
+    await page.click("#open");
+    assert.deepEqual(await page.locator("#found .small").allTextContents(), ["It has a problem", "Thread, 20 Dec 2026"]);
+    await page.locator("#found").getByRole("button", { name: "First" }).click();
+    assert.equal(await page.getByRole("button", { name: "Publish the change" }).isDisabled(), true);
+    await text.click();
+    await page.keyboard.press("Control+End");
+    await page.keyboard.type("![[first]]");
+    await page.getByRole("button", { name: "Publish the change" }).click();
+    await page.getByText("cannot be published yet. It quotes a post that quotes this one.").waitFor();
+    await text.click();
+    await page.keyboard.press("Control+End");
+    for (let i = 0; i < 10; i++) await page.keyboard.press("Backspace");
+    await page.keyboard.type("More");
+    await page.getByRole("button", { name: "Publish the change" }).click();
+    await page.getByText("Your post is online.").waitFor();
+    assert.deepEqual([sent().file, sent().base, sent().source], ["first.md", blobHash(Buffer.from(before)), `${before}More`]);
+    await open("Kept");
+    assert.equal(await text.innerText(), "Kept");
+    await open("First");
+    await text.click();
+    await page.keyboard.press("Control+End");
+    await page.keyboard.type("Mine");
+    files["posts/first.md"] = before.replace("---\n# ", "x-other: 1\n---\n# ");
+    await page.click("#write");
+    await page.getByRole("button", { name: "Keep mine" }).click();
+    await page.click("#raw");
+    assert.match((await text.innerText()), /x-other: 1[^]*Mine/);
+    await page.click("#live");
+    await page.locator("#sent").getByText("OK").click();
+    await page.getByRole("button", { name: "Withdraw from the blyg" }).click();
+    await page.getByRole("button", { name: "Yes, withdraw it" }).click();
+    await page.getByText("Your post is").waitFor();
+    assert.match(sent().source, /\nstate: withdrawn\n/);
+    await page.click("#all");
+    await page.locator("article").filter({ hasText: "more" }).getByLabel("Respond").click();
+    await page.locator("#about").waitFor({ state: "attached" });
+    await page.click("#raw");
+    await page.getByText(`answers: ${ID.a}`).waitFor();
     await page.click("#all");
     await clean();
   });
@@ -465,7 +621,7 @@ test("the reading page in a browser", { skip: !chromium && "Playwright is not in
     await page.click("#forget");
     await page.locator("#key").waitFor();
     assert.equal(await page.locator("article").count(), 0);
-    assert.equal(await page.evaluate(() => localStorage.length), 0);
+    assert.deepEqual(await page.evaluate(() => Object.keys(localStorage)), []);
     await writeFile(path.join(output, "frame.html"), `<iframe src="${home}"></iframe>`);
     await page.goto(new URL("../frame.html", home).href);
     const frame = page.frameLocator("iframe");

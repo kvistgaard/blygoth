@@ -1,41 +1,28 @@
 name: Write
-# Saves a note that you wrote on your reading page and approved with your
-# fingerprint. The page starts it.
+# Saves a post that you wrote on your reading page and approved with your
+# fingerprint. The page starts it, also for each part of a new picture.
 on:
   workflow_dispatch:
     inputs:
-      name:
-        description: The name of its file, such as 2027-01-31-183000
-        required: true
-      text:
-        description: The note
-        required: true
-      networks:
-        description: Networks for copies, with spaces between them
-      state:
-        description: draft or publish
-        default: draft
+      post:
+        description: The post, as the page sends it
       approval:
         description: The signature of your passkey, which only your page can make
-        required: true
+      part:
+        description: A part of a picture
 
 permissions:
-  contents: write # to save the note
+  contents: write # to save the post
   actions: write # to start Publish
 
-# No queue: there, a newer note would push out one that waits.
+# No queue: there, a newer post would push out one that waits.
 jobs:
   write:
     runs-on: ubuntu-slim
     timeout-minutes: 5
     steps:
-      - uses: actions/checkout@v7
-        with:
-          ref: main
       - uses: kvistgaard/blygoth/write@main
         with:
-          name: ${{ inputs.name }}
-          text: ${{ inputs.text }}
-          networks: ${{ inputs.networks }}
-          state: ${{ inputs.state }}
+          post: ${{ inputs.post }}
           approval: ${{ inputs.approval }}
+          part: ${{ inputs.part }}

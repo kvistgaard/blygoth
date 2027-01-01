@@ -1,36 +1,46 @@
 name: blygoth write
-description: Save a note that was written on the reading page, and publish it if asked
+description: Save a post that was written on the reading page and approved by its author, and publish it if it says so
 inputs:
-  name:
-    description: The name of its file, made of date and time
-    required: true
-  text:
-    description: The note
-    required: true
-  networks:
-    description: Networks for copies, with spaces between them
+  post:
+    description: The post, as the page sends it
     default: ""
-  state:
-    description: draft or publish
-    default: draft
   approval:
     description: The signature of the author's passkey
-    required: true
+    default: ""
+  part:
+    description: A part of a picture, to be kept until the post comes
+    default: ""
 runs:
   using: composite
   steps:
-    - shell: bash
+    - if: inputs.part != ''
+      shell: bash
       env:
-        NOTE_NAME: ${{ inputs.name }}
-        NOTE_TEXT: ${{ inputs.text }}
-        NOTE_NETWORKS: ${{ inputs.networks }}
-        NOTE_STATE: ${{ inputs.state }}
-        NOTE_APPROVAL: ${{ inputs.approval }}
-      run: node "$GITHUB_ACTION_PATH/../bin/blygoth.js" write
-    - shell: bash
-      run: bash "$GITHUB_ACTION_PATH/../scripts/save.sh" . posts "Add a note from the reading page"
+        PART: ${{ inputs.part }}
+      run: printf %s "$PART" > "$RUNNER_TEMP/part.txt"
+    - if: inputs.part != ''
+      uses: actions/upload-artifact@v7
+      with:
+        name: part
+        path: ${{ runner.temp }}/part.txt
+        retention-days: 5
+    - if: inputs.part == ''
+      uses: actions/checkout@v7
+      with:
+        ref: main
+    - if: inputs.part == ''
+      id: receive
+      shell: bash
+      env:
+        POST: ${{ inputs.post }}
+        POST_APPROVAL: ${{ inputs.approval }}
+        GH_TOKEN: ${{ github.token }}
+      run: |
+        node "$GITHUB_ACTION_PATH/../bin/blygoth.js" receive
+        bash "$GITHUB_ACTION_PATH/../scripts/save.sh" . pictures "Add pictures from the reading page"
+        bash "$GITHUB_ACTION_PATH/../scripts/save.sh" . posts "Save a post from the reading page"
     # What a workflow pushes starts no other workflow.
-    - if: inputs.state == 'publish'
+    - if: steps.receive.outputs.publish == 'yes'
       shell: bash
       env:
         GH_TOKEN: ${{ github.token }}
