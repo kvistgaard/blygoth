@@ -5,6 +5,7 @@ import { styleOf } from "../crosspost/rules.js";
 import { paragraphsOf } from "../crosspost/text.js";
 import { WHOLE_QUOTE, embedsAsMarkdown } from "./embeds.js";
 import { PostError } from "./error.js";
+import { withoutCode } from "./gap-marks.js";
 import { wallTime } from "./schedule.js";
 
 export const isAddress = (value) => typeof value === "string" && /^https?:\/\/[^\s"<>]+$/.test(value) && URL.canParse(value);
@@ -119,6 +120,23 @@ export function parsePost(id, source, pictures = []) {
   else if (!post.kind && (/^# /.test(body) || post.answers)) post.kind = "thread";
   else if (!post.kind && WHOLE_QUOTE.test(body)) Object.assign(post, { kind: "thread", isByQuote: true });
   return { ...post, title: titleOf(body), body };
+}
+
+const QUOTE = /^[ \t]*!\[\[([^[\]|\n]+?)[ \t]*(?:\|[^\]\n]*)?\]\][ \t]*$/;
+
+/**
+ * Whether a post that quotes, and is a thread for no other reason, only shows
+ * notes of the author's own: a note can do that too. `named(name)` gives a post.
+ */
+export function showsOnlyNotes(post, named, seen = new Set([post])) {
+  const lines = withoutCode(post.body).split("\n");
+  return lines.every((line, number) => {
+    if (!WHOLE_QUOTE.test(line)) return true;
+    const other = named(QUOTE.exec(line)?.[1] ?? "");
+    if (!other?.body || /^ {0,3}>/.test(lines[number + 1] ?? "") || other.body.includes("[TK]")) return false;
+    if (other.kind !== "thread") return true;
+    return Boolean(other.isByQuote) && (seen.has(other) || showsOnlyNotes(other, named, seen.add(other)));
+  });
 }
 
 /** The settings at the top of a post and its text. */

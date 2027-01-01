@@ -62,9 +62,10 @@ function withoutGaps(source, home) {
 /**
  * `{ label, says, cuts }` for each network of a post: what the bar says, and
  * where in `source` its copy ends or goes on in another part. `wordsOf(name)`
- * gives the words for a link to a post, and `wordsOf(name, true)` all of a note.
+ * gives the words for a link to a post, and `isNote(name)` says whether it is
+ * one of the author's own notes, which a copy names by its address.
  */
-export function copiesOf(source, settings, wordsOf) {
+export function copiesOf(source, settings, wordsOf, isNote) {
   const head = HEAD.exec(source);
   if (!head) return null;
   const lines = head[1].replace(/\n[ \t]*-[ \t]+/g, " ");
@@ -79,11 +80,15 @@ export function copiesOf(source, settings, wordsOf) {
   const styleOn = (name) => styleOf((name !== "discord" && setting(name)) || setting("copies") || usual(name)) ?? USUAL_COPIES[name];
 
   const plainText = embedsAsMarkdown(own).trim();
-  const kind = !setting("thread") && (setting("kind") === "thread" || (setting("kind") !== "note" && (/^# /.test(plainText) || WHOLE_QUOTE.test(plainText) || setting("answers")))) ? "thread" : "fragment";
-  const body = plainText.split("\n").map((line) => {
+  const note = `${settings.origin}f/${ANY_ID}/`;
+  const textLines = plainText.split("\n");
+  const isByQuote = textLines.some((line, number) => WHOLE_QUOTE.test(line)
+    && !(isNote(/!\[\[([^[\]|]*)/.exec(line)?.[1].trim() ?? "") && !/^ {0,3}>/.test(textLines[number + 1] ?? "")));
+  const kind = !setting("thread") && (setting("kind") === "thread" || (setting("kind") !== "note" && (/^# /.test(plainText) || isByQuote || setting("answers")))) ? "thread" : "fragment";
+  const body = textLines.map((line) => {
     const isQuote = kind === "thread" && WHOLE_QUOTE.test(line);
     return line.replace(/(!?)\[\[([^[\]|\n]+?)[ \t]*(\|[^\]\n]*)?\]\]/g, (whole, sign, name, label) => (
-      `${isQuote ? sign : ""}[[${ANY_ID}${label ?? `|${ELSEWHERE}${wordsOf(name, Boolean(sign) && !isQuote) ?? ""}`}]]`));
+      `${isQuote ? sign : ""}[[${ANY_ID}${label ?? `|${ELSEWHERE}${(sign && !isQuote ? isNote(name) && note : wordsOf(name)) || ""}`}]]`));
   }).join("\n");
   const post = { content_md: body, origin: settings.origin, kind, home: page };
   const isQuoting = WHOLE_QUOTE.test(body);

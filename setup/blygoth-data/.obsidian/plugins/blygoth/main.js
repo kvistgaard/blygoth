@@ -161,6 +161,10 @@ module.exports = class extends Plugin {
       const target = this.app.metadataCache.getFirstLinkpathDest(name, file.path);
       const { aliases } = (target && this.app.metadataCache.getFileCache(target)?.frontmatter) ?? {};
       return target && ([aliases].flat()[0] || target.basename);
+    }, (name) => {
+      const target = this.app.metadataCache.getFirstLinkpathDest(name, file.path);
+      const cache = target?.path.startsWith("posts/") && this.app.metadataCache.getFileCache(target);
+      return Boolean(cache) && cache.frontmatter?.kind !== "thread" && !cache.headings?.some(({ level }) => level === 1);
     });
   }
 
@@ -629,9 +633,10 @@ function withoutGaps(source, home) {
 /**
  * `{ label, says, cuts }` for each network of a post: what the bar says, and
  * where in `source` its copy ends or goes on in another part. `wordsOf(name)`
- * gives the words for a link to a post, and `wordsOf(name, true)` all of a note.
+ * gives the words for a link to a post, and `isNote(name)` says whether it is
+ * one of the author's own notes, which a copy names by its address.
  */
-function copiesOf(source, settings, wordsOf) {
+function copiesOf(source, settings, wordsOf, isNote) {
   const head = HEAD.exec(source);
   if (!head) return null;
   const lines = head[1].replace(/\n[ \t]*-[ \t]+/g, " ");
@@ -646,11 +651,15 @@ function copiesOf(source, settings, wordsOf) {
   const styleOn = (name) => styleOf((name !== "discord" && setting(name)) || setting("copies") || usual(name)) ?? USUAL_COPIES[name];
 
   const plainText = embedsAsMarkdown(own).trim();
-  const kind = !setting("thread") && (setting("kind") === "thread" || (setting("kind") !== "note" && (/^# /.test(plainText) || WHOLE_QUOTE.test(plainText) || setting("answers")))) ? "thread" : "fragment";
-  const body = plainText.split("\n").map((line) => {
+  const note = `${settings.origin}f/${ANY_ID}/`;
+  const textLines = plainText.split("\n");
+  const isByQuote = textLines.some((line, number) => WHOLE_QUOTE.test(line)
+    && !(isNote(/!\[\[([^[\]|]*)/.exec(line)?.[1].trim() ?? "") && !/^ {0,3}>/.test(textLines[number + 1] ?? "")));
+  const kind = !setting("thread") && (setting("kind") === "thread" || (setting("kind") !== "note" && (/^# /.test(plainText) || isByQuote || setting("answers")))) ? "thread" : "fragment";
+  const body = textLines.map((line) => {
     const isQuote = kind === "thread" && WHOLE_QUOTE.test(line);
     return line.replace(/(!?)\[\[([^[\]|\n]+?)[ \t]*(\|[^\]\n]*)?\]\]/g, (whole, sign, name, label) => (
-      `${isQuote ? sign : ""}[[${ANY_ID}${label ?? `|${ELSEWHERE}${wordsOf(name, Boolean(sign) && !isQuote) ?? ""}`}]]`));
+      `${isQuote ? sign : ""}[[${ANY_ID}${label ?? `|${ELSEWHERE}${(sign && !isQuote ? isNote(name) && note : wordsOf(name)) || ""}`}]]`));
   }).join("\n");
   const post = { content_md: body, origin: settings.origin, kind, home: page };
   const isQuoting = WHOLE_QUOTE.test(body);
@@ -877,7 +886,10 @@ function inline(source, base, depth = 0) {
     } else if (auto ?? bare) runs.push({ text: auto ?? bare, href: auto ?? bare });
     else if (escaped !== undefined) runs.push({ text: escaped });
     else if (strongText ?? emText) runs.push(...inline(strongText ?? emText, base, depth + 1));
-    else if (itemLabel?.startsWith(ELSEWHERE)) runs.push(mark(itemLabel.slice(1).trim()));
+    else if (itemLabel?.startsWith(ELSEWHERE)) {
+      const words = mark(itemLabel.slice(1).trim());
+      runs.push(/^https?:\/\//.test(words.text) ? { ...words, href: words.text } : words);
+    }
     else if (itemLabel?.trim()) runs.push({ text: itemLabel.trim() });
   }
   if (from < source.length) runs.push({ text: source.slice(from) });

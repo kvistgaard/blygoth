@@ -164,6 +164,10 @@ module.exports = class extends Plugin {
       const target = this.app.metadataCache.getFirstLinkpathDest(name, file.path);
       const { aliases } = (target && this.app.metadataCache.getFileCache(target)?.frontmatter) ?? {};
       return target && ([aliases].flat()[0] || target.basename);
+    }, (name) => {
+      const target = this.app.metadataCache.getFirstLinkpathDest(name, file.path);
+      const cache = target?.path.startsWith("posts/") && this.app.metadataCache.getFileCache(target);
+      return Boolean(cache) && cache.frontmatter?.kind !== "thread" && !cache.headings?.some(({ level }) => level === 1);
     });
   }
 

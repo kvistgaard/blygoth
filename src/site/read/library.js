@@ -1,8 +1,10 @@
 // The author's posts, as they are in the repository, and what Publish would
 // make of a text. The posts are read and shown with Publish's own code.
-import { PostError, render, withNotesShown, wordsOfNote } from "./markdown.js";
+import { PostError, notesShownIn, render, withNotesShown, withWholeNotes, wordsIfShown } from "./markdown.js";
 import { fillGaps } from "./gaps.js";
-import { linkerFor, parsePost, picturesOf, withPictures } from "./post.js";
+import { withoutCode } from "./gap-marks.js";
+import { escapeHtml } from "./html.js";
+import { linkerFor, parsePost, picturesOf, showsOnlyNotes, withPictures } from "./post.js";
 import { paragraphsOf } from "./text.js";
 import { cleaned } from "./clean.js";
 import { plainly } from "./search.js";
@@ -70,7 +72,8 @@ export async function openLibrary({ github, textsTogether, origin, found, fresh 
       const parsed = parsePost(null, post.source, names);
       const id = parsed.id ?? standIn(number + 1);
       Object.assign(post, { ...parsed, id, kind: parsed.kind ?? online.get(id)?.kind ?? "fragment", ...wordsAbout(post.sha, parsed), published: online.get(id) ?? null });
-      if (parsed.isByQuote && post.published?.kind === "fragment") post.kind = "fragment";
+      // What is online stays what it is.
+      if (parsed.isByQuote && post.published) Object.assign(post, { isByQuote: false, kind: post.published.kind });
     } catch (error) {
       if (!(error instanceof PostError)) throw error;
       Object.assign(post, { problem: error.message, id: standIn(number + 1), state: null, kind: null, title: null, caption: null, words: "", plain: "", opening: 0, body: "", published: null });
@@ -81,6 +84,21 @@ export async function openLibrary({ github, textsTogether, origin, found, fresh 
   const { target, titled, withIds } = linkerFor(posts);
   const byId = new Map(posts.map((post) => [post.id, post]));
   const named = (name) => byId.get(target(name) ?? target(name.replace(/#.*$/, "")));
+
+  for (const post of posts.filter((one) => one.isByQuote && showsOnlyNotes(one, named))) post.kind = "fragment";
+
+  let references = null;
+  /** The posts that show, quote or link to each post, by its id. Drafts are among them. */
+  function readReferences() {
+    references = new Map();
+    const address = new RegExp(`${origin.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}[ft]/([0-9a-hjkmnp-tv-z]{26})`, "g");
+    for (const post of posts) {
+      if (post.state === "withdrawn" || !(post.body.includes("[[") || post.body.includes(origin))) continue;
+      const text = withoutCode(post.body);
+      const ids = [...[...withIds(text).matchAll(/\[\[([0-9a-hjkmnp-tv-z]{26})/g)], ...text.matchAll(address)].map(([, id]) => id);
+      for (const id of new Set(ids)) if (id !== post.id) references.set(id, [...references.get(id) ?? [], post]);
+    }
+  }
 
   const addresses = new Map();
   /** Where the browser finds a picture, by its name in the folder. */
@@ -95,6 +113,8 @@ export async function openLibrary({ github, textsTogether, origin, found, fresh 
   }
 
   const opened = [];
+  /** The notes that are shown in others, as far as these were drawn. */
+  const shownIds = new Set();
   function htmlOf(post, doubts) {
     if (opened.includes(post.id)) throw new PostError(`It quotes a ${byId.get(opened.at(-1))?.kind === "thread" ? "thread" : "note"} that quotes this one`);
     opened.push(post.id);
@@ -109,6 +129,7 @@ export async function openLibrary({ github, textsTogether, origin, found, fresh 
         const from = other?.link ? new URL(other.link).origin : "https://blyg.invalid";
         return { id, version: 1, origin: `${from}/`, html: other?.html ?? `<p>${other?.text ? new Option(other.text).innerHTML : "A post of another blyg, which is not in your reader now."}</p>`, page: other?.link ?? "https://blyg.invalid/" };
       };
+      for (const id of notesShownIn(text, post.kind)) shownIds.add(id);
       const body = withNotesShown(withPictures(text, (name) => PICTURES + name.slice("pictures/".length)), { kind: post.kind, find });
       return render(body, { origin, kind: post.kind, find, passages: passages.length }).html;
     } finally {
@@ -123,28 +144,44 @@ export async function openLibrary({ github, textsTogether, origin, found, fresh 
   };
 
   const shownWords = new Map();
-  return {
-    posts, pictures, hoppers, named, pictureAt, captionOf,
-    /** The text that stands for a note where another post shows it, or null if it cannot be shown. */
-    textOf(name) {
-      const post = named(name);
-      if (!post || post.kind !== "fragment") return null;
-      if (!shownWords.has(post.id)) {
-        try {
-          shownWords.set(post.id, wordsOfNote({ id: post.id, origin: null, kind: post.kind, html: htmlOf(post, []) }));
-        } catch (error) {
-          if (!(error instanceof PostError)) throw error;
-          shownWords.set(post.id, null);
-        }
+  /** The text that stands for a note where another post shows it, or null if it cannot be shown. */
+  function textOf(name) {
+    const post = named(name);
+    if (!post || post.kind !== "fragment") return null;
+    if (!shownWords.has(post.id)) {
+      let words = null;
+      try {
+        words = wordsIfShown({ id: post.id, origin: null, kind: post.kind, html: htmlOf(post, []) });
+      } catch (error) {
+        if (!(error instanceof PostError)) throw error;
       }
-      return shownWords.get(post.id);
+      shownWords.set(post.id, words);
+    }
+    return shownWords.get(post.id);
+  }
+
+  /** With all of each note that stands on a line of its own, as on the blyg. */
+  const withWhole = (html) => withWholeNotes(html, (href, words) => {
+    const note = byId.get(/\/t\/([0-9a-hjkmnp-tv-z]{26})\/$/.exec(href)?.[1]);
+    if (!note || !shownIds.has(note.id) || words !== escapeHtml(textOf(note.name) ?? "")) return null;
+    return `<blockquote class="blyg-transclusion">${withWhole(htmlOf(note, []))}</blockquote>`;
+  });
+
+  return {
+    posts, pictures, hoppers, named, pictureAt, captionOf, textOf,
+    /** The posts that show, quote or link to one, but not the thread to which it belongs. */
+    referencesTo(post) {
+      if (!references) readReferences();
+      let thread = null;
+      try { thread = this.threadOf(post); } catch { /* it is named wrong */ }
+      return (references.get(post.id) ?? []).filter((other) => other !== thread);
     },
     /** A post that is being written, as Publish would read it. Throws a PostError. */
     read(source, file) {
       const post = parsePost(null, source, [...pictures.keys()]);
       const before = posts.find((other) => other.file === file);
       const id = before?.id ?? standIn(0);
-      const kind = post.isByQuote && before?.published?.kind === "fragment" ? "fragment" : post.kind;
+      const kind = !post.isByQuote ? post.kind : before?.published?.kind ?? (showsOnlyNotes(post, named) ? "fragment" : "thread");
       return { ...post, id, file, kind: kind ?? before?.kind ?? "fragment" };
     },
     /** The file of the thread to which a post belongs, or null. */
@@ -167,7 +204,7 @@ export async function openLibrary({ github, textsTogether, origin, found, fresh 
       const doubts = [];
       let html;
       try {
-        html = htmlOf(post, doubts);
+        html = withWhole(htmlOf(post, doubts));
       } catch (error) {
         // Without the other post, nothing can be said about words from it.
         if (!(error instanceof PostError) || !doubts.length) throw withNames(error);

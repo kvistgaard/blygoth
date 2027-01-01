@@ -3,6 +3,7 @@
 import { isDeepStrictEqual } from "node:util";
 import { pageOf } from "../blyg/item.js";
 import { textContent } from "./html.js";
+import { wordsIfShown } from "./markdown.js";
 import { CONTEXT, blocksIn, combined } from "./metadata.js";
 
 const COMMON = ["@id", "@type", "name", "url", "author"];
@@ -77,7 +78,16 @@ export function metadataProblems({ metadata, before, files, documents }) {
   checkPage(metadata.blyg);
   for (const [id, node] of metadata.posts) {
     const shown = new Set(textContent(checkPage(node)).split("\n"));
-    const missing = textContent(documents.get(id).content_html).split("\n").find((line) => line && !shown.has(line));
+    const linesOf = (doc) => textContent(doc.content_html).split("\n").filter(Boolean);
+    // All of a note may stand where the post has only its words (pages.js).
+    const isShown = (line, from, depth = 0) => shown.has(line) || (depth < 20 && (from.links ?? []).some(({ id: note, origin: blyg }) => {
+      const doc = !blyg && documents.get(note);
+      return doc?.kind === "fragment" && wordsIfShown({ id: note, origin: null, kind: doc.kind, html: doc.content_html }) === line
+        && linesOf(doc).every((inner) => isShown(inner, doc, depth + 1));
+    }));
+    const quoted = (documents.get(id).transclusions ?? []).filter((t) => !t.origin).flatMap((t) => documents.get(t.id)?.links ?? []);
+    const post = { links: [...documents.get(id).links ?? [], ...quoted] };
+    const missing = linesOf(documents.get(id)).find((line) => !isShown(line, post));
     if (missing) problems.push(`The page ${pageOf(documents.get(id))} does not show “${missing.slice(0, 60)}”`);
   }
   return problems;

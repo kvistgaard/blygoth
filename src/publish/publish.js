@@ -15,6 +15,7 @@ import { heldItems, publishPosts } from "./items.js";
 import { FILE as METADATA_FILE, buildMetadata, combined } from "./metadata.js";
 import { metadataProblems } from "./metadata-check.js";
 import { buildPages, faviconOf, subtitleText } from "./pages.js";
+import { showsOnlyNotes } from "./post.js";
 import { FOLDER as READING, readingFiles } from "./reading.js";
 import { holdBack } from "./schedule.js";
 import { aliasOf, keepRecord, keepTemplates, readPosts, readSettings } from "./sources.js";
@@ -74,8 +75,12 @@ export async function publish({ folder, output, store, trial = false, now = Date
   for (const post of posts.values()) {
     const { page } = documents.get(post.id) ?? {};
     if (post.isGuess && page?.startsWith("t/")) post.kind = "thread";
-    if (post.isByQuote && page?.startsWith("f/")) post.kind = "fragment";
+    if (!post.isByQuote || !page) continue;
+    post.isByQuote = false;
+    if (page.startsWith("f/")) post.kind = "fragment";
   }
+  const notes = [...posts.values()].filter((post) => post.isByQuote && showsOnlyNotes(post, (id) => posts.get(id)));
+  for (const post of notes) post.kind = "fragment";
   const called = (id) => (documents.has(id) ? aliasOf(documents.get(id).content_html) : null);
   const formerAliases = new Map([...posts.keys()].map((id) => [id, called(id)]));
   const held = await heldItems(store);

@@ -129,9 +129,10 @@ article > .stub-cite { grid-column: 1; margin-bottom: .8rem; }
 .item-content blockquote.blyg-transclusion:not([data-blyg-origin], .blyg-partial) { margin: 1.8rem 0 0; padding: 1.8rem 0 0; border: 0; color: inherit; position: relative; }
 .item-content blockquote.blyg-transclusion:not([data-blyg-origin], .blyg-partial)::before { content: ""; position: absolute; top: 0; left: 0; width: 5rem; border-top: 1px solid var(--rule); }
 /* A note shown in a post where it doesn't belong: its text, marked like a link to a post of this blyg. */
+.item-content blockquote.shown-note { margin: 0 0 1.1rem; padding: 0; border: 0; color: inherit; }
 .item-content blockquote.blyg-transclusion.shown-note:not([data-blyg-origin], .blyg-partial) { margin: 0 0 1.1rem; padding: 0; }
 .item-content blockquote.blyg-transclusion.shown-note:not([data-blyg-origin], .blyg-partial)::before { content: none; }
-.item-content .shown-note > :not(.provenance, pre) { text-decoration: var(--dash) dashed underline 1px; text-underline-offset: .3rem; }
+.item-content .shown-note > :not(.provenance, pre, blockquote) { text-decoration: var(--dash) dashed underline 1px; text-underline-offset: .3rem; }
 /* A passage written by AI, between two thin dashed lines. The words that say so stand below it, and where there is a margin, beside it. */
 .item-content .blyg-tk-gen { display: grid; grid-template-columns: minmax(0, 1fr); margin: 1.5rem 0; }
 .item-content .blyg-tk-gen::before { content: ""; display: block; margin-bottom: .9rem; border-top: 1px dashed var(--dash); }
@@ -149,6 +150,28 @@ article > .about { order: 1; }
   article.with-label > .about { float: right; width: calc(38% - var(--column-gap)); margin: .35rem 0 .8rem; }
   .with-label .blyg-tk-gen { display: block; }
   .with-label .ai-label { float: right; clear: right; width: calc(var(--margin) - var(--column-gap)); margin: .2rem calc(-1 * var(--margin)) .6rem 0; }
+}
+/* Where a note is referenced: in the margin beside a note of a thread, and with the date for a post on its own. Only its list leads to posts. */
+.refs { font: var(--apparatus); color: var(--ink-soft); }
+.refs summary { width: max-content; max-width: 100%; list-style: none; cursor: pointer; }
+.refs summary::-webkit-details-marker { display: none; }
+.refs summary::after { content: ""; display: inline-block; width: .38em; height: .38em; margin: 0 0 .18em .5em; border: solid; border-width: 0 1px 1px 0; transform: rotate(45deg); }
+.refs[open] summary::after { margin-bottom: -.05em; transform: rotate(225deg); }
+.refs summary:hover, .refs[open] summary, .refs li a { color: var(--ink); }
+.refs summary:focus-visible { outline: 2px solid var(--ink-soft); outline-offset: 3px; }
+.refs ul { margin: .5rem 0 .2rem; padding: 0; list-style: none; }
+.refs li { margin: 0 0 .6rem; line-height: 1.4; }
+.refs small { display: block; font-size: inherit; }
+@media (min-width: 761px) {
+  blockquote > .refs { float: right; clear: right; width: calc(var(--margin) - var(--column-gap)); margin: .35rem calc(-1 * var(--margin)) .6rem 0; }
+}
+@media (max-width: 760px) {
+  blockquote:has(> .refs) { display: grid; grid-template-columns: minmax(0, 1fr); }
+  blockquote > .refs { order: 1; }
+  blockquote > .refs ~ .provenance { order: 2; }
+  .refs summary { min-height: 44px; padding: .7rem 0; }
+  .refs ul { margin: 0 0 .6rem; }
+  .refs li { margin: 0; padding: .45rem 0; border-top: 1px solid var(--rule); }
 }
 .whole-thread { font: var(--apparatus); }
 .provenance { font: var(--apparatus); color: var(--ink-soft); }

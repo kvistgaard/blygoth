@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { pageOf } from "../src/blyg/item.js";
+import { wordsFor } from "../src/crosspost/text.js";
 import { sendMentions } from "../src/mentions/send.js";
 import { connected, liveCheck, share } from "../src/share.js";
 import { ID, ME, OTHER, fakeWeb, makeItem, tempStore } from "./helpers.js";
@@ -93,6 +95,23 @@ test("a link without words of its own gets those of its post in a copy", async (
   const posts = new Map([[ID.a, { networks: ["bluesky"], thread: null, language: null }]]);
   await share({ documents, posts, settings: { language: "en" }, clients: [client], store: await tempStore(), fetchUrl: fakeWeb({}), isLive: async () => true, now: Date.parse("2026-12-05T10:00:00Z") });
   assert.deepEqual(sent, [`See [[${ID.b}|My first thread]], [[${ID.b}|this]] and [[${ID.c}]].`]);
+});
+
+test("a copy has the address of a note that is shown, and not its words", async () => {
+  const sent = [];
+  const client = {
+    name: "bluesky", canEdit: true, prepare: () => ({}), findEarlier: async () => null,
+    async create({ item }) { sent.push([item.content_md, wordsFor(item).runs.map(({ text }) => text).join("")]); return { remoteId: "1", url: "https://bsky.app/x" }; },
+  };
+  const documents = new Map([
+    [ID.a, mine(ID.a, { kind: "fragment", content_md: `Look:\n\n[[${ID.b}|A lamp.]]\n\nMore [[${ID.b}|A lamp.]] and [[${ID.b}|light]], \`[[${ID.b}|A lamp.]]\`.` })],
+    [ID.b, mine(ID.b, { kind: "fragment", content_html: "<p>A <em>lamp</em>.</p>\n" })],
+  ]);
+  const posts = new Map([[ID.a, { networks: ["bluesky"], thread: null, language: null }]]);
+  await share({ documents, posts, settings: { language: "en" }, clients: [client], store: await tempStore(), fetchUrl: fakeWeb({}), isLive: async () => true, now: Date.parse("2026-12-05T10:00:00Z") });
+  const address = pageOf(documents.get(ID.b));
+  assert.equal(sent[0][0], `Look:\n\n<${address}>\n\nMore <${address}> and [[${ID.b}|light]], \`[[${ID.b}|A lamp.]]\`.`);
+  assert.ok(sent[0][1].startsWith(`Look:\n\n${address}\n\nMore ${address} and light, `));
 });
 
 test("only networks with an account are offered, and a workflow that lacks a line forgets none", () => {

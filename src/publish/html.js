@@ -183,13 +183,13 @@ export function linksIn(html) {
   return found;
 }
 
-/** `html` with more attributes on its links: those that `attributesFor(address)` gives, if any. */
+/** `html` with more attributes on its links: those that `attributesFor(address, html)` gives, if any; the second is what is inside the link. */
 export function markLinks(html, attributesFor) {
   let out = "";
   let from = 0;
-  for (const { name, open, rest, start } of [...tokens(html)]) {
-    const { href } = name === "a" && open ? attributesOf(rest) : {};
-    const more = href && attributesFor(href);
+  for (const { name, open, rest, start, end } of [...tokens(html)]) {
+    const attributes = name === "a" && open ? attributesOf(rest) : {};
+    const more = attributes.href && !("data-preview" in attributes) && attributesFor(attributes.href, html.slice(end, html.indexOf("</a>", end)));
     if (!more) continue;
     const at = start + "<a".length;
     out += html.slice(from, at) + Object.entries(more).map(([key, value]) => ` ${key}="${escapeHtml(value)}"`).join("");

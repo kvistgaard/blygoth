@@ -23,6 +23,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Ctrl+K adds a link and Ctrl+U a picture while you write on the reading page
 - Typing `[[` on the reading page finds a thread and links to it, and typing `((` finds a note and shows its text in the post
 - A note shown within another post, `![[name]]`, follows its changes
+- A note can show all of another note, `![[name]]` on a line of its own, with its pictures and links; other readers get its words as a link, and copies on the networks its address
+- A note or thread says where else on the blyg it is referenced, in the margin or, on a phone, below it, and while it is being written
 - The reading page keeps your posts in the browser, so it opens quickly with thousands of them
 - The buttons for formatting on the reading page can be switched off on a computer with `"writing_toolbar": false`
 - A response to a post in the reader can be written on the reading page

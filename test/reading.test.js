@@ -920,6 +920,27 @@ test("the reading page in a browser", { skip: !chromium && "Playwright is not in
     await page.click("#write");
     await page.waitForFunction(() => document.querySelector("#drafts").textContent === "Drafts (8)");
     assert.deepEqual(github.asked, { single: before.single, together: before.together + 1 });
+    // A note shows all of another one, and that one says where it is referenced.
+    files["posts/more-0.md"] = "Look:\n![[more-1]]\n";
+    files["posts/more-1.md"] = "A **bold** note\n\n- one\n";
+    await page.reload();
+    await page.click("#write");
+    await page.waitForFunction(() => document.querySelector("#drafts").textContent === "Drafts (8)");
+    await page.click("#drafts");
+    await page.getByRole("button", { name: /^Look/ }).click();
+    await page.click("#preview");
+    assert.equal(await page.locator("#shown article.fragment blockquote strong").innerText(), "bold");
+    assert.equal(await page.locator("#shown blockquote li").innerText(), "one");
+    await page.click("#drafts");
+    await page.getByRole("button", { name: /^A bold note/ }).click();
+    await page.locator("#about summary").click();
+    assert.match(await page.locator("#about details").innerText(), /^Referenced in 1 note\s+Look:\s+Note, draft$/);
+    await page.locator("#about details").getByRole("button").click();
+    await page.click("#preview");
+    await page.locator("#shown blockquote strong").waitFor();
+    await page.click("#live");
+    await page.click("#drafts");
+    await page.getByRole("button", { name: /^In / }).click();
     for (const name of ["lamp", "draft", "more-0", "more-1", "more-2"]) delete files[`posts/${name}.md`];
     await page.locator("#about").getByRole("button", { name: "Delete" }).click();
     await page.getByRole("button", { name: "Yes, delete it" }).click();

@@ -284,8 +284,9 @@ export function createWriter({ repository, github, textsTogether, startWorkflow,
   const WHAT = { cut: "what fits, and the link", thread: "all of it, in a thread", link: "title and link", nolink: "all of it, no link" };
   function showNetworks(work, post) {
     const { text } = partsOf(work.source);
-    const wordsFor = (name, isShown) => (isShown ? library?.textOf(name) : library?.named(name)?.caption) ?? null;
-    const counts = text.trim() && settings ? new Map(copiesOf(withSetting(work.source, "networks", NETWORKS.join(" ")), settings, wordsFor).map((copy) => [copy.label, copy])) : new Map();
+    const wordsFor = (name) => library?.named(name)?.caption ?? null;
+    const isNote = (name) => !(post?.isByQuote && post.kind === "thread") && Boolean(library?.textOf(name));
+    const counts = text.trim() && settings ? new Map(copiesOf(withSetting(work.source, "networks", NETWORKS.join(" ")), settings, wordsFor, isNote).map((copy) => [copy.label, copy])) : new Map();
     $("networks").parentElement.hidden = !offered.length;
     const places = new Map();
     for (const [network, { box, style, count, row }] of rows) {
@@ -433,6 +434,18 @@ export function createWriter({ repository, github, textsTogether, startWorkflow,
     return first;
   }
 
+  /** "Referenced in 2 notes", which opens the list of them: they change with this one, or lead to it. */
+  function referencesLine(from) {
+    const counted = ["fragment", "thread"].map((kind) => [kind === "thread" ? "thread" : "note", from.filter((post) => post.kind === kind).length])
+      .filter(([, many]) => many).map(([word, many]) => `${many} ${word}${many === 1 ? "" : "s"}`).join(" and ");
+    const list = make("details", "refs", make("summary", null, `Referenced in ${counted}`), make("ul", null, ...from.map((post) => (
+      make("li", null, button(post.caption ?? post.name, () => open(post)), make("span", "small", `${post.kind === "thread" ? "Thread" : "Note"}, ${post.published ? dayOf(post) : "draft"}`))))));
+    list.open = isReferencesOpen;
+    list.addEventListener("toggle", () => { isReferencesOpen = list.open; });
+    return list;
+  }
+  let isReferencesOpen = false;
+
   function showAbout(work, state) {
     $("about").replaceChildren();
     // Always a line, so that the text does not move when one begins to write.
@@ -446,6 +459,8 @@ export function createWriter({ repository, github, textsTogether, startWorkflow,
     const waits = post && isWaiting(post) ? `${post.published ? "A change goes" : "It goes"} online on ${dayAndTime(waitsUntil(post))}. ` : "";
     $("about").append(post?.published ? "Online. " : waits ? "" : "A draft. ", waits, isChanged(work) ? "Your changes are not sent yet." : "");
     if (post && !post.published && [null, "draft"].includes(post.state) && !state.sending) $("about").append(" ", sure("Delete the draft", "Delete it?", "Yes, delete it", () => start(null)));
+    const from = post ? library.referencesTo(post) : [];
+    if (from.length) $("about").append(referencesLine(from));
     if (post && post.sha !== work.base && state.sending?.key !== work.key) {
       const theirs = partsOf(post.source.replace(/\r\n?/g, "\n"));
       $("about").append(" It was changed elsewhere since you opened it. ",

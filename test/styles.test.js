@@ -121,15 +121,15 @@ test("a copy has the author's own text, and a link in place of a text by AI", as
   }
 });
 
-test("a note shown in a text counts with all its words, and a cut is found behind it", () => {
-  const note = "Every word of this note counts here.";
-  const asked = [];
-  const count = (body, more = "") => countOf(`---\nnetworks: bluesky\n${more}---\n${body}`, { origin: ME }, (name, isShown) => { asked.push([name, isShown]); return isShown ? note : "Title"; })[0];
+test("a note shown in a text counts with its address, and a cut is found behind it", () => {
+  const note = `${ME}f/${"0".repeat(26)}/`;
+  const count = (body, more = "") => countOf(`---\nnetworks: bluesky\n${more}---\n${body}`, { origin: ME }, () => "Title", (name) => name === "lamp")[0];
   assert.equal(count("See ![[lamp]] and [[thread]]").says, `${`See ${note} and Title`.length} / 300`);
-  assert.deepEqual(asked, [["lamp", true], ["thread", false]]);
   // In a thread, a line of its own is a quote, which is no part of the copy.
   assert.equal(count("# A\n\nSee.\n\n![[lamp]]").says, "4 / 300");
-  assert.equal(count("See.\n\n![[lamp]]", "kind: note\n").says, `${6 + note.length} / 300`);
+  for (const more of ["kind: note\n", ""]) assert.equal(count("See.\n\n![[lamp]]", more).says, `${6 + note.length} / 300`);
+  // Only a thread quotes a thread, or some words.
+  for (const quote of ["![[thread]]", "![[lamp]]\n> light"]) assert.equal(count(`See.\n\n${quote}`).says, "4 / 300");
   const text = `![[lamp]] ${"word ".repeat(80)}`;
   const source = `---\nnetworks: bluesky\n---\n${text}`;
   const [at] = count(text).cuts;

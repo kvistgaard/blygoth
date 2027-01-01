@@ -12,6 +12,7 @@ import { sendMentions } from "./mentions/send.js";
 import { withoutPassages } from "./publish/gaps.js";
 import { captionOf } from "./publish/html.js";
 import { heldItems } from "./publish/items.js";
+import { notesIn } from "./publish/markdown.js";
 import { USUAL_COPIES } from "./crosspost/rules.js";
 
 const BARE_LINK = /(?<!!)\[\[([0-9a-hjkmnp-tv-z]{26})\]\]/g;
@@ -78,6 +79,21 @@ function withLinkWords(content, documents) {
   });
 }
 
+/** The text with the address of each note that is shown in it, in place of the note's words. */
+function withPermalinks(content, documents) {
+  const noteOf = (id) => {
+    const doc = documents.get(id);
+    return doc && doc.kind !== "withdrawn" ? { id, kind: doc.kind, origin: null, html: doc.content_html } : null;
+  };
+  let text = "";
+  let from = 0;
+  for (const { id, index, whole } of notesIn(content, noteOf)) {
+    text += `${content.slice(from, index)}<${pageOf(documents.get(id))}>`;
+    from = index + whole.length;
+  }
+  return text + content.slice(from);
+}
+
 /**
  * Other networks have no place for the label of a text by AI, so a copy has
  * the link to the post in its place, and only the pictures of the author's part.
@@ -107,7 +123,7 @@ export async function share({ documents, posts, settings, clients, store, fetchU
       const quotes = doc.transclusions?.some(({ id, origin }) => origin || posts.get(id)?.thread !== doc.id) ?? false;
       const own = withoutAI(doc, post);
       return {
-        item: { ...own, content_md: withLinkWords(own.content_md, documents), language: post?.language ?? settings.language, quotes },
+        item: { ...own, content_md: withLinkWords(withPermalinks(own.content_md, documents), documents), language: post?.language ?? settings.language, quotes },
         styleOn,
         // A post whose file is gone is left alone.
         networks: post ? [...post.networks.filter((name) => name !== "discord"), ...chosenChannels(post, ledger[doc.id], clients)] : [],

@@ -243,6 +243,7 @@ test("a note is shown within another post, and follows its changes", async () =>
   assert.deepEqual(host.links.map(({ id }) => id), [byName.lamp, byName.lamp]);
   // Marked like other links to the blyg's own posts.
   assert.match(await site.read(`f/${byName.host}/index.html`), /<a data-preview="A lamp costs/);
+  assert.match(await site.read(`f/${byName.host}/index.html`), /As I wrote: <a data-preview="Another note" data-at/);
   await assertConformant(site);
   assert.deepEqual((await site.run()).events, []);
 
@@ -271,6 +272,39 @@ test("a note on a line of its own is a quote in a thread, and its words in a not
   await site.write("lamp", `id: ${byName.lamp}`, "A candle.");
   await site.run();
   assert.match((await site.item(byName.thread)).content_html, /<p>A candle\.<\/p>/);
+});
+
+test("a note shows all of another note on its page, and its words everywhere else", async () => {
+  const site = await blyg();
+  await site.write("lamp", "", "A *lamp* & [oil](https://example.org/).\n\n![A lamp](../pictures/lamp.png)");
+  await mkdir(path.join(site.folder, "pictures"), { recursive: true });
+  await writeFile(path.join(site.folder, "pictures/lamp.png"), PNG);
+  await site.write("host", "", "Look:\n![[lamp]]\nSo it is.\n\n![[short]]\n\n[[tiny]]");
+  await site.write("short", "", "Short.");
+  await site.write("tiny", "", "Tiny.");
+  await site.write("outer", "", "![[host]]");
+  await site.write("thread", "", "# A thread\n\nText");
+  await site.write("member", "thread: thread", "![[lamp]]");
+  await site.write("quoting", "", "![[thread]]");
+  const first = await site.run();
+  assert.deepEqual(first.problems, []);
+  const byName = Object.fromEntries([...first.posts.values()].map(({ name, id }) => [name, id]));
+  const host = await site.item(byName.host);
+  // It stays a note; what quotes a thread is one.
+  assert.deepEqual([host.kind, (await site.item(byName.outer)).kind, (await site.item(byName.quoting)).kind], ["fragment", "fragment", "thread"]);
+  assert.equal(host.content_md, `Look:\n\n[[${byName.lamp}|A lamp & oil.]]\n\nSo it is.\n\n[[${byName.short}|Short.]]\n\n[[${byName.tiny}]]`);
+  const page = await site.read(`f/${byName.host}/index.html`);
+  const whole = /<blockquote class="shown-note">\n<p>A <em>lamp<\/em> &amp; <a href="https:\/\/example\.org\/">oil<\/a>\.<\/p>\n<p><img src="\.\.\/\.\.\/media\/[^>]*><\/p>\n<p class="provenance"><a data-preview="Another note"/;
+  assert.match(page, whole);
+  assert.equal(page.match(/class="shown-note"/g).length, 2, "a link with the same words stays a link");
+  assert.equal((await site.read(`f/${byName.outer}/index.html`)).match(/class="shown-note"/g).length, 3);
+  assert.match(await site.read(`t/${byName.thread}/index.html`), whole);
+  assert.match(await site.read("index.html"), /<blockquote class="shown-note">\n<p>A <em>lamp/);
+  assert.ok(!(await site.read("feed.xml")).includes("shown-note"));
+  // In the thread, this stands beside its note.
+  assert.match(await site.read(`f/${byName.lamp}/index.html`), /Referenced in 2 notes</);
+  await assertConformant(site);
+  assert.deepEqual((await site.run()).events, []);
 });
 
 test("says why a note cannot be shown", async () => {
@@ -639,7 +673,7 @@ test("links to the blyg's own posts say where they lead", async () => {
     ["Pinned words", "Note, version 1", "20 Dec 2026, 10:00\u00a0UTC", "once"],
   ]);
   assert.match(page, /preview\.js" defer/);
-  assert.doesNotMatch(await site.read(`f/${ID.b}/index.html`), /preview/);
+  assert.match(await site.read(`f/${ID.b}/index.html`), /<summary>Referenced in 1 note<\/summary>\n<ul>\n<li><a data-preview="See this, that/);
   assert.doesNotMatch((await site.item(ID.a)).content_html + await site.read("feed.xml"), /data-preview/);
 
   await site.write(ID.b, "state: withdrawn", "");
@@ -827,13 +861,13 @@ test("lists who responded to a post, only on its page and only when switched on"
   assert.deepEqual(lines, [
     `<a href="${OTHER}f/1/">Quoted</a> by <a href="${OTHER}"><bdi>&lt;b&gt;N1&lt;/b&gt;</bdi></a>`,
     `<a href="${OTHER}f/2/">Quoted</a> by <a href="${OTHER}"><bdi>&lt;b&gt;N2&lt;/b&gt;</bdi></a>`,
-    `Quoted in <a href="${ME}t/${ID.d}/">See this: A thread Opening. A note.</a>`,
   ]);
   // A response to a note stands under it.
   const underNote = page.slice(page.indexOf(`id="note-${ID.b}"`), page.indexOf("</blockquote>"));
   assert.ok(underNote.includes(`<a href="${OTHER}f/7/">Mentioned</a> by <a href="${OTHER}">other.example</a>`));
   // The thread is not said to quote its own note.
-  assert.ok(note.includes(`${OTHER}f/7/`) && !note.includes("On this blyg"));
+  assert.ok(note.includes(`${OTHER}f/7/`) && !note.includes("Referenced"));
+  for (const { page: shown } of [seen.true, seen.false]) assert.match(shown, /<summary>Referenced in 1 thread<\/summary>\n<ul>\n<li><a [^>]*>See this: A thread Opening\. A note\.<\/a><small>Thread, /);
   assert.ok(!seen.false.page.includes('class="responses"'));
   assert.ok(!rest.join("").includes("other.example"));
   // The front page only counts them; own posts and what is hidden do not count.

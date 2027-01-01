@@ -38,7 +38,7 @@ function newParser() {
 /** Whether a line quotes the post `id`. */
 export const isQuoteOf = (id, line) => DIRECTIVE.exec(line)?.[1] === id;
 
-/** The notes that are shown within the text, as `{ id, label, index, whole }`. In a thread, a line of its own is a quote instead. */
+/** The notes that are shown in the text, as `{ id, label, index, whole, isAlone }`. In a thread, a line of its own is a quote instead. */
 function* shownIn(markdown, kind) {
   for (const { 0: whole, 2: id, 3: label, index } of withoutCode(markdown).matchAll(SHOWN)) {
     if (!id) continue;
@@ -47,7 +47,7 @@ function* shownIn(markdown, kind) {
     const isAlone = DIRECTIVE.test(line);
     if (isAlone && kind === "thread") continue;
     if (isAlone && /^ {0,3}>/.test(next)) throw new PostError("Only a thread can quote some words of a post. A note can show a whole note, or link to a post with [[…]]");
-    yield { id, label: labelOf(label), index, whole };
+    yield { id, label: labelOf(label), index, whole, isAlone: isAlone && !/^[ \t]/.test(line) };
   }
 }
 export const notesShownIn = (markdown, kind) => [...shownIn(markdown, kind)].map(({ id }) => id);
@@ -65,16 +65,45 @@ export function wordsOfNote({ id, origin, kind, html }) {
 /**
  * The text with the words of each note that is shown in it. To others this is
  * a link whose words are those of the note (§10.1), so every client can show it.
+ * Where the note has a line of its own, the link is a paragraph of its own.
  */
 export function withNotesShown(markdown, { kind, find }) {
   let text = "";
   let from = 0;
-  for (const { id, label, index, whole } of shownIn(markdown, kind)) {
-    text += `${markdown.slice(from, index)}[[${id}|${label ?? wordsOfNote(find(id))}]]`;
+  for (const { id, label, index, whole, isAlone } of shownIn(markdown, kind)) {
+    text += markdown.slice(from, index);
+    if (isAlone && text && !/\n[ \t]*\n$/.test(text)) text += "\n";
+    text += `[[${id}|${label ?? wordsOfNote(find(id))}]]`;
     from = index + whole.length;
+    if (isAlone && /^[ \t]*\n(?![ \t]*\n)/.test(markdown.slice(from))) text += "\n";
   }
   return text + markdown.slice(from);
 }
+
+const LABELLED = new RegExp(`(?<!\`)(\`+)(?!\`)[^\\n]*?(?<!\`)\\1(?!\`)|(?<!!)\\[\\[(${ID})${LABEL}\\]\\]`, "g");
+
+/** The links in published Markdown that stand for a whole note: their words are all of its words. `noteOf(id)` gives the note, or nothing. */
+export function* notesIn(content, noteOf) {
+  for (const { 0: whole, 2: id, 3: label, index } of withoutCode(content).matchAll(LABELLED)) {
+    const note = label && noteOf(id);
+    if (note && labelOf(label) === wordsIfShown(note)) yield { id, index, whole };
+  }
+}
+
+/** The words that stand for a note, or null for what cannot be shown in a note. */
+export function wordsIfShown(note) {
+  try {
+    return wordsOfNote(note).trim();
+  } catch (error) {
+    if (error instanceof PostError) return null;
+    throw error;
+  }
+}
+
+const ALONE = /<p><a href="([^"]*)">([^<]*)<\/a><\/p>/g;
+
+/** The HTML with `wholeOf(href, words)` in place of each paragraph that is only a link, where that gives something. */
+export const withWholeNotes = (html, wholeOf) => html.replace(ALONE, (link, href, words) => wholeOf(href, words) ?? link);
 
 const plain = newParser();
 const parser = newParser();
