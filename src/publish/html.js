@@ -198,6 +198,33 @@ export function markLinks(html, attributesFor) {
   return out + html.slice(from);
 }
 
+/**
+ * Every run of words in a shown note gets an element for its underline, but
+ * not the links: a line of the whole note would run under theirs too.
+ */
+export function markShownWords(html) {
+  if (!html.includes("shown-note")) return html;
+  const inside = [false];
+  let out = "";
+  for (const { text, raw, name, open, rest } of tokens(html)) {
+    const isMarked = inside.at(-1);
+    if (text !== undefined) {
+      out += isMarked && text.trim() ? `<span class="shown-words">${text}</span>` : text;
+      continue;
+    }
+    out += raw;
+    if (VOID.has(name)) continue;
+    if (!open) {
+      if (inside.length > 1) inside.pop();
+      continue;
+    }
+    const classes = (attributesOf(rest).class ?? "").split(" ");
+    if (name === "blockquote") inside.push(classes.includes("shown-note"));
+    else inside.push(isMarked && !["a", "pre", "math", "audio", "video"].includes(name) && !classes.includes("provenance") && !classes.includes("ai-label"));
+  }
+  return out;
+}
+
 /** Addresses of pictures in an item's HTML, with their descriptions. */
 export function picturesIn(html) {
   const found = [];

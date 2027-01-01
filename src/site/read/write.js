@@ -518,12 +518,29 @@ export function createWriter({ repository, github, textsTogether, startWorkflow,
     if (isLocked(state)) $("place").disabled = true;
   }
 
+  /** As on the blyg: the words of a shown note get a line, and the links in it keep their own. */
+  function markShownWords(box) {
+    const SHOWN = "blockquote.blyg-transclusion:not([data-blyg-origin], .blyg-partial)";
+    const walker = document.createTreeWalker(box, NodeFilter.SHOW_TEXT);
+    const found = [];
+    while (walker.nextNode()) {
+      const text = walker.currentNode;
+      if (text.data.trim() && text.parentElement.closest("blockquote")?.matches(SHOWN) && !text.parentElement.closest("a, pre, math, .ai-label")) found.push(text);
+    }
+    for (const text of found) {
+      const words = make("span", "shown-words");
+      text.replaceWith(words);
+      words.append(text);
+    }
+  }
+
   function showPreview(post, problem) {
     const box = make("div", "item-content");
     try {
       if (!post) throw new Error(problem);
       box.append(library.show(post));
       for (const passage of box.querySelectorAll(".blyg-tk-gen")) passage.prepend(make("p", "ai-label", "Written with AI, as stated by the author"));
+      markShownWords(box);
     } catch (error) {
       box.replaceChildren(make("p", "problem", `${error.message}.`.replace(/([.?!”])\.$/, "$1")));
     }

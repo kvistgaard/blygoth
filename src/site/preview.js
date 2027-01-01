@@ -1,5 +1,6 @@
 // What a link to another post of the blyg leads to, shown when a reader points
 // at it or reaches it with the keyboard. Touching a link simply follows it.
+// A note shown in another one leads to its own page from anywhere within it.
 {
   const LINK = "a[data-preview]";
   const ID = "preview";
@@ -62,4 +63,34 @@
   });
   document.addEventListener("focusout", hide);
   document.addEventListener("keydown", (event) => { if (event.key === "Escape") hide(); });
+}
+{
+  const NOTE = ".shown-note";
+  /** The link to the note, from a place in it that does nothing else. */
+  function linkFrom(target) {
+    if (target.closest("a, button, summary, audio, video")) return null;
+    return target.closest(NOTE)?.querySelector(":scope > .provenance > .to-note") ?? null;
+  }
+  for (const note of document.querySelectorAll(NOTE)) if (note.querySelector(":scope > .provenance > .to-note")) note.classList.add("leads");
+
+  // Who selects words of the note, or tries to between two lines, wants to stay.
+  const isSelecting = () => String(getSelection()).trim() !== "";
+  let wasSelecting = false;
+  let from = { x: 0, y: 0 };
+  document.addEventListener("pointerdown", ({ clientX: x, clientY: y }) => {
+    wasSelecting = isSelecting();
+    from = { x, y };
+  });
+  document.addEventListener("click", (event) => {
+    const link = linkFrom(event.target);
+    if (!link || event.defaultPrevented || event.detail > 1 || wasSelecting || isSelecting()) return;
+    if (event.detail && Math.hypot(event.clientX - from.x, event.clientY - from.y) > 5) return;
+    // With the same keys as for a link, it opens beside this page.
+    if (event.ctrlKey || event.metaKey || event.shiftKey) window.open(link.href, "_blank", "noopener");
+    else location.assign(link.href);
+  });
+  document.addEventListener("auxclick", (event) => {
+    const link = event.button === 1 && linkFrom(event.target);
+    if (link) window.open(link.href, "_blank", "noopener");
+  });
 }

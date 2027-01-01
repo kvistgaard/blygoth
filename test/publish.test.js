@@ -294,14 +294,13 @@ test("a note shows all of another note on its page, and its words everywhere els
   assert.deepEqual([host.kind, (await site.item(byName.outer)).kind, (await site.item(byName.quoting)).kind], ["fragment", "fragment", "thread"]);
   assert.equal(host.content_md, `Look:\n\n[[${byName.lamp}|A lamp & oil.]]\n\nSo it is.\n\n[[${byName.short}|Short.]]\n\n[[${byName.tiny}]]`);
   const page = await site.read(`f/${byName.host}/index.html`);
-  const whole = /<blockquote class="shown-note">\n<p>A <em>lamp<\/em> &amp; <a href="https:\/\/example\.org\/">oil<\/a>\.<\/p>\n<p><img src="\.\.\/\.\.\/media\/[^>]*><\/p>\n<p class="provenance"><a data-preview="Another note"/;
+  const whole = /<blockquote class="shown-note">\n<p>(<span class="shown-words">)A <\/span><em>\1lamp<\/span><\/em>\1 &amp; <\/span><a href="https:\/\/example\.org\/">oil<\/a>\1\.<\/span><\/p>\n<p><img src="\.\.\/\.\.\/media\/[^>]*><\/p>\n<p class="provenance"><a data-preview="Another note" [^>]*class="to-note"/;
   assert.match(page, whole);
   assert.equal(page.match(/class="shown-note"/g).length, 2, "a link with the same words stays a link");
   assert.equal((await site.read(`f/${byName.outer}/index.html`)).match(/class="shown-note"/g).length, 3);
   assert.match(await site.read(`t/${byName.thread}/index.html`), whole);
-  assert.match(await site.read("index.html"), /<blockquote class="shown-note">\n<p>A <em>lamp/);
+  assert.match(await site.read("index.html"), /<blockquote class="shown-note">\n<p><span class="shown-words">A /);
   assert.ok(!(await site.read("feed.xml")).includes("shown-note"));
-  // In the thread, this stands beside its note.
   assert.match(await site.read(`f/${byName.lamp}/index.html`), /Referenced in 2 notes</);
   await assertConformant(site);
   assert.deepEqual((await site.run()).events, []);

@@ -84,8 +84,9 @@
 .ed-code, .ed-block { background: var(--paper-sunk); font-family: ui-monospace, monospace; font-size: 1.1rem; }
 .ed-link, .ed-quoted { text-decoration: var(--pencil) underline 1px; text-underline-offset: .3rem; }
 /* A post of one's own, as on the blyg: a link to it, or the whole text of a note. */
-.ed-own, .blyg #shown a.own, #shown blockquote.blyg-transclusion:not([data-blyg-origin], .blyg-partial) > * { text-decoration: var(--dash) dashed underline 1px; text-underline-offset: .3rem; }
+.ed-own, .blyg #shown a.own { text-decoration: var(--dash) dashed underline 1px; text-underline-offset: .3rem; }
 #shown blockquote.blyg-transclusion:not([data-blyg-origin], .blyg-partial) { margin: 0 0 1.1rem; padding: 0; border: 0; color: inherit; }
+.blyg #shown blockquote.blyg-transclusion:not([data-blyg-origin], .blyg-partial) a { text-decoration-color: var(--ink); text-decoration-thickness: 2px; }
 .ed-quoted { display: block; padding: .2rem 0 .2rem 1.3rem; border-left: 2px solid var(--rule); color: var(--ink-quote); text-decoration: none; }
 #editor .cm-line.ed-quote { padding-left: 1.3rem; border-left: 2px solid var(--rule); color: var(--ink-quote); }
 .ed-bullet { display: inline-block; min-width: .6rem; }

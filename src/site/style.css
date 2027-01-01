@@ -128,11 +128,14 @@ article > .stub-cite { grid-column: 1; margin-bottom: .8rem; }
 /* The blyg's own notes in a thread: ordinary text, one after another. The line below each one links to the note. */
 .item-content blockquote.blyg-transclusion:not([data-blyg-origin], .blyg-partial) { margin: 1.8rem 0 0; padding: 1.8rem 0 0; border: 0; color: inherit; position: relative; }
 .item-content blockquote.blyg-transclusion:not([data-blyg-origin], .blyg-partial)::before { content: ""; position: absolute; top: 0; left: 0; width: 5rem; border-top: 1px solid var(--rule); }
-/* A note shown in a post where it doesn't belong: its text, marked like a link to a post of this blyg. */
-.item-content blockquote.shown-note { margin: 0 0 1.1rem; padding: 0; border: 0; color: inherit; }
-.item-content blockquote.blyg-transclusion.shown-note:not([data-blyg-origin], .blyg-partial) { margin: 0 0 1.1rem; padding: 0; }
+/* A note shown in another note or thread: its words are marked like a link to a post of this blyg, and the links in it have a stronger line. A click within it leads to the note (preview.js). */
+.item-content blockquote.shown-note, .item-content blockquote.blyg-transclusion.shown-note:not([data-blyg-origin], .blyg-partial) { margin: 0 0 1.1rem; padding: 0; border: 0; color: inherit; }
 .item-content blockquote.blyg-transclusion.shown-note:not([data-blyg-origin], .blyg-partial)::before { content: none; }
-.item-content .shown-note > :not(.provenance, pre, blockquote) { text-decoration: var(--dash) dashed underline 1px; text-underline-offset: .3rem; }
+.shown-words { text-decoration: var(--dash) dashed underline 1px; text-underline-offset: .3rem; }
+.blyg .shown-note :not(.provenance, .ai-label) > a { text-decoration-thickness: 2px; }
+.blyg .shown-note :not(.provenance, .ai-label) > a:not(:hover) { text-decoration-color: var(--ink); }
+.shown-note.leads { cursor: pointer; }
+.shown-note.leads:hover:not(:has(.shown-note:hover)) .shown-words { text-decoration-color: var(--ink); }
 /* A passage written by AI, between two thin dashed lines. The words that say so stand below it, and where there is a margin, beside it. */
 .item-content .blyg-tk-gen { display: grid; grid-template-columns: minmax(0, 1fr); margin: 1.5rem 0; }
 .item-content .blyg-tk-gen::before { content: ""; display: block; margin-bottom: .9rem; border-top: 1px dashed var(--dash); }

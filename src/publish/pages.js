@@ -5,7 +5,7 @@ import { pageOf } from "../blyg/item.js";
 import { COUNTED } from "../mentions/shown.js";
 import { NETWORK_NAMES, publicCopies } from "../crosspost/names.js";
 import { htmlWithoutPassages, labeller } from "./gaps.js";
-import { bakesOf, captionOf, decodeEntities, escapeHtml, firstBlocks, headingOf, linksIn, listed, markLinks, textContent, withoutQuotes } from "./html.js";
+import { bakesOf, captionOf, decodeEntities, escapeHtml, firstBlocks, headingOf, linksIn, listed, markLinks, markShownWords, textContent, withoutQuotes } from "./html.js";
 import { notesIn as notesShownIn, withWholeNotes, wordsIfShown } from "./markdown.js";
 import { GENERATOR, HOME, citation, newestItems } from "./feed.js";
 import { FILE as METADATA_FILE, blockFor } from "./metadata.js";
@@ -162,7 +162,7 @@ ${body.replaceAll(`src="${escapeHtml(origin)}media/`, `src="${up}media/`)}
     };
   }
   /** The line under a note that is shown where it doesn't belong: it leads to the note. */
-  const leadingTo = (doc, words) => markLinks(link(pageOf(doc), words), () => whence(doc));
+  const leadingTo = (doc, words) => markLinks(link(pageOf(doc), words).replace("<a ", '<a class="to-note" '), () => whence(doc));
 
   /**
    * The HTML of a post with all of each note that it shows on a line of its
@@ -276,7 +276,7 @@ ${body.replaceAll(`src="${escapeHtml(origin)}media/`, `src="${up}media/`)}
 ${versionLine(doc, version)}</article>`;
     }
     const notes = notesIn(doc);
-    let html = inStream ? inShort(doc, notes) : withSources(doc, under, beside);
+    let html = markShownWords(inStream ? inShort(doc, notes) : withSources(doc, under, beside));
     if (inStream) {
       html = html.replace(/^(\s*<h([1-6])>)([\s\S]*?)(<\/h\2>)/, (whole, start, _level, words, end) =>
         (words.includes("<a ") ? whole : `${start}<a class="item-title" href="${escapeHtml(address)}">${words}</a>${end}`));

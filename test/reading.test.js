@@ -931,6 +931,7 @@ test("the reading page in a browser", { skip: !chromium && "Playwright is not in
     await page.click("#preview");
     assert.equal(await page.locator("#shown article.fragment blockquote strong").innerText(), "bold");
     assert.equal(await page.locator("#shown blockquote li").innerText(), "one");
+    assert.deepEqual(await page.locator("#shown .shown-words").allInnerTexts(), ["A ", "bold", " note", "one"]);
     await page.click("#drafts");
     await page.getByRole("button", { name: /^A bold note/ }).click();
     await page.locator("#about summary").click();
@@ -1009,4 +1010,40 @@ test("the reading page in a browser", { skip: !chromium && "Playwright is not in
     assert.equal(await frame.locator("#ready").isVisible(), false);
     await clean();
   });
+});
+
+test("a click anywhere in a shown note leads to it, but not one on a link or to select words", { skip: !chromium && "Playwright is not installed" }, async () => {
+  const browser = await chromium.launch();
+  try {
+    const page = await browser.newPage();
+    const script = await readFile(new URL("../src/site/preview.js", import.meta.url), "utf8");
+    const body = `<div class="blyg"><p>Outside</p><blockquote class="shown-note" style="padding: 20px"><p>Words of the note <a href="/other">other</a></p>
+<p class="provenance"><a class="to-note" data-preview="Another note" href="/note">date</a></p></blockquote></div>`;
+    await page.route("http://blyg.example/**", (route) => route.fulfill({ contentType: "text/html", body: new URL(route.request().url()).pathname === "/" ? `${body}<script>${script}</script>` : "there" }));
+    const after = async (action) => {
+      await page.goto("http://blyg.example/");
+      await action();
+      await page.waitForTimeout(100);
+      return new URL(page.url()).pathname;
+    };
+    assert.equal(await after(() => page.locator("blockquote").click({ position: { x: 5, y: 5 } })), "/note");
+    assert.equal(await after(() => page.getByText("other").click()), "/other");
+    assert.equal(await after(() => page.getByText("Outside").click()), "/");
+    assert.equal(await after(async () => {
+      const { x, y } = await page.getByText("Words of").boundingBox();
+      await page.mouse.move(x + 2, y + 8);
+      await page.mouse.down();
+      await page.mouse.move(x + 80, y + 8, { steps: 3 });
+      await page.mouse.up();
+    }), "/");
+    assert.equal(await after(async () => {
+      const { x, y } = await page.locator("blockquote").boundingBox();
+      await page.mouse.move(x + 5, y + 5);
+      await page.mouse.down();
+      await page.mouse.move(x + 60, y + 6, { steps: 3 });
+      await page.mouse.up();
+    }), "/", "nor one that moved without selecting any");
+  } finally {
+    await browser.close();
+  }
 });
