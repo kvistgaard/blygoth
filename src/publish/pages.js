@@ -109,6 +109,12 @@ ${body.replaceAll(`src="${escapeHtml(origin)}media/`, `src="${up}media/`)}
   }
   const hopperLink = ({ page: address, title }) => link(new URL(address, origin).href, escapeHtml(title));
 
+  /** What readers call it. A withdrawn one is known only by its page. */
+  const wordOf = (doc) => (doc.page.startsWith("t/") ? "thread" : "note");
+  /** "2 notes and 1 thread". */
+  const counted = (docs) => ["note", "thread"].map((word) => [word, docs.filter((doc) => wordOf(doc) === word).length])
+    .filter(([, many]) => many).map(([word, many]) => `${many} ${word}${many === 1 ? "" : "s"}`).join(" and ");
+
   /** For a link to a post of this blyg: what a reader is told before following it. */
   function preview(address) {
     if (!address.startsWith(origin)) return null;
@@ -117,7 +123,7 @@ ${body.replaceAll(`src="${escapeHtml(origin)}media/`, `src="${up}media/`)}
     if (!post?.page.startsWith(`${folder}/`)) return null;
     const doc = version ? pins.get(`${id}/v${version}`) : documents.get(note) ?? post;
     if (!doc) return null;
-    if (doc.kind === "withdrawn") return { "data-preview": "This post was withdrawn", "data-at": doc.updated, "data-when": moment(doc.updated) };
+    if (doc.kind === "withdrawn") return { "data-preview": `This ${wordOf(doc)} was withdrawn`, "data-at": doc.updated, "data-when": moment(doc.updated) };
     const kind = doc.kind === "thread" ? "Thread" : "Note";
     const at = version ? doc.at : doc.created;
     return {
@@ -204,7 +210,7 @@ ${body.replaceAll(`src="${escapeHtml(origin)}media/`, `src="${up}media/`)}
     const address = pageOf(doc);
     if (doc.kind === "withdrawn") {
       return `<article class="fragment withdrawn">
-<div class="item-content"><p>This post was withdrawn.</p></div>
+<div class="item-content"><p>This ${wordOf(doc)} was withdrawn.</p></div>
 <p class="timestamps">${date(doc.updated)}</p>
 ${versionLine(doc, version)}</article>`;
     }
@@ -335,7 +341,7 @@ ${note ? `<p class="version-note">“${escapeHtml(note)}”</p>\n` : ""}`;
 
   const back = `<p class="back"><a href="${escapeHtml(origin)}">All posts</a></p>\n`;
   const titleOf = (doc) => (doc.kind === "withdrawn" ? "Withdrawn" : headingOf(doc.content_html) ?? captionOf(doc.content_html, 60));
-  const summaryOf = (doc) => (doc.kind === "withdrawn" ? "This post was withdrawn." : captionOf(doc.content_html.replace(/^\s*<h([1-6])>[\s\S]*?<\/h\1>/, "") || doc.content_html, 200));
+  const summaryOf = (doc) => (doc.kind === "withdrawn" ? `This ${wordOf(doc)} was withdrawn.` : captionOf(doc.content_html.replace(/^\s*<h([1-6])>[\s\S]*?<\/h\1>/, "") || doc.content_html, 200));
   // A preview elsewhere has no label, so a text by AI is not in it.
   const previewOf = (doc, version) => {
     const own = { ...doc, content_html: htmlWithoutPassages(doc.content_html) };
@@ -371,7 +377,7 @@ ${note ? `<p class="version-note">“${escapeHtml(note)}”</p>\n` : ""}`;
       head: `<link rel="alternate" type="application/rss+xml" title="${escapeHtml(`${title} – ${settings.title}`)}" href="${feed}">\n`,
       body: `${back}<header class="hopper">
 <h1>${escapeHtml(title)}</h1>
-${description ? `<div class="hopper-about">${description}</div>\n` : ""}<p>${members.length === 1 ? "1 post" : `${members.length} posts`} · <a href="${feed}">RSS</a></p>
+${description ? `<div class="hopper-about">${description}</div>\n` : ""}<p>${counted(members.map(({ doc }) => doc))} · <a href="${feed}">RSS</a></p>
 </header>
 ${members.map(({ doc }) => article(doc, { inStream: true, count: responsesTo(doc).count, hopper })).join("\n")}`,
     });

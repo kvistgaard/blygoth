@@ -601,7 +601,7 @@ test("the reading page in a browser", { skip: !chromium && "Playwright is not in
     await page.getByRole("button", { name: "Publish" }).click();
     await page.getByText("GitHub could not be reached").waitFor();
     await page.reload();
-    await page.getByText("Your post is online.").waitFor();
+    await page.getByText("Your note is online.").waitFor();
     assert.equal(github.notes.length, 2);
     assert.deepEqual(github.notes[0], github.notes[1]);
     // What the page sent is what the workflow accepts.
@@ -690,7 +690,7 @@ test("the reading page in a browser", { skip: !chromium && "Playwright is not in
     await page.locator("#shown img[src^=blob]").waitFor();
     assert.equal(await page.locator("#shown a").first().getAttribute("href"), new URL(`../t/${ID.b}/`, home).href);
     await page.getByRole("button", { name: "Publish" }).click();
-    await page.getByText("Your post is online.").waitFor();
+    await page.getByText("Your note is online.").waitFor();
     assert.equal(github.parts.join(""), GIF.toString("base64"));
     assert.deepEqual(sent().pictures, [{ name: "a-dot.gif", sha256: createHash("sha256").update(GIF).digest("hex"), parts: ["write1"] }]);
     await checkApproval(sent(), github.notes.at(-1).approval, { settings: { origin: home, writing_key: github.writingKey } });
@@ -713,13 +713,13 @@ test("the reading page in a browser", { skip: !chromium && "Playwright is not in
     await page.keyboard.press("Control+End");
     await page.keyboard.type("![[first]]");
     await page.getByRole("button", { name: "Publish the change" }).click();
-    await page.getByText("cannot be published yet. It quotes a post that quotes this one.").waitFor();
+    await page.getByText("cannot be published yet. It quotes a thread that quotes this one.").waitFor();
     await text.click();
     await page.keyboard.press("Control+End");
     await page.keyboard.press("Backspace"); // It goes as a whole.
     await page.keyboard.type("More");
     await page.getByRole("button", { name: "Publish the change" }).click();
-    await page.getByText("Your post is online.").waitFor();
+    await page.getByText("Your thread is online.").waitFor();
     assert.deepEqual([sent().file, sent().base, sent().source], ["first.md", blobHash(Buffer.from(before)), `${before}More`]);
     await open("Kept");
     assert.equal(await text.innerText(), "Kept");
@@ -738,7 +738,7 @@ test("the reading page in a browser", { skip: !chromium && "Playwright is not in
     if (!await page.locator("#extras").isVisible()) await page.click("#more summary");
     await page.getByRole("button", { name: "Withdraw from the blyg" }).click();
     await page.getByRole("button", { name: "Yes, withdraw it" }).click();
-    await page.getByText("Your post is").waitFor();
+    await page.getByText("Your thread is").waitFor();
     assert.match(sent().source, /\nstate: withdrawn\n/);
     await page.click("#all");
     await page.locator("article").filter({ hasText: "more" }).getByLabel("Respond").click();
@@ -839,7 +839,7 @@ test("the reading page in a browser", { skip: !chromium && "Playwright is not in
     assert.equal(await page.locator("#publish").innerText(), "Publish");
     await page.fill("#time", "2099-01-31T10:30");
     await page.getByRole("button", { name: "Schedule" }).click();
-    await page.getByText(/Your post is saved\. It goes online on Sat,? 31 Jan, 10:30\./).waitFor();
+    await page.getByText(/Your note is saved\. It goes online on Sat,? 31 Jan, 10:30\./).waitFor();
     assert.match(sent().source, /^---\nstate: publish\n[^]*\npublish at: 2099-01-31 10:30\n---\nFor later$/);
 
     const { file, source } = sent();
@@ -855,7 +855,7 @@ test("the reading page in a browser", { skip: !chromium && "Playwright is not in
     assert.equal(await page.locator("#draft").isDisabled(), false);
     await page.getByLabel("When it goes online").selectOption("");
     await page.locator("#publish").click();
-    await page.getByText("Your post is online.").waitFor();
+    await page.getByText("Your note is online.").waitFor();
     assert.doesNotMatch(sent().source, /publish at/);
     delete files[`posts/${file}`];
     await page.click("#all");

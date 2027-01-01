@@ -286,7 +286,7 @@ test("says why a note cannot be shown", async () => {
   await site.write("h", "kind: note", "![[f]]\n> By AI.");
   await site.follow(makeItem(REMOTE, { origin: OTHER }));
   const messages = Object.fromEntries((await site.run()).problems.map(({ id, message }) => [id, message]));
-  assert.ok(["a", "b", "c"].some((name) => /which shows this post/.test(messages[name])), JSON.stringify(messages));
+  assert.ok(["a", "b", "c"].some((name) => /which shows this (?:note|thread)/.test(messages[name])), JSON.stringify(messages));
   assert.match(messages.d, /is a thread/);
   assert.match(messages.e, /is from another blyg/);
   assert.match(messages.g, /needs its label/);
@@ -309,7 +309,7 @@ test("a circle is looked for in the version that was quoted", async () => {
   };
   const withQuote = `Two\n\n![[${ID.c}]]`;
   assert.deepEqual(await quoted("Two", withQuote), []);
-  assert.match((await quoted(withQuote, "Two"))[0], /which quotes this post/);
+  assert.match((await quoted(withQuote, "Two"))[0], /which quotes this thread/);
 });
 
 test("posts cannot quote each other in a circle", async () => {
@@ -320,7 +320,7 @@ test("posts cannot quote each other in a circle", async () => {
   await site.write(ID.a, "kind: thread", `![[${ID.b}]]\n> One`);
   const { problems, events } = await site.run();
   assert.equal(events.length, 0);
-  assert.match(problems[0].message, /which quotes this post/);
+  assert.match(problems[0].message, /which quotes this thread/);
   await site.write(ID.a, "kind: thread", `![[${ID.a}]]`);
   assert.match((await site.run()).problems[0].message, /quotes/);
 });
@@ -645,7 +645,7 @@ test("links to the blyg's own posts say where they lead", async () => {
   await site.write(ID.b, "state: withdrawn", "");
   await site.write(ID.a, "note: x", `See [this](${ME}f/${ID.b}/).`);
   await site.run();
-  assert.match(await site.read(`f/${ID.a}/index.html`), /data-preview="This post was withdrawn"/);
+  assert.match(await site.read(`f/${ID.a}/index.html`), /data-preview="This note was withdrawn"/);
   await assertConformant(site);
 });
 

@@ -68,7 +68,7 @@ test("a hopper is private until its file says otherwise, and nothing online name
   await site.hopper("Secret plans", "---\nstate: public\n---\nWhat *this* is about.\n");
   assert.deepEqual((await site.run()).events, []); // no new version of any post
   assert.deepEqual(JSON.parse(await site.read("blyg.json")).hoppers, [{ title: "Secret plans", page: "h/secret-plans/", feed: "h/secret-plans/feed.xml" }]);
-  assert.match(await site.read("h/secret-plans/index.html"), /<h1>Secret plans<\/h1>\n<div class="hopper-about"><p>What <em>this<\/em> is about\.<\/p><\/div>\n<p>1 post · /);
+  assert.match(await site.read("h/secret-plans/index.html"), /<h1>Secret plans<\/h1>\n<div class="hopper-about"><p>What <em>this<\/em> is about\.<\/p><\/div>\n<p>1 note · /);
   assert.match(await site.read(`f/${ID.a}/index.html`), /In the hopper <a href="[^"]*h\/secret-plans\/">Secret plans<\/a>/);
   assert.doesNotMatch(await site.read(`items/${ID.a}.json`) + await site.read("feed.xml"), /hopper|secret/i);
   // It joined on the first run, although nobody could see it.
@@ -95,7 +95,7 @@ test("a hopper lists its posts by when they joined, and its feed keeps to the pr
   assert.deepEqual([...feed.matchAll(/hopper:making:[^<]*:(\w+)</g)].map(([, id]) => id), [ID.b, ID.c, ID.a]);
   assert.doesNotMatch(feed, /blyg:|xmlns:blyg/);
   const page = await site.read("h/making/index.html");
-  assert.match(page, /3 posts/);
+  assert.match(page, /<p>2 notes and 1 thread · /);
   const from = new RegExp(`From the thread <a [^>]*href="[^"]*t/${ID.b}/#note-${ID.c}">A thread</a>`);
   assert.match(page, from);
   // The note's own page says it too, but neither the thread nor the front page does.

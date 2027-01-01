@@ -96,7 +96,7 @@ export async function openLibrary({ github, textsTogether, origin, found, fresh 
 
   const opened = [];
   function htmlOf(post, doubts) {
-    if (opened.includes(post.id)) throw new PostError("It quotes a post that quotes this one");
+    if (opened.includes(post.id)) throw new PostError(`It quotes a ${byId.get(opened.at(-1))?.kind === "thread" ? "thread" : "note"} that quotes this one`);
     opened.push(post.id);
     try {
       const { text, passages } = fillGaps(withIds(post.body));

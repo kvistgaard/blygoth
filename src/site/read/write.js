@@ -29,7 +29,7 @@ const MOST_LISTED = 60;
 const MOST_SUGGESTED = 12;
 const SIGNS = {
   bold: ["Bold (Ctrl+B)", "B"], italic: ["Italic (Ctrl+I)", "I"], heading: ["Heading", "H"],
-  list: ["List"], quote: ["Quotation"], code: ["Code"], link: ["Link, or one of your posts (Ctrl+K)"], picture: ["Picture (Ctrl+U)"], undo: ["Undo (Ctrl+Z)"],
+  list: ["List"], quote: ["Quotation"], code: ["Code"], link: ["Link, also to your notes and threads (Ctrl+K)"], picture: ["Picture (Ctrl+U)"], undo: ["Undo (Ctrl+Z)"],
 };
 
 /** Date and time here, as the name of a file. */
@@ -259,6 +259,8 @@ export function createWriter({ repository, github, textsTogether, startWorkflow,
       return { problem: error.message };
     }
   }
+  /** What to call it in a message. */
+  const wordFor = (work) => ({ thread: "thread", fragment: "note" }[understood(work).post?.kind] ?? "text");
 
   const rows = new Map(NETWORKS.map((network) => {
     const box = make("input");
@@ -407,7 +409,7 @@ export function createWriter({ repository, github, textsTogether, startWorkflow,
     if (!post.thread) list.append(choice("Keep at the top of the blyg", post.top, (isTicked) => set("keep at top", isTicked ? "yes" : null)));
     list.append(choice("Pin this version", post.pin.includes("now"), (isTicked) => set("pin", isTicked ? "now" : null), "It then stays online at its own address. This cannot be undone."));
     for (const name of hoppers) list.append(choice(`In the hopper ${name}`, has(name), (isTicked) => putIn(isTicked ? [...post.hoppers, name] : post.hoppers.filter((one) => same(one) !== same(name)))));
-    list.append(field("In a new hopper", "", (value) => { if (value && !has(value)) putIn([...post.hoppers, value.replace(/[",[\]]/g, "")]); }, "A list of posts with its own page. Write its name."));
+    list.append(field("In a new hopper", "", (value) => { if (value && !has(value)) putIn([...post.hoppers, value.replace(/[",[\]]/g, "")]); }, "A list of notes and threads with its own page. Write its name."));
     list.append(field("Language", post.language, (value) => set("language", value || null), `If it is not the usual one of your blyg: a code, such as en or bg.`));
     list.append(field("Topics", post.topics.join(" "), (value) => set("topics", value || null), "Addresses of concepts, for the metadata."));
     list.append(field("Responds to", post.answers, (value) => set("answers", value || null), "The address of a page."));
@@ -437,13 +439,13 @@ export function createWriter({ repository, github, textsTogether, startWorkflow,
     if (!work.file) {
       const away = sure("Delete", "It is only in this browser. Delete it for good?", "Yes, delete it", () => throwAway(now().key));
       if (!isChanged(work) || isLocked(state)) away.style.visibility = "hidden";
-      $("about").append("A new post. ", away);
+      $("about").append(`A new ${wordFor(work)}. `, away);
     }
     if (!work.file || !library) return;
     const post = library.posts.find(({ file }) => file === work.file);
     const waits = post && isWaiting(post) ? `${post.published ? "A change goes" : "It goes"} online on ${dayAndTime(waitsUntil(post))}. ` : "";
     $("about").append(post?.published ? "Online. " : waits ? "" : "A draft. ", waits, isChanged(work) ? "Your changes are not sent yet." : "");
-    if (post && !post.published && [null, "draft"].includes(post.state) && !state.sending) $("about").append(" ", sure("Delete the draft", "Delete it from your posts?", "Yes, delete it", () => start(null)));
+    if (post && !post.published && [null, "draft"].includes(post.state) && !state.sending) $("about").append(" ", sure("Delete the draft", "Delete it?", "Yes, delete it", () => start(null)));
     if (post && post.sha !== work.base && state.sending?.key !== work.key) {
       const theirs = partsOf(post.source.replace(/\r\n?/g, "\n"));
       $("about").append(" It was changed elsewhere since you opened it. ",
@@ -601,7 +603,7 @@ export function createWriter({ repository, github, textsTogether, startWorkflow,
   async function use(name) {
     const ask = { link: askLink, picture: askPicture }[name];
     if (!ask) return editor.run(name);
-    if (!library) openPanel(make("p", "small", "Opening your posts…"));
+    if (!library) openPanel(make("p", "small", "Opening your notes and threads…"));
     return await prepare() ? ask() : closePanel();
   }
   /** Ctrl+U goes straight to the files. */
@@ -662,8 +664,8 @@ export function createWriter({ repository, github, textsTogether, startWorkflow,
   function askLink() {
     const input = make("input");
     input.type = "text";
-    input.setAttribute("aria-label", "Address, or words of one of your posts");
-    input.placeholder = "Address, or words of your post";
+    input.setAttribute("aria-label", "Address, or words of one of your notes or threads");
+    input.placeholder = "Address, or words to find";
     input.autocapitalize = "off";
     const results = make("ul", "rows");
     const done = (action) => { closePanel(); action(); };
@@ -780,7 +782,7 @@ export function createWriter({ repository, github, textsTogether, startWorkflow,
   function showState() {
     const { sending, told } = read();
     $("sent").replaceChildren();
-    if (sending) $("sent").append(sending.isSaved ? "Your post is saved and goes online. This takes a few minutes." : sending.post.source === null ? "Deleting your draft. This takes about half a minute." : sending.post.pictures.length ? "Saving your post and its pictures. This takes a minute or two." : "Saving your post. This takes about half a minute.");
+    if (sending) $("sent").append(sending.isSaved ? `Your ${sending.word ?? "text"} is saved and goes online. This takes a few minutes.` : sending.post.source === null ? "Deleting your draft. This takes about half a minute." : sending.post.pictures.length ? `Saving your ${sending.word ?? "text"} and its pictures. This takes a minute or two.` : `Saving your ${sending.word ?? "text"}. This takes about half a minute.`);
     else if (told) $("sent").append(told.words, " ", ...(told.page ? [link(told.page, "Open it"), " "] : []), ...(told.run ? [link(`https://github.com/${repository}/actions/runs/${told.run}`, "See why"), " "] : []), ...(told.isUnapproved ? [button("Approve it without the passkey", () => askLine().catch(fail)), " "] : []), button("OK", () => change({ told: null })));
   }
 
@@ -792,14 +794,14 @@ export function createWriter({ repository, github, textsTogether, startWorkflow,
   }
 
   const goesOnline = (time) => `It goes online on ${dayAndTime(time)}.`;
-  /** Whether Publish had something to say about this post, and where it is now. */
-  async function published(file) {
+  /** Whether Publish had something to say about this note or thread, and where it is now. */
+  async function published(file, word) {
     const { posts } = await github("contents/data/published.json", { raw: true });
     const entry = posts.find((post) => post.file === file);
-    if (entry?.problem) return { words: `Your post is saved, but it is not online: ${entry.problem}.` };
-    if (entry?.scheduled) return { words: `Your post is saved. ${goesOnline(Date.parse(entry.scheduled))}` };
-    if (entry?.state === "withdrawn") return { words: "Your post is withdrawn." };
-    return { words: "Your post is online.", ...(entry?.id && { page: new URL(`../t/${entry.id}/`, location.href).href }) };
+    if (entry?.problem) return { words: `Your ${word} is saved, but it is not online: ${entry.problem}.` };
+    if (entry?.scheduled) return { words: `Your ${word} is saved. ${goesOnline(Date.parse(entry.scheduled))}` };
+    if (entry?.state === "withdrawn") return { words: `Your ${word} is withdrawn.` };
+    return { words: `Your ${word} is online.`, ...(entry?.id && { page: new URL(`../t/${entry.id}/`, location.href).href }) };
   }
 
   /** What is saved is no longer needed here, except what was written since. */
@@ -841,7 +843,7 @@ export function createWriter({ repository, github, textsTogether, startWorkflow,
   }
 
   async function carryOut(sending) {
-    const { post, approval } = sending;
+    const { post, approval, word = "text" } = sending;
     let { run, isSaved } = sending;
     const isRemoval = post.source === null;
     const isDraft = /^state[ \t]*: draft$/m.test(partsOf(post.source ?? "").head.replace(/\r/g, ""));
@@ -853,13 +855,13 @@ export function createWriter({ repository, github, textsTogether, startWorkflow,
           for (const part of parts) {
             if (await outcomeOf(part) === "success") continue;
             localStorage.setItem(PICTURE + sha256, JSON.stringify({ ...JSON.parse(localStorage.getItem(PICTURE + sha256)), parts: [] }));
-            return { told: { words: `Your post was not saved, because the picture ${name} did not arrive. It is still here, so you can send it again.`, run: part } };
+            return { told: { words: `Your ${word} was not saved, because the picture ${name} did not arrive. It is still here, so you can send it again.`, run: part } };
           }
         }
         run = await startWorkflow("write", { post: JSON.stringify({ ...post, pictures }), approval });
         change({ sending: { ...sending, run } });
       }
-      if (await outcomeOf(run) !== "success") return { told: { words: isRemoval ? "Your draft was not deleted." : "Your post was not saved. It is still here.", run } };
+      if (await outcomeOf(run) !== "success") return { told: { words: isRemoval ? "Your draft was not deleted." : `Your ${word} was not saved. It is still here.`, run } };
       const isOpen = now().key === sending.key;
       change({ ...withoutSent(sending), sending: { ...sending, run, isSaved: true } });
       if (library) await openPosts();
@@ -867,23 +869,23 @@ export function createWriter({ repository, github, textsTogether, startWorkflow,
       if (isOpen) fillEditor();
       else show();
       if (isRemoval) return { told: { words: "Your draft is deleted." } };
-      if (isDraft) return { told: { words: "Your post is saved as a draft." } };
+      if (isDraft) return { told: { words: `Your ${word} is saved as a draft.` } };
       const time = waitsUntil(parsePost(null, post.source, []));
-      if (time !== null) return { told: { words: `Your post is saved. ${goesOnline(time)}` } };
+      if (time !== null) return { told: { words: `Your ${word} is saved. ${goesOnline(time)}` } };
     }
     let publishing = await publishRun(run);
     for (let tries = 0; publishing; tries++) {
       const conclusion = await outcomeOf(publishing);
       if (conclusion === "success") {
-        const told = await published(post.file);
+        const told = await published(post.file, word);
         if (library) await openPosts();
         return { told };
       }
       // Only one run can wait on GitHub: a newer one, such as the regular check, takes its place.
-      if (conclusion !== "cancelled" || tries === most) return { told: { words: "Your post is saved, but publishing had a problem.", run: publishing } };
+      if (conclusion !== "cancelled" || tries === most) return { told: { words: `Your ${word} is saved, but publishing had a problem.`, run: publishing } };
       publishing = await startWorkflow("publish", {});
     }
-    return { told: { words: "Your post is saved. It should be online in a few minutes." } };
+    return { told: { words: `Your ${word} is saved. It should be online in a few minutes.` } };
   }
 
   /** In one tab only. Without a connection, the post waits until the page is opened again. */
@@ -892,6 +894,7 @@ export function createWriter({ repository, github, textsTogether, startWorkflow,
     if (!hasKey()) return;
     if (!sending) return void deleteNext();
     const isRemoval = sending.post.source === null;
+    const word = isRemoval ? "draft" : sending.word ?? "text";
     try {
       const { told } = await carryOut(sending);
       const { doomed } = read();
@@ -899,11 +902,11 @@ export function createWriter({ repository, github, textsTogether, startWorkflow,
       change({ told, sending: null, doomed: !isRemoval ? doomed : told.run ? [] : doomed.filter(({ file }) => file !== sending.post.file) });
     } catch (error) {
       if (error.status === 401 || !error.status) return fail(error);
-      change({ sending: null, doomed: [], told: { words: read().sending?.isSaved ? "Your post is saved, but it is not known whether it is online." : {
-        403: "The key may not start workflows, so your post was not sent. On GitHub, set its permission Actions to “Read and write”.",
-        404: `${repository} has no workflow “write.yml” yet, so your post was not sent.`,
-        422: `Your post was not sent, because “write.yml” in ${repository} is an older one. Copy the new one from the template of blygoth.`,
-      }[error.status] ?? `Your post was not sent: ${error.message}.` } });
+      change({ sending: null, doomed: [], told: { words: read().sending?.isSaved ? `Your ${word} is saved, but it is not known whether it is online.` : {
+        403: `The key may not start workflows, so your ${word} was not sent. On GitHub, set its permission Actions to “Read and write”.`,
+        404: `${repository} has no workflow “write.yml” yet, so your ${word} was not sent.`,
+        422: `Your ${word} was not sent, because “write.yml” in ${repository} is an older one. Copy the new one from the template of blygoth.`,
+      }[error.status] ?? `Your ${word} was not sent: ${error.message}.` } });
     }
     deleteNext();
   });
@@ -950,7 +953,7 @@ export function createWriter({ repository, github, textsTogether, startWorkflow,
       change({ told: { words: "Nothing was sent, because this device is not approved yet. If the passkey is not found, there is another way.", isUnapproved: true } });
       return closeSheet();
     }
-    change({ told: null, sending: { key: work.key, post, approval } });
+    change({ told: null, sending: { key: work.key, post, approval, word: wordFor({ ...work, source: source ?? work.source }) } });
     if (!chosen) leave();
     send();
     return undefined;
@@ -996,7 +999,7 @@ export function createWriter({ repository, github, textsTogether, startWorkflow,
     localStorage.setItem(KNOWN, JSON.stringify({ settings, offered }));
     const { writing_key: isReady } = settings;
     $("passkey").hidden = Boolean(isReady);
-    $("own-message").textContent = isReady ? "" : "To write and change your posts here, first tap Write and prepare it.";
+    $("own-message").textContent = isReady ? "" : "To write and change your notes and threads here, first tap Write and prepare it.";
     if (!isReady) {
       $("opening").hidden = $("note").hidden = true;
       return;
@@ -1048,7 +1051,7 @@ export function createWriter({ repository, github, textsTogether, startWorkflow,
         return;
       }
       closeLine();
-      change({ told: { words: "This device is approved. You can send your post now." } });
+      change({ told: { words: "This device is approved. You can send your text now." } });
     } catch (error) {
       if (error instanceof SyntaxError) $("unapproved-problem").textContent = "settings.json cannot be read. Did you replace everything in it? Please copy the settings and paste them once more.";
       else fail(error);

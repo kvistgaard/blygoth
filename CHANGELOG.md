@@ -38,6 +38,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - With the plugin, a picture dragged or pasted in Obsidian is written with its place, `![](../pictures/name.png)`
 - The theme switch is a word at the bottom right of the page: auto, light or dark
 - The reading page has four parts: Posts, Saved, Follow and your blyg
+- The blyg and the reading page say “note” or “thread” for what you write, and “post” only for what can be either or comes from others
 - The first visit to the reading page starts with what the page is for
 - A quote is cross-posted in quotation marks, or as a quote on Discord
 - A text written with AI is not cross-posted: a link to the post stands in its place

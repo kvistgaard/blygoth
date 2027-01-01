@@ -49,6 +49,9 @@ const sameTarget = (a, b) => a === b || Boolean(a && b && (a.url ?? null) === (b
  * stays as it was. Returns what was published and pinned, the problems and new
  * pictures. `isSettled` on a post says that all it asked to pin is pinned.
  */
+/** What people call it. */
+const wordFor = (kind) => (kind === "thread" ? "thread" : "note");
+
 export async function publishPosts({ posts, documents, pins, held, settings, folder, history, now = Date.now() }) {
   const { origin } = settings;
   const at = new Date(now).toISOString().replace(/\.\d+Z$/, "Z");
@@ -181,10 +184,10 @@ export async function publishPosts({ posts, documents, pins, held, settings, fol
     }
 
     const authored = before?.page.startsWith("t/") ? "thread" : before ? "fragment" : post.kind;
-    if (authored !== post.kind) throw new PostError(`This was published as a ${authored === "thread" ? "thread" : "note"} and stays one`);
+    if (authored !== post.kind) throw new PostError(`This was published as a ${wordFor(authored)} and stays one`);
     const { text, passages } = fillGaps(post.body);
     const placed = await placePictures(text, folder);
-    for (const id of notesShownIn(placed.markdown, post.kind)) if (shows(id, post.id)) throw new PostError(`It shows ${id}, which shows this post`);
+    for (const id of notesShownIn(placed.markdown, post.kind)) if (shows(id, post.id)) throw new PostError(`It shows ${id}, which shows this ${wordFor(post.kind)}`);
     const own = withNotesShown(placed.markdown, { kind: post.kind, find });
     const marked = post.kind === "thread" ? withNotes(post, own) : own;
     const content_md = withoutPlaces(marked);
@@ -208,7 +211,7 @@ export async function publishPosts({ posts, documents, pins, held, settings, fol
     const { html, transclusions, links } = render(marked, { origin, kind: post.kind, find, passages: passages.length });
     for (const { id, origin: from } of transclusions) {
       if (!from && (id === post.id || await contains(documents.get(id).content_html, post.id, htmlOf))) {
-        throw new PostError(`It quotes ${id}, which quotes this post`);
+        throw new PostError(`It quotes ${id}, which quotes this ${wordFor(post.kind)}`);
       }
     }
     const media = new Map();
@@ -240,7 +243,7 @@ export async function publishPosts({ posts, documents, pins, held, settings, fol
   async function recall(doc, entry) {
     const found = await history.version(doc, entry);
     if (!found) throw new PostError(`Version ${entry.version} can no longer be pinned, because the website's repository does not have it`);
-    if (found.kind === "withdrawn") throw new PostError(`Version ${entry.version} says that the post was withdrawn, so there is nothing to pin`);
+    if (found.kind === "withdrawn") throw new PostError(`Version ${entry.version} says that the ${doc.page.startsWith("t/") ? "thread" : "note"} was withdrawn, so there is nothing to pin`);
     const files = new Map();
     for (const { src } of picturesIn(found.content_html)) {
       if (!src.startsWith(`${origin}media/`)) continue;

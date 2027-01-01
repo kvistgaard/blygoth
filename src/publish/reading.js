@@ -84,7 +84,7 @@ function html(settings, marks) {
 </ol>
 <form id="key-form"><input id="key-value" type="password" aria-label="Key" placeholder="github_pat_…" autocomplete="off" spellcheck="false" required><button class="action main">Open</button></form>
 <details><summary>What the key can do</summary>
-<p>With it, one can read everything in ${name}, unpublished posts too, and start or stop its workflows, such as Follow and Publish. It cannot open your other repositories. To add or change a post, one also needs a device that you approved with your fingerprint or screen lock. It stays in this browser, and is sent only to GitHub.</p>
+<p>With it, one can read everything in ${name}, unpublished notes and threads too, and start or stop its workflows, such as Follow and Publish. It cannot open your other repositories. To add or change a note or thread, one also needs a device that you approved with your fingerprint or screen lock. It stays in this browser, and is sent only to GitHub.</p>
 </details>
 </section>
 <div id="reading" hidden>
@@ -110,7 +110,7 @@ function html(settings, marks) {
 <section id="own" class="reading-tools" hidden>
 <h2 class="title"><a href="../">${title}</a></h2>
 <p id="own-message" class="small" role="status"></p>
-<div id="shelf" hidden><input id="search" type="search" aria-label="Search your posts" placeholder="Search your posts" autocomplete="off"><ul id="found" class="rows"></ul></div>
+<div id="shelf" hidden><input id="search" type="search" aria-label="Search your notes and threads" placeholder="Search your notes and threads" autocomplete="off"><ul id="found" class="rows"></ul></div>
 <details><summary>The key in this browser</summary>
 <p><button id="forget" type="button" class="pill">Remove the key from this browser</button></p>
 <p class="small">You can delete it for good in <a href="https://github.com/settings/personal-access-tokens" target="_blank" rel="noopener">your settings on GitHub</a>.</p>
@@ -120,7 +120,7 @@ function html(settings, marks) {
 <section id="writing" class="reading-tools" hidden>
 <p id="opening" class="small">Opening…</p>
 <div id="passkey" hidden>
-<p>To write here, you need a <em>passkey</em>: your phone or computer asks for your fingerprint, or its screen lock, once for each device. Without it, GitHub refuses your posts, even from someone who has the key of this page.</p>
+<p>To write here, you need a <em>passkey</em>: your phone or computer asks for your fingerprint, or its screen lock, once for each device. Without it, GitHub refuses your notes and threads, even from someone who has the key of this page.</p>
 <ol>
 <li><button id="make-passkey" type="button" class="action">Make the passkey</button></li>
 <li id="line-step" hidden>Copy this line. <button id="copy-line" type="button" class="action">Copy</button><code id="line"></code></li>
