@@ -266,7 +266,12 @@ export function createWriter({ repository, github, textsTogether, startWorkflow,
   function goToGap() {
     closeSheet();
     if (view === "preview") look("live");
-    openPanel(make("p", null, `This gap is still open. In Obsidian, “Fill with AI” fills it.${$("draft").hidden ? "" : " Save the draft first, so that Obsidian has it."} Or write the words yourself, and delete [TK] and [/TK].`));
+    const isSaved = Boolean(now().file) && !isChanged(now());
+    openPanel(
+      make("p", null, "Nothing fills this gap yet: this page can't do it. Press “Fill with AI” in Obsidian, or write the words yourself and delete [TK] and [/TK]."),
+      make("p", null, isSaved ? "Your text is saved on GitHub." : $("draft").hidden ? "Your changes are only in this browser." : "Your text is only in this browser. Save it as a draft, so that Obsidian can get it."),
+    );
+    if (!isSaved && !$("draft").disabled && !$("draft").hidden) $("panel").lastElementChild.prepend(button("Save draft", () => { closePanel(); start("draft"); }), " ");
     editor.goTo(gapsOf(view === "raw" ? now().source : partsOf(now().source).text).open[0]);
   }
 

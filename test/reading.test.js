@@ -876,7 +876,7 @@ test("the reading page in a browser", { skip: !chromium && "Playwright is not in
     const before = github.notes.length;
     await page.click("#preview");
     await main.click();
-    await page.getByText("This gap is still open.").waitFor();
+    await page.getByText("Nothing fills this gap yet").waitFor();
     assert.equal(await page.locator("#live").getAttribute("aria-pressed"), "true");
     // The cursor is in the gap.
     await page.keyboard.insertText("\n[=]\nFilled");
