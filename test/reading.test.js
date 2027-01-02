@@ -367,6 +367,7 @@ test("the reading page in a browser", { skip: !chromium && "Playwright is not in
     if (name.startsWith("git/blobs/")) github.asked.single++;
     if (name.startsWith("git/blobs/")) return route.fulfill({ headers, body: Object.values(files).find((text) => blobHash(Buffer.from(text)) === name.slice(10)) });
     if (name === "contents/data/published.json") return json({ posts: [{ file: JSON.parse(github.notes.at(-1).post).file, id: ID.c ?? ID.a, state: "publish", problem: null }] });
+    if (name === "contents/data/filling.json" && github.reason) return json(github.reason);
     if (name === "contents/data/networks.json") return json({ connected: ["bluesky", "x"] });
     if (name === "actions/workflows/write.yml/dispatches") {
       const { inputs } = request.postDataJSON();
@@ -386,7 +387,7 @@ test("the reading page in a browser", { skip: !chromium && "Playwright is not in
       await github.held?.promise;
       return json({ status: "completed", conclusion: github.hasToken ? "success" : "failure" });
     }
-    if (name === "actions/runs/fill/jobs") return json({ jobs: [{ steps: [{ name: "Look for the token", conclusion: "failure" }] }] });
+    if (name === "actions/runs/fill/jobs") return json({ jobs: [{ steps: [{ name: "Look for the token", conclusion: github.reason ? "success" : "failure" }] }] });
     if (name.startsWith("actions/runs/write")) return json({ status: "completed", conclusion: github.writing ?? "success", created_at: "2027-01-01T13:00:00Z" });
     if (name === "actions/workflows/publish.yml/runs") return json({ workflow_runs: [{ id: "publish" }] });
     if (name === "actions/runs/publish") return json({ status: "completed", conclusion: "success" });
@@ -895,6 +896,15 @@ test("the reading page in a browser", { skip: !chromium && "Playwright is not in
     assert.match(sent().source, /state: draft/);
     assert.deepEqual(github.fills, [sent().file]);
     assert.equal(await main.innerText(), "Fill the gap");
+
+    // Why Claude did not fill it, unless the reason is from another run.
+    github.reason = { run: "fill", reason: "I can't open that chat" };
+    await main.click();
+    await page.getByText("The gap is not filled. I can't open that chat. See why").waitFor();
+    github.reason.run = "older";
+    await main.click();
+    await page.getByText("The gap is not filled. See why").waitFor();
+    github.fills.length = 1;
 
     // It is saved already, so it is only filled. The text cannot be changed meanwhile.
     const before = github.notes.length;

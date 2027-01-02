@@ -200,6 +200,10 @@ async function main([command, ...names], env) {
         console.log(`Filled: ${filled.at(-1).asked}`);
         if (env.BLYG_MESSAGE) await writeFile(env.BLYG_MESSAGE, `Fill a gap in ${argument}\n\n${filled.map(({ asked, model }) => `Instruction: “${asked}”\nModel: ${model}`).join("\n\n")}\n`);
       },
+    }).catch(async ({ message }) => {
+      // The reading page tells it to the author.
+      if (env.BLYG_MESSAGE) await writeFile(path.join(sourceOf(env), "data/filling.json"), `${JSON.stringify({ run: env.GITHUB_RUN_ID, reason: message })}\n`);
+      throw new Error(message);
     });
   } else if (command === "publish") {
     await publishNow(context);

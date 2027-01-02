@@ -22,3 +22,6 @@ runs:
     - if: ${{ !cancelled() }}
       shell: bash
       run: if [ -f "$RUNNER_TEMP/message.txt" ]; then bash "$GITHUB_ACTION_PATH/../scripts/save.sh" . posts "$(cat "$RUNNER_TEMP/message.txt")"; fi
+    - if: ${{ failure() }}
+      shell: bash
+      run: bash "$GITHUB_ACTION_PATH/../scripts/save.sh" . data/filling.json "Say why a gap was not filled"

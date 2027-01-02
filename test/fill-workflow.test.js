@@ -62,5 +62,9 @@ test("the command fills a gap, writes the message of the commit, and keeps other
   await promisify(execFile)(process.execPath, [fileURLToPath(new URL("../bin/blygoth.js", import.meta.url)), "fill", "new.md"], { env });
   assert.match(await readFile(path.join(folder, "posts/new.md"), "utf8"), /Said with t/);
   assert.equal(await readFile(message, "utf8"), "Fill a gap in new.md\n\nInstruction: “Say it”\nModel: claude\n");
+  await mkdir(path.join(folder, "data"));
+  await writeFile(path.join(folder, "posts/new.md"), "[TK]\nDraw it\n[/TK]\n");
+  await assert.rejects(promisify(execFile)(process.execPath, [fileURLToPath(new URL("../bin/blygoth.js", import.meta.url)), "fill", "new.md"], { env: { ...env, GITHUB_RUN_ID: "7" } }), /no/);
+  assert.deepEqual(JSON.parse(await readFile(path.join(folder, "data/filling.json"), "utf8")), { run: "7", reason: "no" });
   await assert.rejects(askClaude("", { env: {}, program: path.join(folder, "none") }), /ENOENT/);
 });

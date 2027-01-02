@@ -981,6 +981,12 @@ export function createWriter({ repository, github, textsTogether, startWorkflow,
     return { told: { words: `Your ${word} is saved. It should be online in a few minutes.` } };
   }
 
+  /** Why Claude did not fill a gap, as the workflow wrote it down. */
+  async function reasonOf(run) {
+    const { run: last, reason } = await github("contents/data/filling.json", { raw: true }).catch(() => ({}));
+    return `The gap is not filled.${reason && last === String(run) ? ` ${reason}${/[.!?]$/.test(reason) ? "" : "."}` : ""}`;
+  }
+
   /** Waits until Claude has filled the gaps of a draft, in one tab only, and takes the new text. */
   const fill = () => navigator.locks.request(`${NOTE}:fill`, async () => {
     const { filling } = read();
@@ -1002,7 +1008,7 @@ export function createWriter({ repository, github, textsTogether, startWorkflow,
         const hasNoToken = jobs.some(({ steps }) => steps?.some(({ name, conclusion }) => name === "Look for the token" && conclusion === "failure"));
         told = hasNoToken
           ? { words: "The gap is not filled, because GitHub has no token for your Claude plan yet. In a terminal, “claude setup-token” gives one. Save it under the name CLAUDE_CODE_OAUTH_TOKEN.", needsToken: true }
-          : { words: "The gap is not filled.", run };
+          : { words: await reasonOf(run), run };
       }
     } catch (error) {
       if (error.status === 401 || !error.status) return fail(error);
