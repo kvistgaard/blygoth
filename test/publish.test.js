@@ -944,7 +944,7 @@ test("a gap is not published until it is filled, and what was asked for never is
   assert.deepEqual(item.generated, [{ sources: [{ id: ONE, version: 1 }, { id: TWO, version: 1 }], model: "claude-opus-5-6", at: "2026-12-22T12:00:00Z" }]);
   const page = await site.read(`t/${POST}/index.html`);
   assert.match(page, /<meta property="og:description" content="Before\. After\.">/, "a preview has only the author's own text");
-  assert.match(page, /Written with AI from <a [^>]*>Feeds need no server<\/a> and <a [^>]*>Feeds are old<\/a>, as stated by the author/);
+  assert.match(page, /Written with AI from <a [^>]*>Feeds need no server<\/a> and <a [^>]*>Feeds are old<\/a>/);
   for (const name of [`t/${POST}/index.html`, "index.html", "feed.xml", `items/${POST}.json`]) {
     const text = await site.read(name);
     assert.ok(!/secretly|\[TK\]|\uE004|\uE005/.test(text), name);
@@ -964,7 +964,7 @@ test("the web pages that a passage draws on are named", async () => {
     { id: ONE, version: 1 }, { id: TWO, version: 1 },
     { url: page, cited: { source: "history.example", url: page, retrieved: "2026-12-22T12:00:00Z" } },
   ]);
-  assert.match(await site.read(`f/${NOTE}/index.html`), / and <a href="https:\/\/history\.example\/rss\?a=1&amp;b=2">history\.example<\/a>, as stated/);
+  assert.match(await site.read(`f/${NOTE}/index.html`), / and <a href="https:\/\/history\.example\/rss\?a=1&amp;b=2">history\.example<\/a><\/p>/);
   assert.equal((await site.run()).warnings.length, 0);
   assert.equal((await site.item(NOTE)).version, 1);
   await assertConformant(site);
@@ -1014,7 +1014,7 @@ test("marks that cannot be read say what to do", async () => {
 
 test("a passage in someone else's quoted post has a label without sources", () => {
   const html = `<blockquote class="blyg-transclusion" data-blyg-id="${ONE}" data-blyg-version="1" data-blyg-origin="https://other.example/">\n<div class="blyg-tk-gen">\n<p>x</p>\n</div>\n</blockquote>`;
-  assert.match(labeller(new Map())(html), /<p class="ai-label">Written with AI, as stated by the author<\/p>\n<p>x<\/p>/);
+  assert.match(labeller(new Map())(html), /<p class="ai-label">Written with AI<\/p>\n<p>x<\/p>/);
 });
 
 /** A PNG of 2 by 3 pixels, from the bytes of its rows. */

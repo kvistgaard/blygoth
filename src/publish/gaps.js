@@ -99,7 +99,7 @@ export function labeller(documents) {
     return `<a href="${escapeHtml(pageOf(doc))}">${escapeHtml(captionOf(doc.content_html, 60) || "a picture")}</a>`;
   }
   const label = (sources = []) =>
-    `<p class="ai-label">Written with AI${sources.length ? ` from ${listed(sources.map(linkTo))}` : ""}, as stated by the author</p>\n`;
+    `<p class="ai-label">Written with AI${sources.length ? ` from ${listed(sources.map(linkTo))}` : ""}</p>\n`;
 
   return function withLabels(html, generated = []) {
     const passages = [...generated];

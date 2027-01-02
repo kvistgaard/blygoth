@@ -38,6 +38,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- The label of a passage by AI says only “Written with AI” and from what
 - The reading page looks and works like an app, in one way on a phone and in another on a computer
 - One click stops following a site
 - The icon of the reading page on a phone is the logo of blygoth

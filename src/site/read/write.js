@@ -579,7 +579,7 @@ export function createWriter({ repository, github, textsTogether, startWorkflow,
     try {
       if (!post) throw new Error(problem);
       box.append(library.show(post));
-      for (const passage of box.querySelectorAll(".blyg-tk-gen")) passage.prepend(make("p", "ai-label", "Written with AI, as stated by the author"));
+      for (const passage of box.querySelectorAll(".blyg-tk-gen")) passage.prepend(make("p", "ai-label", "Written with AI"));
       markShownWords(box);
     } catch (error) {
       box.replaceChildren(make("p", "problem", `${error.message}.`.replace(/([.?!”])\.$/, "$1")));
