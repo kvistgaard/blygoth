@@ -20,6 +20,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Code is shown in colours when its language is named, as on GitHub
 - Notes and threads can be written and changed on the reading page, on a phone too, with live preview, pictures and cross-posting, from each device that you approved once with your fingerprint or on GitHub
 - Drafts can be opened while writing on the reading page, and deleted there
+- While a gap for AI is open, the reading page says so, and its button says “Fill the gap” instead of “Publish”
 - Ctrl+K adds a link and Ctrl+U a picture while you write on the reading page
 - Typing `[[` on the reading page finds a thread and links to it, and typing `((` finds a note and shows its text in the post
 - A note shown within another post, `![[name]]`, follows its changes

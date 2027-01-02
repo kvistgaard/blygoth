@@ -347,6 +347,10 @@ export function createEditor({ parent, nonce, suggest, shownFor, addressOf, onCh
     focus: () => view.focus(),
     /** Draws the live view again, with what is known now. */
     refresh: () => view.dispatch({}),
+    goTo(at) {
+      view.dispatch({ selection: { anchor: at }, scrollIntoView: true });
+      view.focus();
+    },
     /** The cursor at the end of a line, or of the text. */
     toEnd(line) {
       view.dispatch({ selection: { anchor: line ? view.state.doc.line(line).to : view.state.doc.length } });

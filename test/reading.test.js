@@ -862,6 +862,33 @@ test("the reading page in a browser", { skip: !chromium && "Playwright is not in
     await clean();
   });
 
+  await t.test("says Fill the gap instead of Publish while a gap is open", async () => {
+    const main = page.locator("#publish");
+    const about = page.locator("#about");
+    await page.click("#write");
+    if (await page.locator("#new").isVisible()) await page.click("#new");
+    await page.click("#raw");
+    await page.locator(".cm-content").click();
+    await page.keyboard.press("Control+End");
+    await page.keyboard.insertText("Before\n\n[TK]\nOne\n[/TK]\n\n[TK]\nTwo\n[= a model, 2027-01-01T09:00:00Z]\nDone\n[/TK]\n");
+    await about.getByText("1 of 2 gaps is open.").waitFor();
+    assert.equal(await main.innerText(), "Fill the gap");
+    const before = github.notes.length;
+    await page.click("#preview");
+    await main.click();
+    await page.getByText("This gap is still open.").waitFor();
+    assert.equal(await page.locator("#live").getAttribute("aria-pressed"), "true");
+    // The cursor is in the gap.
+    await page.keyboard.insertText("\n[=]\nFilled");
+    await about.getByText("All 2 gaps are filled.").waitFor();
+    assert.equal(await main.innerText(), "Publish");
+    assert.equal(github.notes.length, before);
+    await about.getByRole("button", { name: "Delete" }).click();
+    await about.getByRole("button", { name: "Yes, delete it" }).click();
+    await page.click("#all");
+    await clean();
+  });
+
   await t.test("finds threads after [[ and notes after ((, and shows the text of a note", async () => {
     const text = page.locator(".cm-content");
     const option = page.locator("li[role=option]");

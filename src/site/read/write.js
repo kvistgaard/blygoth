@@ -6,6 +6,7 @@
 // chooses on the page only changes the settings at its top.
 import { LABELS, copiesOf } from "./count.js";
 import { WHOLE_QUOTE } from "./embeds.js";
+import { ANSWER, GAP, withoutCode } from "./gap-marks.js";
 import { icon } from "./icons.js";
 import { DEVICE_LASTS, challengeOf, challengeOfDevice } from "./note.js";
 import { parsePost, partsOf, withSetting } from "./post.js";
@@ -246,6 +247,29 @@ export function createWriter({ repository, github, textsTogether, startWorkflow,
     fillEditor();
   }
 
+  /** The gaps of a text: how many there are, and where each one ends that has no passage yet. Publish would refuse those. */
+  function gapsOf(text) {
+    const all = [...withoutCode(text).matchAll(GAP)];
+    const open = all.filter(({ 1: shown }) => {
+      const answer = ANSWER.exec(shown);
+      return !answer || !shown.slice(answer.index + answer[0].length).trim();
+    });
+    return { count: all.length, open: open.map(({ 1: shown, index }) => index + "[TK]".length + shown.trimEnd().length) };
+  }
+  const openGaps = () => gapsOf(partsOf(now().source).text).open.length;
+  /** "The gap is open", or that it is filled. */
+  function gapsLine({ count, open }) {
+    if (!open.length) return [count > 1 ? `All ${count} gaps are filled. ` : "The gap is filled. "];
+    return [count > 1 ? `${open.length} of ${count} gaps ${open.length > 1 ? "are" : "is"} open. ` : "The gap is open. ", button("Go to it", goToGap), " "];
+  }
+  /** Leads to the gap. So far only Obsidian can have it filled. */
+  function goToGap() {
+    closeSheet();
+    if (view === "preview") look("live");
+    openPanel(make("p", null, `This gap is still open. In Obsidian, “Fill with AI” fills it.${$("draft").hidden ? "" : " Save the draft first, so that Obsidian has it."} Or write the words yourself, and delete [TK] and [/TK].`));
+    editor.goTo(gapsOf(view === "raw" ? now().source : partsOf(now().source).text).open[0]);
+  }
+
   // What stands around the text.
 
   /** What Publish would read, or the reason why it cannot. */
@@ -458,6 +482,8 @@ export function createWriter({ repository, github, textsTogether, startWorkflow,
       if (!isChanged(work) || isLocked(state)) away.style.visibility = "hidden";
       $("about").append(`A new ${wordFor(work)}. `, away);
     }
+    const gaps = gapsOf(partsOf(work.source).text);
+    if (gaps.count && !isLocked(state)) $("about").append(" ", ...gapsLine(gaps));
     if (!work.file || !library) return;
     const post = library.posts.find(({ file }) => file === work.file);
     const waits = post && isWaiting(post) ? `${post.published ? "A change goes" : "It goes"} online on ${dayAndTime(waitsUntil(post))}. ` : "";
@@ -511,8 +537,9 @@ export function createWriter({ repository, github, textsTogether, startWorkflow,
     const saved = library?.posts.find(({ file }) => file === work.file);
     // A scheduled post can go back to being a draft.
     $("draft").disabled = isBusy || !(isChanged(work) || (saved && isWaiting(saved)));
-    $("publish").disabled = isBusy || !hasText(work) || (Boolean(work.file) && !isChanged(work) && post?.state === "publish");
-    $("publish").querySelector("span").textContent = `${waitsUntil(post) === null ? "Publish" : "Schedule"}${$("draft").hidden ? " the change" : ""}`;
+    const hasGap = openGaps() > 0;
+    $("publish").disabled = isBusy || !hasText(work) || (!hasGap && Boolean(work.file) && !isChanged(work) && post?.state === "publish");
+    $("publish").querySelector("span").textContent = hasGap ? "Fill the gap" : `${waitsUntil(post) === null ? "Publish" : "Schedule"}${$("draft").hidden ? " the change" : ""}`;
     $("next").disabled = $("publish").disabled && $("draft").disabled;
     for (const element of $("note").querySelectorAll("fieldset input, fieldset select, #extras :is(input, button), .tools button")) element.disabled = isLocked(state);
     if (isLocked(state)) $("place").disabled = true;
@@ -1147,7 +1174,7 @@ export function createWriter({ repository, github, textsTogether, startWorkflow,
   // It is empty while only a part of it is typed.
   $("time").addEventListener("change", ({ target }) => { if (target.value) set("publish at", target.value.replace("T", " ")); });
   $("draft").addEventListener("click", () => start("draft"));
-  $("publish").addEventListener("click", () => start("publish"));
+  $("publish").addEventListener("click", () => (openGaps() ? goToGap() : start("publish")));
   // Enter in a field is not a wish to publish.
   $("note").addEventListener("submit", (event) => event.preventDefault());
   addEventListener("storage", (event) => { if (event.key === NOTE) { fillEditor(); onChange(); } });
