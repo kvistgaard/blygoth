@@ -160,13 +160,14 @@ export function createWriter({ repository, github, textsTogether, startWorkflow,
   // What is kept in this browser. `works` are the posts that are being written,
   // `current` is the one on the page, `sending` the one on its way, as it was
   // approved, `filling` the draft whose gaps Claude fills, and `told` says how
-  // the last one ended. `pictures` has the new
-  // ones by name; each is kept apart, by its hash.
+  // the last one ended. Those in `watching` are saved and go online, and `news`
+  // says how that ended. `pictures` has the new ones by name; each is kept
+  // apart, by its hash.
 
   const blank = (networks) => ({ key: crypto.randomUUID(), file: null, base: null, source: withSetting("---\nstate: draft\n---\n", "networks", networks.join(" ")) });
   function read() {
     const { text, ...kept } = JSON.parse(localStorage.getItem(NOTE) ?? "{}");
-    const state = { works: [], current: null, networks: [], pictures: {}, sending: null, filling: null, doomed: [], told: null, ...kept };
+    const state = { works: [], current: null, networks: [], pictures: {}, sending: null, filling: null, watching: [], news: [], doomed: [], told: null, ...kept };
     // As the first version of this page kept it.
     if (state.sending && !state.sending.post) state.sending = null;
     if (!state.works.length) {
@@ -551,9 +552,21 @@ export function createWriter({ repository, github, textsTogether, startWorkflow,
     // A scheduled post can go back to being a draft.
     $("draft").disabled = isBusy || !(isChanged(work) || (saved && isWaiting(saved)));
     const hasGap = openGaps() > 0;
-    $("publish").disabled = isBusy || (hasGap && Boolean(state.filling)) || !hasText(work) || (!hasGap && Boolean(work.file) && !isChanged(work) && post?.state === "publish");
+    const { sending } = state;
+    /** What keeps one from publishing, or nothing. */
+    const obstacle = isFilling ? "Claude is filling the gap."
+      : sending ? (sending.key === work.key ? "It is being saved." : `Your other ${sending.word ?? "text"} is being ${sending.post.source === null ? "deleted" : "saved"}. This one can follow in a moment.`)
+      : !library && work.file ? "Your notes and threads are being read."
+      : !hasText(work) ? "There is no text yet."
+      : hasGap && state.filling ? `Claude is filling a gap in another ${state.filling.word ?? "text"}.`
+      : state.watching.some(({ file }) => file === work.file) ? "It is going online. You can publish a change after that."
+      : !hasGap && work.file && !isChanged(work) && post?.state === "publish" ? (waitsUntil(post) === null ? "This is how it is online, without a change." : "It is scheduled already, without a change.")
+      : "";
+    $("publish").disabled = Boolean(obstacle);
+    $("obstacle").textContent = obstacle;
     $("publish").querySelector("span").textContent = isFilling ? "Filling the gap…" : hasGap ? "Fill the gap" : `${waitsUntil(post) === null ? "Publish" : "Schedule"}${$("draft").hidden ? " the change" : ""}`;
-    $("next").disabled = $("publish").disabled && $("draft").disabled;
+    // What comes next says itself what it waits for.
+    $("next").disabled = !hasText(work);
     for (const element of $("note").querySelectorAll("fieldset input, fieldset select, #extras :is(input, button), .tools button")) element.disabled = isLocked(state);
     if (isLocked(state)) $("place").disabled = true;
   }
@@ -854,10 +867,16 @@ export function createWriter({ repository, github, textsTogether, startWorkflow,
     return held().parts;
   });
 
+  /** How something ended, with what one can do about it. */
+  const outcome = (told, onRead) => [told.words, " ",
+    ...(told.page ? [link(told.page, "Open it"), " "] : []), ...(told.run ? [link(`https://github.com/${repository}/actions/runs/${told.run}`, "See why"), " "] : []),
+    ...(told.needsToken ? [link(`https://github.com/${repository}/settings/secrets/actions/new`, "Add it on GitHub"), " "] : []),
+    ...(told.isUnapproved ? [button("Approve it without the passkey", () => askLine().catch(fail)), " "] : []), button("OK", onRead)];
+
   /** Above the page, because one may read on while the post is on its way. */
   let ticking = null;
   function showState() {
-    const { sending, filling, told } = read();
+    const { sending, filling, watching, news, told } = read();
     $("sent").replaceChildren();
     clearInterval(ticking);
     if (filling) {
@@ -868,8 +887,11 @@ export function createWriter({ repository, github, textsTogether, startWorkflow,
       $("sent").append(`Your ${filling.word} is saved as a draft. Claude is filling the gap, which takes a few minutes: `, time, sending || told ? ". " : ".");
     }
     if (sending?.isToFill) $("sent").append(`Saving your ${sending.word} as a draft. Then Claude fills the gap.`);
-    else if (sending) $("sent").append(sending.isSaved ? `Your ${sending.word ?? "text"} is saved and goes online. This takes a few minutes.` : sending.post.source === null ? "Deleting your draft. This takes about half a minute." : sending.post.pictures.length ? `Saving your ${sending.word ?? "text"} and its pictures. This takes a minute or two.` : `Saving your ${sending.word ?? "text"}. This takes about half a minute.`);
-    else if (told) $("sent").append(told.words, " ", ...(told.page ? [link(told.page, "Open it"), " "] : []), ...(told.run ? [link(`https://github.com/${repository}/actions/runs/${told.run}`, "See why"), " "] : []), ...(told.needsToken ? [link(`https://github.com/${repository}/settings/secrets/actions/new`, "Add it on GitHub"), " "] : []), ...(told.isUnapproved ? [button("Approve it without the passkey", () => askLine().catch(fail)), " "] : []), button("OK", () => change({ told: null })));
+    else if (sending) $("sent").append(sending.post.source === null ? "Deleting your draft. This takes about half a minute." : sending.post.pictures.length ? `Saving your ${sending.word ?? "text"} and its pictures. This takes a minute or two.` : `Saving your ${sending.word ?? "text"}. This takes about half a minute.`);
+    else if (told) $("sent").append(...outcome(told, () => change({ told: null })));
+    const own = (...parts) => $("sent").append($("sent").hasChildNodes() ? make("br") : "", ...parts);
+    if (watching.length) own(watching.length === 1 ? `Your ${watching[0].word} is saved and goes online. This takes a few minutes.` : `${watching.length} texts are saved and go online. This takes a few minutes.`);
+    for (const one of news) own(...outcome(one, () => change({ news: read().news.filter(({ id }) => id !== one.id) })));
   }
 
   /** The run of Publish that the Write workflow started. */
@@ -961,25 +983,46 @@ export function createWriter({ repository, github, textsTogether, startWorkflow,
       }
       if (isOpen) fillEditor();
       else show();
-      if (isRemoval) return { told: { words: "Your draft is deleted." } };
-      if (isDraft) return { told: { words: `Your ${word} is saved as a draft.` } };
-      const time = waitsUntil(parsePost(null, post.source, []));
-      if (time !== null) return { told: { words: `Your ${word} is saved. ${goesOnline(time)}` } };
     }
+    if (isRemoval) return { told: { words: "Your draft is deleted." } };
+    if (isDraft) return { told: { words: `Your ${word} is saved as a draft.` } };
+    const time = waitsUntil(parsePost(null, post.source, []));
+    if (time !== null) return { told: { words: `Your ${word} is saved. ${goesOnline(time)}` } };
+    return { told: null, saved: { run, file: post.file, word } };
+  }
+
+  /** Waits until a saved post is online, and gives what to say then. */
+  async function whenOnline({ run, file, word }) {
     let publishing = await publishRun(run);
     for (let tries = 0; publishing; tries++) {
       const conclusion = await outcomeOf(publishing);
       if (conclusion === "success") {
-        const told = await published(post.file, word);
+        const told = await published(file, word);
         if (library) await openPosts();
-        return { told };
+        return told;
       }
       // Only one run can wait on GitHub: a newer one, such as the regular check, takes its place.
-      if (conclusion !== "cancelled" || tries === most) return { told: { words: `Your ${word} is saved, but publishing had a problem.`, run: publishing } };
+      if (conclusion !== "cancelled" || tries === most) return { words: `Your ${word} is saved, but publishing had a problem.`, run: publishing };
       publishing = await startWorkflow("publish", {});
     }
-    return { told: { words: `Your ${word} is saved. It should be online in a few minutes.` } };
+    return { words: `Your ${word} is saved. It should be online in a few minutes.` };
   }
+
+  /** Follows what is saved until it is online, one after another and in one tab only. The next text can be sent meanwhile. */
+  const watch = () => navigator.locks.request(`${NOTE}:watch`, async () => {
+    for (let [first] = read().watching; first && hasKey(); [first] = read().watching) {
+      let said;
+      try {
+        said = await whenOnline(first);
+      } catch (error) {
+        if (error.status === 401 || !error.status) return fail(error);
+        said = { words: `Your ${first.word} is saved, but it is not known whether it is online.` };
+      }
+      const { watching, news } = read();
+      change({ watching: watching.filter(({ run }) => run !== first.run), news: [...news, { ...said, id: first.run }] });
+    }
+    return undefined;
+  });
 
   /** Why Claude did not fill a gap, as the workflow wrote it down. */
   async function reasonOf(run) {
@@ -1030,10 +1073,10 @@ export function createWriter({ repository, github, textsTogether, startWorkflow,
     const isRemoval = sending.post.source === null;
     const word = isRemoval ? "draft" : sending.word ?? "text";
     try {
-      const { told } = await carryOut(sending);
-      const { doomed } = read();
+      const { told, saved } = await carryOut(sending);
+      const { doomed, watching } = read();
       // After a failure the others stay, too.
-      change({ told, sending: null, doomed: !isRemoval ? doomed : told.run ? [] : doomed.filter(({ file }) => file !== sending.post.file) });
+      change({ told, sending: null, watching: saved ? [...watching, saved] : watching, doomed: !isRemoval ? doomed : told.run ? [] : doomed.filter(({ file }) => file !== sending.post.file) });
     } catch (error) {
       if (error.status === 401 || !error.status) return fail(error);
       change({ sending: null, doomed: [], told: { words: read().sending?.isSaved ? `Your ${word} is saved, but it is not known whether it is online.` : {
@@ -1042,6 +1085,7 @@ export function createWriter({ repository, github, textsTogether, startWorkflow,
         422: `Your ${word} was not sent, because “write.yml” in ${repository} is an older one. Copy the new one from the template of blygoth.`,
       }[error.status] ?? `Your ${word} was not sent: ${error.message}.` } });
     }
+    watch();
     deleteNext();
   });
 
@@ -1087,7 +1131,8 @@ export function createWriter({ repository, github, textsTogether, startWorkflow,
       change({ told: { words: "Nothing was sent, because this device is not approved yet. If the passkey is not found, there is another way.", isUnapproved: true } });
       return closeSheet();
     }
-    change({ told: null, sending: { key: work.key, post, approval, word: wordFor({ ...work, source: source ?? work.source }), isToFill } });
+    // What went well needs no answer.
+    change({ told: null, news: read().news.filter(({ page }) => !page), sending: { key: work.key, post, approval, word: wordFor({ ...work, source: source ?? work.source }), isToFill } });
     if (!chosen && !isToFill) leave();
     send();
     return undefined;
@@ -1285,7 +1330,7 @@ export function createWriter({ repository, github, textsTogether, startWorkflow,
   }
 
   return {
-    send: () => Promise.all([send(), fill()]), prepare,
+    send: () => Promise.all([send(), fill(), watch()]), prepare,
     /** Fetches all that writing needs, before it is asked for. */
     warm: () => (settings?.writing_key ? renew().catch(fail) : undefined),
     async open() { if (await ready()) goOn(); },

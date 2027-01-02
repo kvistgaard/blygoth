@@ -155,6 +155,7 @@ function html(settings, marks) {
 <details id="more"><summary data-icon="down">Hoppers, pin and more</summary><div id="extras"></div></details>
 <fieldset id="timing"><legend>When</legend><p class="pair"><select id="when" aria-label="When it goes online"><option value="">Now</option><option value="later">Later</option></select><input id="time" type="datetime-local" aria-label="Day and time" hidden></p><p id="when-about" class="small"></p></fieldset>
 <p class="ends"><button id="draft" type="button" class="pill">Save draft</button><button id="publish" type="button" class="pill main"><span>Publish</span></button></p>
+<p id="obstacle" class="small" role="status"></p>
 </div>
 </form>
 </section>

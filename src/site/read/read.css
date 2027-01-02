@@ -151,9 +151,10 @@
 #timing .pair { clear: both; margin: 0; }
 #timing select { flex: 0 1 7rem; width: auto; }
 #timing #when-about { margin: .4rem 0 0; }
-#timing #when-about:empty { display: none; }
+#timing #when-about:empty, #obstacle:empty { display: none; }
 #note .ends { display: flex; gap: .8rem; margin: 1rem 0 0; }
 #publish { flex: 1; }
+#obstacle { margin: .6rem 0 0; }
 #sent:empty { display: none; }
 #own-settings { max-height: 12rem; overflow: auto; white-space: pre-wrap; }
 #line, #own-settings { display: block; margin: .6rem 0; padding: .6rem; border: 1px solid var(--rule); border-radius: 3px; background: var(--paper-sunk); overflow-wrap: anywhere; font-size: .85rem; }

@@ -377,7 +377,7 @@ test("the reading page in a browser", { skip: !chromium && "Playwright is not in
       const { file, source } = JSON.parse(inputs.post);
       if (github.deletes && source === null) delete files[`posts/${file}`];
       if (github.keeps) files[`posts/${file}`] = source;
-      return github.notes.length === 1 ? route.abort() : json({ workflow_run_id: "write" });
+      return github.notes.length === 1 ? route.abort() : json({ workflow_run_id: `write-${github.notes.length}` });
     }
     if (name === "actions/workflows/fill.yml/dispatches") {
       (github.fills ??= []).push(request.postDataJSON().inputs.file);
@@ -390,7 +390,10 @@ test("the reading page in a browser", { skip: !chromium && "Playwright is not in
     if (name === "actions/runs/fill/jobs") return json({ jobs: [{ steps: [{ name: "Look for the token", conclusion: github.reason ? "success" : "failure" }] }] });
     if (name.startsWith("actions/runs/write")) return json({ status: "completed", conclusion: github.writing ?? "success", created_at: "2027-01-01T13:00:00Z" });
     if (name === "actions/workflows/publish.yml/runs") return json({ workflow_runs: [{ id: "publish" }] });
-    if (name === "actions/runs/publish") return json({ status: "completed", conclusion: "success" });
+    if (name === "actions/runs/publish") {
+      await github.online?.promise;
+      return json({ status: "completed", conclusion: "success" });
+    }
     if (name.startsWith("actions/runs/")) {
       await github.hold?.promise;
       const conclusion = github.outcomes.shift() ?? "success";
@@ -926,6 +929,45 @@ test("the reading page in a browser", { skip: !chromium && "Playwright is not in
     assert.equal(github.notes.length, before);
     github.keeps = false;
     delete files[place];
+    await page.click("#all");
+    await clean();
+  });
+
+  await t.test("sends the next note while the last one goes online, and says what it waits for", async () => {
+    const main = page.locator("#publish");
+    const says = page.locator("#sent");
+    const before = github.notes.length;
+    const begin = async (words) => {
+      await page.click("#write");
+      if (await page.locator("#new").isVisible()) await page.click("#new");
+      await page.getByText("There is no text yet.").waitFor();
+      await page.locator(".cm-content").click();
+      await page.keyboard.type(words);
+      await page.waitForFunction(() => !document.getElementById("obstacle").textContent);
+    };
+    github.keeps = true;
+    github.online = Promise.withResolvers();
+    await begin("The first of two");
+    await main.click();
+    await says.getByText("Your note is saved and goes online.").waitFor();
+    await begin("The second of two");
+    await main.click();
+    await says.getByText("2 texts are saved and go online.").waitFor();
+    assert.equal(github.notes.length, before + 2);
+    const places = github.notes.slice(before).map(({ post }) => `posts/${JSON.parse(post).file}`);
+    // The same note waits until it is online.
+    await page.click("#mine");
+    await page.locator("#found button.name").filter({ hasText: "The second of two" }).click();
+    await page.getByText("It is going online. You can publish a change after that.").waitFor();
+    assert.equal(await main.isDisabled(), true);
+    github.online.resolve();
+    await page.waitForFunction(() => document.getElementById("sent").textContent.match(/Your note is online\./g)?.length === 2);
+    await page.getByText("This is how it is online, without a change.").waitFor();
+    await says.getByText("OK").first().click();
+    await says.getByText("OK").click();
+    assert.equal(await says.textContent(), "");
+    github.keeps = false;
+    for (const place of places) delete files[place];
     await page.click("#all");
     await clean();
   });
