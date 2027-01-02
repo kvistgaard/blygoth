@@ -59,10 +59,15 @@
 .reading-tools .thumbnails .action { width: 72px; height: 72px; padding: 0; overflow: hidden; }
 .thumbnails img { width: 100%; height: 100%; object-fit: cover; }
 #editor .cm-editor { outline: none; }
-#editor .cm-scroller { font: 1.45rem/2.1rem var(--serif); }
-#editor .cm-content { min-height: 14rem; padding: .8rem 0; caret-color: var(--ink); }
+/* As the text of a note on the blyg (style.css), so that one sees while writing what readers will see. */
+#editor .cm-scroller { font: 1.4rem/2rem var(--serif); }
+#editor .cm-content { min-height: 14rem; padding: 1rem 0; caret-color: var(--ink); }
 #editor.raw .cm-scroller { font: 1rem/1.6rem ui-monospace, monospace; }
 #editor .cm-line { padding: 0; }
+#editor .cm-line.ed-blank { font-size: .8rem; line-height: 1.1rem; }
+#editor .cm-line.ed-space-heading { line-height: 2rem; }
+#editor .cm-line.ed-space-list { line-height: 1.4rem; }
+#editor .cm-line.ed-space-after { line-height: .8rem; }
 #editor .cm-cursor { border-color: var(--ink); }
 #editor .cm-placeholder { color: var(--ink-soft); }
 #editor .cm-tooltip { border: 1px solid var(--rule); border-radius: 3px; background: var(--paper-sunk); color: var(--ink); }
@@ -75,10 +80,15 @@
 #editor .cm-completionDetail { display: block; overflow: hidden; margin: .15rem 0 0; color: var(--ink-soft); font-style: normal; white-space: nowrap; text-overflow: ellipsis; }
 #editor li[aria-selected] .cm-completionDetail { color: inherit; opacity: .75; }
 #editor .cm-tooltip-autocomplete > ul > li[aria-selected] { background: var(--ink); color: var(--page); }
-.ed-h1 { font-size: 2.1rem; line-height: 1.25; }
-.ed-h2 { font-size: 1.8rem; line-height: 1.3; }
-.ed-h3 { font-size: 1.55rem; line-height: 1.35; }
+:is(.ed-h1, .ed-h2, .ed-h3, .ed-h4, .ed-h5, .ed-h6) { line-height: 1.2; }
+.ed-h1 { font-size: 2.3rem; }
+.ed-h2 { font-size: 1.95rem; }
+.ed-h3 { font-size: 1.65rem; }
+.ed-h5 { font-size: 1.25rem; }
+.ed-h6 { font-size: 1.1rem; }
 :is(.ed-h4, .ed-h5, .ed-h6), .ed-strong { font-weight: 600; }
+#editor .cm-line.ed-close-above { padding-top: 2rem; }
+#editor .cm-line.ed-close-below { padding-bottom: .8rem; }
 .ed-em { font-style: italic; }
 .ed-gone { text-decoration: line-through; }
 .ed-code, .ed-block { background: var(--paper-sunk); font-family: ui-monospace, monospace; font-size: 1.1rem; }
@@ -88,15 +98,26 @@
 #shown blockquote.blyg-transclusion:not([data-blyg-origin], .blyg-partial) { margin: 0 0 1.1rem; padding: 0; border: 0; color: inherit; }
 .blyg #shown blockquote.blyg-transclusion:not([data-blyg-origin], .blyg-partial) a { text-decoration-color: var(--ink); text-decoration-thickness: 2px; }
 .ed-quoted { display: block; padding: .2rem 0 .2rem 1.3rem; border-left: 2px solid var(--rule); color: var(--ink-quote); text-decoration: none; }
-#editor .cm-line.ed-quote { padding-left: 1.3rem; border-left: 2px solid var(--rule); color: var(--ink-quote); }
-.ed-bullet { display: inline-block; min-width: .6rem; }
+#editor .cm-line.ed-block { padding: 0 1rem; line-height: 1.6rem; }
+#editor .cm-line.ed-fence { font-size: .5rem; line-height: .8rem; }
+#editor .cm-line.ed-quote { padding-left: calc(1.4rem - 1px); border-left: 2px solid var(--rule); color: var(--ink-quote); }
+/* A list is as far in as a browser puts it, and its signs stand before it. */
+#editor .cm-line.ed-item { padding-left: 40px; }
+#editor .cm-line.ed-deep-2 { padding-left: 80px; }
+#editor .cm-line.ed-deep-3 { padding-left: 120px; }
+#editor .cm-line.ed-deep-4 { padding-left: 160px; }
+#editor .cm-line.ed-first { text-indent: -1.6rem; }
+.ed-sign { display: inline-block; box-sizing: border-box; min-width: 1.6rem; text-align: right; text-indent: 0; }
+.ed-bullet { padding-right: .6rem; }
 .ed-cut { margin: 0 .2rem; padding: 0 .4rem; border: 1px dashed var(--dash); border-radius: 3px; color: var(--ink-soft); font: .85rem/1.3rem var(--sans); white-space: nowrap; user-select: none; }
-.ed-picture { display: block; max-width: 100%; max-height: 22rem; margin: .4rem 0; }
+.ed-picture { display: block; max-width: 100%; margin: 0; }
 #shown { min-height: 14rem; padding: 1rem 0; }
 #shown article { display: block; margin: 0; padding: 0; }
 #shown article::before { content: none; }
-#shown :is(ul, ol) { margin: 0 0 1.1rem; padding-left: 1.4rem; list-style: revert; }
+#shown :is(ul, ol) { margin: 1.4rem 0; padding-left: 40px; list-style: revert; }
+#shown :is(ul, ol) :is(ul, ol) { margin: 0; }
 #shown p { margin: 0 0 1.1rem; }
+#shown h2 { margin: 2rem 0 .8rem; font-size: 1.95rem; }
 #shown li { margin: 0; }
 #note fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
 #note legend, .sheet h2 { margin: 0 0 .6rem; padding: 0; color: var(--ink); font-size: 1.6rem; line-height: 1.3; }
@@ -136,7 +157,7 @@
 #sent:empty { display: none; }
 #own-settings { max-height: 12rem; overflow: auto; white-space: pre-wrap; }
 #line, #own-settings { display: block; margin: .6rem 0; padding: .6rem; border: 1px solid var(--rule); border-radius: 3px; background: var(--paper-sunk); overflow-wrap: anywhere; font-size: .85rem; }
-.ed-title { color: var(--ink-soft); font-size: 2.1rem; }
+.ed-title { color: var(--ink-soft); font-size: 2.3rem; }
 .rows li.part { min-height: 48px; padding-top: 1.2rem !important; border: 0 !important; color: var(--ink-soft); }
 .drafts li.part:first-child { min-height: 0; padding-top: 0 !important; }
 

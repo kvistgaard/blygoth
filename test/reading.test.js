@@ -920,6 +920,40 @@ test("the reading page in a browser", { skip: !chromium && "Playwright is not in
     await clean();
   });
 
+  await t.test("begins a new paragraph with one Enter, where Markdown has paragraphs", async () => {
+    const text = page.locator(".cm-content");
+    const press = async (...keys) => { for (const key of keys) await (key.length > 1 && /^[A-Z]/.test(key) ? page.keyboard.press(key) : page.keyboard.type(key)); };
+    const raw = () => page.evaluate(() => { const { works, current } = JSON.parse(localStorage.getItem("blygoth-note:me/my-blyg")); return works.find(({ key }) => key === current).source.replace(/^---[^]*?\n---\n/, ""); });
+    const held = await page.evaluate(() => localStorage.getItem("blygoth-note:me/my-blyg"));
+    await page.click("#write");
+    for (const [keys, source] of [
+      [["one", "Enter", "two"], "one\n\ntwo"],
+      [["one", "Enter", "Enter", "two"], "one\n\ntwo"],
+      [["one", "Enter", "two", "Home", "Backspace"], "onetwo"],
+      [["one", "Enter", "two", "ArrowUp", "End", "Delete"], "onetwo"],
+      [["one", "Enter", "two", "Home", "ArrowLeft", "!"], "one!\n\ntwo"],
+      [["one", "Enter", "two", "ArrowUp", "ArrowDown", "!"], "one\n\ntwo!"],
+      [["- one", "Enter", "two", "Enter", "Enter", "three"], "- one\n- two\n\nthree"],
+      [["> one", "Enter", "two", "Enter", "Enter", "three"], "> one\n>\n> two\n\nthree"],
+      [["```", "Enter", "a", "Enter", "b", "Enter", "```", "Enter", "c"], "```\na\nb\n```\n\nc"],
+      [["[TK]", "Enter", "sum up", "Enter", "[/TK]", "Enter", "c"], "[TK]\nsum up\n[/TK]\n\nc"],
+    ]) {
+      if (await page.locator("#new").isVisible()) await page.click("#new");
+      await text.click();
+      await press(...keys);
+      assert.equal(await raw(), source, keys.join(" "));
+    }
+    await page.click("#raw");
+    if (await page.locator("#new").isVisible()) await page.click("#new");
+    await page.click("#raw");
+    await text.click();
+    await page.keyboard.press("Control+End");
+    await press("one", "Enter", "two");
+    assert.equal(await raw(), "one\ntwo");
+    await page.evaluate((kept) => localStorage.setItem("blygoth-note:me/my-blyg", kept), held);
+    await page.goto(home);
+  });
+
   await t.test("finds threads after [[ and notes after ((, and shows the text of a note", async () => {
     const text = page.locator(".cm-content");
     const option = page.locator("li[role=option]");

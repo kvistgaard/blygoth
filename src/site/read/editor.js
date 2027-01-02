@@ -51,6 +51,17 @@ class Picture extends WidgetType {
 }
 
 const hidden = Decoration.replace({});
+/** With nothing on it, or only the signs of a quotation. */
+const isBlank = ({ text }) => /^[ \t>]*$/.test(text);
+const isHeading = ({ text }) => /^ {0,3}#{1,6} /.test(text);
+const isItem = ({ text }) => /^[ \t>]*(?:[-*+]|\d+[.)]) /.test(text);
+/** How much space a blank line stands for: what the blyg has between two such parts. */
+function spaceBetween(above, below) {
+  if (isHeading(below)) return "ed-space-heading";
+  const kinds = [above, below].map((line) => isItem(line) && (/^[ \t>]*\d/.test(line.text) ? "1." : "-"));
+  if (kinds[0] !== kinds[1]) return "ed-space-list";
+  return isHeading(above) ? "ed-space-after" : "ed-between";
+}
 
 function decorationsFor(view, { shownFor, addressOf }) {
   const { state } = view;
@@ -59,10 +70,17 @@ function decorationsFor(view, { shownFor, addressOf }) {
   const isNear = (from, to) => view.hasFocus && state.selection.ranges.some((range) => range.from <= to && range.to >= from);
   const isOnLine = (at) => { const line = state.doc.lineAt(at); return isNear(line.from, line.to); };
   const lineClass = (at, name) => marks.push(Decoration.line({ class: name }).range(state.doc.lineAt(at).from));
+  const isHead = (line) => state.selection.ranges.some(({ head }) => head >= line.from && head <= line.to);
   const picture = (from, to, name, words) => { if (!isNear(from, to)) add(from, to, Decoration.replace({ widget: new Picture(name, words, addressOf) })); };
   for (const { from, to } of view.visibleRanges) {
     const code = [];
     syntaxTree(state).iterate({ from, to, enter: ({ name, from: start, to: end }) => { if (/Code/.test(name)) code.push([start, end]); } });
+    // Between paragraphs is only a small space, so that one sees where the next begins.
+    for (let line = state.doc.lineAt(from); ; line = state.doc.line(line.number + 1)) {
+      const isLast = line.number === state.doc.lines;
+      if (!isLast && isBlank(line) && !isHead(line) && !code.some(([a, b]) => a <= line.from && b > line.from)) lineClass(line.from, `ed-blank ${line.number > 1 ? spaceBetween(state.doc.line(line.number - 1), state.doc.line(line.number + 1)) : "ed-between"}`);
+      if (isLast || line.to >= to) break;
+    }
     const own = [];
     for (const match of state.doc.sliceString(from, to).matchAll(WIKI)) {
       const [whole, sign, name, label] = match;
@@ -82,17 +100,51 @@ function decorationsFor(view, { shownFor, addressOf }) {
       const { name, from: start, to: end } = node;
       if (own.some(([a, b]) => a < end && b > start) && /^(?:Link|Image|LinkMark|URL)$/.test(name)) return false;
       const heading = /^ATXHeading(\d)$/.exec(name);
-      if (heading) lineClass(start, `ed-h${heading[1]}`);
+      if (heading) {
+        const line = state.doc.lineAt(start);
+        lineClass(start, `ed-h${heading[1]}`);
+        // Without a blank line, too, the blyg has its space there.
+        if (line.number > 1 && !isBlank(state.doc.line(line.number - 1))) lineClass(start, "ed-close-above");
+        if (line.number < state.doc.lines && !isBlank(state.doc.line(line.number + 1))) lineClass(start, "ed-close-below");
+      }
       else if (name === "HeaderMark" && node.node.parent.name.startsWith("ATX")) {
         if (!isOnLine(start)) add(start, Math.min(end + 1, state.doc.lineAt(end).to), hidden);
       } else if (name === "Blockquote") {
         for (let at = Math.max(start, from); at <= Math.min(end, to);) { lineClass(at, "ed-quote"); at = state.doc.lineAt(at).to + 1; }
       } else if (name === "QuoteMark") {
         if (!isOnLine(start)) add(start, state.doc.sliceString(end, end + 1) === " " ? end + 1 : end, hidden);
-      } else if (name === "ListMark" && /[-*+]/.test(state.doc.sliceString(start, end))) {
-        if (!isNear(start, end)) add(start, end, Decoration.replace({ widget: new Words("•", "ed-bullet") }));
+      } else if (name === "ListItem") {
+        let depth = 0;
+        for (let parent = node.node; parent; parent = parent.parent) if (parent.name === "ListItem") depth++;
+        const first = state.doc.lineAt(start);
+        for (let line = first; line.from <= end; line = state.doc.line(line.number + 1)) {
+          if (line.to >= from && line.from <= to) {
+            lineClass(line.from, `ed-item ed-deep-${Math.min(depth, 4)}`);
+            if (line === first) lineClass(line.from, "ed-first");
+          }
+          if (line.number === state.doc.lines) break;
+        }
+        // The blyg shows by the place how deep an item is, and not by spaces.
+        const indent = /^[ \t]*/.exec(first.text)[0].length;
+        if (indent && !isNear(first.from, first.from + indent - 1)) add(first.from, first.from + indent, hidden);
+      } else if (name === "ListMark") {
+        const after = state.doc.sliceString(end, end + 1) === " " ? end + 1 : end;
+        let depth = -1;
+        for (let parent = node.node; parent; parent = parent.parent) if (parent.name === "ListItem") depth++;
+        if (/[-*+]/.test(state.doc.sliceString(start, end)) && !isNear(start, end)) add(start, after, Decoration.replace({ widget: new Words(["•", "◦"][depth] ?? "▪", "ed-sign ed-bullet") }));
+        else add(start, after, Decoration.mark({ class: "ed-sign" }));
       } else if (name === "FencedCode" || name === "CodeBlock") {
         for (let at = Math.max(start, from); at <= Math.min(end, to);) { lineClass(at, "ed-block"); at = state.doc.lineAt(at).to + 1; }
+        // Its signs are only the edge of the block, unless one is in it.
+        if (name === "FencedCode" && !isNear(start, end)) {
+          const marks = node.node.getChildren("CodeMark");
+          for (const mark of [marks[0], marks.length > 1 ? marks.at(-1) : null]) {
+            if (!mark) continue;
+            const line = state.doc.lineAt(mark.from);
+            lineClass(line.from, "ed-fence");
+            add(line.from, line.to, hidden);
+          }
+        }
         return false;
       } else if (STYLED[name]) {
         add(start, end, Decoration.mark({ class: STYLED[name] }));
@@ -177,20 +229,91 @@ const COMMANDS = {
 };
 
 /** Goes on with a list or a quote on the next line. An empty one ends it, with the blank line that Markdown needs. */
-function nextLine(view) {
+function nextLine(view, { isLive }) {
   const { state } = view;
   const { main } = state.selection;
   const line = state.doc.lineAt(main.head);
   const [sign, quotes, , number, after] = /^((?:> ?)*)(\s*)(?:(\d+)([.)])|[-*+])? */.exec(line.text) ?? [];
   const isList = /(?:[-*+]|\d[.)]) $/.test(sign);
   if (!main.empty || !(quotes || isList) || main.head < line.from + sign.length) return false;
-  if (line.text.length === sign.length) view.dispatch({ changes: { from: line.from, to: line.to, insert: "\n" }, selection: { anchor: line.from + 1 }, userEvent: "input" });
-  else {
-    const insert = `\n${number ? sign.replace(number + after, Number(number) + 1 + after) : sign}`;
+  if (line.text.length === sign.length) {
+    // The quotation goes on above with an empty line, which is not needed any more.
+    const before = line.number > 1 ? state.doc.line(line.number - 1) : null;
+    const { from } = before && /^[ \t]*>[ \t>]*$/.test(before.text) ? before : line;
+    view.dispatch({ changes: { from, to: line.to, insert: "\n" }, selection: { anchor: from + 1 }, userEvent: "input" });
+  } else {
+    const insert = `${isLive && !isList ? `\n${sign.trimEnd()}` : ""}\n${number ? sign.replace(number + after, Number(number) + 1 + after) : sign}`;
     view.dispatch({ changes: { from: main.head, insert }, selection: { anchor: main.head + insert.length }, userEvent: "input", scrollIntoView: true });
   }
   return true;
 }
+
+/** Whether the cursor is in what is asked for in a gap, where a line is only a line. */
+function isInRequest(state, at) {
+  for (let number = state.doc.lineAt(at).number; number > 0; number--) {
+    const [mark] = /^\[(?:\/?TK\]|=)/.exec(state.doc.line(number).text) ?? [];
+    if (mark) return mark === "[TK]";
+  }
+  return false;
+}
+const isInside = (state, at, names) => {
+  for (let node = syntaxTree(state).resolveInner(at, -1); node; node = node.parent) if (names.test(node.name)) return true;
+  return false;
+};
+
+/** Enter begins a new paragraph, which Markdown wants a blank line for. */
+function nextParagraph(view) {
+  const { state } = view;
+  const { from, to } = state.selection.main;
+  const line = state.doc.lineAt(from);
+  const fence = syntaxTree(state).resolveInner(from, -1);
+  // Behind the last signs of a code block it is over.
+  const isAfterCode = fence.name === "CodeMark" && fence.to === from && fence.parent.name === "FencedCode" && fence.from > fence.parent.from;
+  if (state.readOnly || isInRequest(state, from) || (!isAfterCode && isInside(state, from, /Code|^ListItem$|^Table$|^HTMLBlock$/))) return false;
+  const isNew = !line.text.slice(0, from - line.from).trim();
+  const above = line.number > 1 ? state.doc.line(line.number - 1) : null;
+  // It is a new paragraph already, also for those who press Enter twice.
+  if (isNew && from === to && !line.text.trim() && (!above || isBlank(above))) return true;
+  const insert = isNew && above && !isBlank(above) ? "\n" : "\n\n";
+  const spaces = /^[ \t]*/.exec(state.doc.sliceString(to, state.doc.lineAt(to).to))[0].length;
+  view.dispatch({ changes: { from, to: to + spaces, insert }, selection: { anchor: from + insert.length }, userEvent: "input", scrollIntoView: true });
+  return true;
+}
+
+/** At the edge of a paragraph, one key joins it with the one before or after it, as one Enter parted them. */
+const joinParagraphs = (isForward) => ({ state, dispatch }) => {
+  const { main } = state.selection;
+  const line = state.doc.lineAt(main.head);
+  const number = line.number + (isForward ? 1 : -1);
+  if (state.readOnly || !main.empty || main.head !== (isForward ? line.to : line.from) || number < 1 || number > state.doc.lines) return false;
+  const between = state.doc.line(number);
+  if (between.text.trim() || (isForward ? between.to === state.doc.length : between.from === 0) || isInCode(state, main.head)) return false;
+  dispatch(state.update({ changes: isForward ? { from: main.head, to: between.to + 1 } : { from: between.from - 1, to: main.head }, userEvent: isForward ? "delete.forward" : "delete.backward", scrollIntoView: true }));
+  return true;
+};
+
+/** The blank line between two paragraphs, where words would join them. */
+function isBetween(state, at) {
+  const line = state.doc.lineAt(at);
+  if (line.text.trim() || line.number === 1 || line.number === state.doc.lines) return false;
+  return state.doc.line(line.number - 1).text.trim() && state.doc.line(line.number + 1).text.trim() && !isInCode(state, at);
+}
+/** The cursor goes over it, to the side it was going to. */
+const overBetween = EditorState.transactionFilter.of((change) => {
+  const { main, ranges } = change.newSelection;
+  const { startState: state } = change;
+  if (change.docChanged || !change.selection || ranges.length > 1 || !main.empty || !isBetween(state, main.head)) return change;
+  const { number } = state.doc.lineAt(main.head);
+  const isDown = state.selection.main.head < main.head;
+  return [change, { selection: { anchor: isDown ? state.doc.line(number + 1).from : state.doc.line(number - 1).to } }];
+});
+const vertically = (isDown) => (view) => {
+  const { main } = view.state.selection;
+  const next = view.moveVertically(main, isDown);
+  if (!main.empty || !isBetween(view.state, next.head)) return false;
+  view.dispatch({ selection: EditorSelection.create([view.moveVertically(next, isDown)]), userEvent: "select", scrollIntoView: true });
+  return true;
+};
 
 /** A link or a note right before the cursor goes as a whole, because its signs are hidden there. It is undone alone, which an event called “delete” is not. */
 function deleteReference({ state, dispatch }) {
@@ -308,9 +431,14 @@ export function createEditor({ parent, nonce, suggest, shownFor, addressOf, onCh
           { key: "Mod-Shift-z", run: (target) => { redo(target); return true; } },
           // Before the one of CodeMirror, which takes back a selection.
           { key: "Mod-u", run: ({ state }) => { if (!state.readOnly) onChoose(); return true; } },
-          ...completionKeymap, ...(isLive ? [{ key: "Backspace", run: deleteReference }] : []), { key: "Enter", run: nextLine }, ...defaultKeymap, ...historyKeymap,
+          ...completionKeymap, { key: "Enter", run: (target) => nextLine(target, { isLive }) },
+          ...(isLive ? [
+            { key: "Backspace", run: deleteReference }, { key: "Backspace", run: joinParagraphs(false) }, { key: "Delete", run: joinParagraphs(true) },
+            { key: "Enter", run: nextParagraph }, { key: "ArrowDown", run: vertically(true) }, { key: "ArrowUp", run: vertically(false) },
+          ] : []),
+          ...defaultKeymap, ...historyKeymap,
         ]),
-        ...(isLive ? [liveView({ shownFor, addressOf })] : []),
+        ...(isLive ? [liveView({ shownFor, addressOf }), overBetween] : []),
         EditorView.updateListener.of(({ docChanged, state }) => { if (docChanged) onChange(state.doc.toString()); }),
       ] }));
       parent.classList.toggle("raw", !isLive);
