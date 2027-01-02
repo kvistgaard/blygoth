@@ -1,5 +1,12 @@
-// What the Obsidian plugin asks an AI to fill a gap, and where the answer goes.
+// What an AI is asked to fill a gap, and where the answer goes: for the Obsidian
+// plugin, and for the Fill workflow (src/publish/fill.js).
 import { ANSWER, GAP, withoutCode } from "../publish/gap-marks.js";
+
+/** How Claude Code is started: it can only search the web and read pages there. */
+export const CLAUDE_WORDS = [
+  "--print", "--output-format", "stream-json", "--verbose", "--include-partial-messages", "--tools", "WebSearch,WebFetch", "--allowedTools", "WebSearch,WebFetch", "--strict-mcp-config", "--setting-sources", "user",
+  "--disable-slash-commands", "--no-session-persistence", "--system-prompt", "You write a missing passage of a blog post in the voice of its author. What you write becomes part of the post and is not a reply to anyone.",
+];
 
 const HERE = "<<< WRITE THIS PASSAGE >>>";
 const TOP = /^---[ \t]*\r?\n([\s\S]*?\n)---[ \t]*\r?\n/;

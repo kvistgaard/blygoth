@@ -531,11 +531,7 @@ function askClaude(request, onStep) {
     const file = findClaude();
     // Windows runs a .cmd file, which npm and others make, only through its shell. None of these words needs more than quotes there.
     const isScript = /\.cmd$/i.test(file);
-    const words = [
-      "--print", "--output-format", "stream-json", "--verbose", "--include-partial-messages", "--tools", "WebSearch,WebFetch", "--allowedTools", "WebSearch,WebFetch", "--strict-mcp-config", "--setting-sources", "user",
-      "--disable-slash-commands", "--no-session-persistence", "--system-prompt", "You write a missing passage of a blog post in the voice of its author. What you write becomes part of the post and is not a reply to anyone.",
-    ];
-    const claude = spawn(isScript ? `"${file}"` : file, isScript ? words.map((word) => `"${word}"`) : words, {
+    const claude = spawn(isScript ? `"${file}"` : file, isScript ? CLAUDE_WORDS.map((word) => `"${word}"`) : CLAUDE_WORDS, {
       cwd: tmpdir(), windowsHide: true, shell: isScript,
     });
     const limit = setTimeout(() => {
@@ -1254,7 +1250,14 @@ function pathFromRegistry(answer, env) {
 
 // ---- src/obsidian/fill.js
 
-// What the Obsidian plugin asks an AI to fill a gap, and where the answer goes.
+// What an AI is asked to fill a gap, and where the answer goes: for the Obsidian
+// plugin, and for the Fill workflow (src/publish/fill.js).
+
+/** How Claude Code is started: it can only search the web and read pages there. */
+const CLAUDE_WORDS = [
+  "--print", "--output-format", "stream-json", "--verbose", "--include-partial-messages", "--tools", "WebSearch,WebFetch", "--allowedTools", "WebSearch,WebFetch", "--strict-mcp-config", "--setting-sources", "user",
+  "--disable-slash-commands", "--no-session-persistence", "--system-prompt", "You write a missing passage of a blog post in the voice of its author. What you write becomes part of the post and is not a reply to anyone.",
+];
 
 const HERE = "<<< WRITE THIS PASSAGE >>>";
 const TOP = /^---[ \t]*\r?\n([\s\S]*?\n)---[ \t]*\r?\n/;

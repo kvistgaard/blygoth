@@ -159,13 +159,14 @@ export function createWriter({ repository, github, textsTogether, startWorkflow,
 
   // What is kept in this browser. `works` are the posts that are being written,
   // `current` is the one on the page, `sending` the one on its way, as it was
-  // approved, and `told` says how the last one ended. `pictures` has the new
+  // approved, `filling` the draft whose gaps Claude fills, and `told` says how
+  // the last one ended. `pictures` has the new
   // ones by name; each is kept apart, by its hash.
 
   const blank = (networks) => ({ key: crypto.randomUUID(), file: null, base: null, source: withSetting("---\nstate: draft\n---\n", "networks", networks.join(" ")) });
   function read() {
     const { text, ...kept } = JSON.parse(localStorage.getItem(NOTE) ?? "{}");
-    const state = { works: [], current: null, networks: [], pictures: {}, sending: null, doomed: [], told: null, ...kept };
+    const state = { works: [], current: null, networks: [], pictures: {}, sending: null, filling: null, doomed: [], told: null, ...kept };
     // As the first version of this page kept it.
     if (state.sending && !state.sending.post) state.sending = null;
     if (!state.works.length) {
@@ -180,7 +181,7 @@ export function createWriter({ repository, github, textsTogether, startWorkflow,
   const now = () => { const { works, current } = read(); return works.find(({ key }) => key === current); };
   const hasText = (work) => Boolean(partsOf(work.source).text.trim());
   const isChanged = (work) => (work.file ? work.source !== work.from : hasText(work));
-  const isLocked = ({ sending, current } = read()) => Boolean(sending && !sending.isSaved && sending.key === current);
+  const isLocked = ({ sending, filling, current } = read()) => Boolean((sending && !sending.isSaved && sending.key === current) || filling?.file === current);
 
   /** Saves what is written. The editor has it already unless `isOutside`. */
   function keep(source, { isOutside = false, isTyping = false } = {}) {
@@ -262,17 +263,23 @@ export function createWriter({ repository, github, textsTogether, startWorkflow,
     if (!open.length) return [count > 1 ? `All ${count} gaps are filled. ` : "The gap is filled. "];
     return [count > 1 ? `${open.length} of ${count} gaps ${open.length > 1 ? "are" : "is"} open. ` : "The gap is open. ", button("Go to it", goToGap), " "];
   }
-  /** Leads to the gap. So far only Obsidian can have it filled. */
   function goToGap() {
-    closeSheet();
     if (view === "preview") look("live");
-    const isSaved = Boolean(now().file) && !isChanged(now());
-    openPanel(
-      make("p", null, "Nothing fills this gap yet: this page can't do it. Press “Fill with AI” in Obsidian, or write the words yourself and delete [TK] and [/TK]."),
-      make("p", null, isSaved ? "Your text is saved on GitHub." : $("draft").hidden ? "Your changes are only in this browser." : "Your text is only in this browser. Save it as a draft, so that Obsidian can get it."),
-    );
-    if (!isSaved && !$("draft").disabled && !$("draft").hidden) $("panel").lastElementChild.prepend(button("Save draft", () => { closePanel(); start("draft"); }), " ");
     editor.goTo(gapsOf(view === "raw" ? now().source : partsOf(now().source).text).open[0]);
+  }
+  /** Saves the text as a draft, if it isn't yet, and lets Claude write into its open gaps there. */
+  function fillGaps() {
+    const { text } = partsOf(now().source);
+    if (read().filling) return;
+    closeSheet();
+    if ([...withoutCode(text).matchAll(GAP)].some(({ 1: shown }) => !shown.replace(/\[=[^]*/, "").trim())) {
+      change({ told: { words: "Write between [TK] and [/TK] what you want." } });
+      goToGap();
+    } else if (isChanged(now())) start("draft", null, { isToFill: true });
+    else {
+      change({ told: null, filling: { file: now().file, word: wordFor(now()), since: Date.now() } });
+      fill();
+    }
   }
 
   // What stands around the text.
@@ -537,14 +544,15 @@ export function createWriter({ repository, github, textsTogether, startWorkflow,
     if (view === "preview" && library) showPreview(post, problem);
     editor?.lock(isLocked(state));
     // A new post can be sent before the others are read.
-    const isBusy = Boolean(state.sending) || (!library && Boolean(work.file));
+    const isFilling = state.filling?.file === work.key;
+    const isBusy = Boolean(state.sending) || isFilling || (!library && Boolean(work.file));
     $("draft").hidden = Boolean(library?.posts.find(({ file }) => file === work.file)?.published);
     const saved = library?.posts.find(({ file }) => file === work.file);
     // A scheduled post can go back to being a draft.
     $("draft").disabled = isBusy || !(isChanged(work) || (saved && isWaiting(saved)));
     const hasGap = openGaps() > 0;
-    $("publish").disabled = isBusy || !hasText(work) || (!hasGap && Boolean(work.file) && !isChanged(work) && post?.state === "publish");
-    $("publish").querySelector("span").textContent = hasGap ? "Fill the gap" : `${waitsUntil(post) === null ? "Publish" : "Schedule"}${$("draft").hidden ? " the change" : ""}`;
+    $("publish").disabled = isBusy || (hasGap && Boolean(state.filling)) || !hasText(work) || (!hasGap && Boolean(work.file) && !isChanged(work) && post?.state === "publish");
+    $("publish").querySelector("span").textContent = isFilling ? "Filling the gap…" : hasGap ? "Fill the gap" : `${waitsUntil(post) === null ? "Publish" : "Schedule"}${$("draft").hidden ? " the change" : ""}`;
     $("next").disabled = $("publish").disabled && $("draft").disabled;
     for (const element of $("note").querySelectorAll("fieldset input, fieldset select, #extras :is(input, button), .tools button")) element.disabled = isLocked(state);
     if (isLocked(state)) $("place").disabled = true;
@@ -847,11 +855,21 @@ export function createWriter({ repository, github, textsTogether, startWorkflow,
   });
 
   /** Above the page, because one may read on while the post is on its way. */
+  let ticking = null;
   function showState() {
-    const { sending, told } = read();
+    const { sending, filling, told } = read();
     $("sent").replaceChildren();
-    if (sending) $("sent").append(sending.isSaved ? `Your ${sending.word ?? "text"} is saved and goes online. This takes a few minutes.` : sending.post.source === null ? "Deleting your draft. This takes about half a minute." : sending.post.pictures.length ? `Saving your ${sending.word ?? "text"} and its pictures. This takes a minute or two.` : `Saving your ${sending.word ?? "text"}. This takes about half a minute.`);
-    else if (told) $("sent").append(told.words, " ", ...(told.page ? [link(told.page, "Open it"), " "] : []), ...(told.run ? [link(`https://github.com/${repository}/actions/runs/${told.run}`, "See why"), " "] : []), ...(told.isUnapproved ? [button("Approve it without the passkey", () => askLine().catch(fail)), " "] : []), button("OK", () => change({ told: null })));
+    clearInterval(ticking);
+    if (filling) {
+      const time = make("span");
+      const tick = () => { const seconds = Math.max(0, Math.floor((Date.now() - filling.since) / 1000)); time.textContent = `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`; };
+      tick();
+      ticking = setInterval(tick, 1000);
+      $("sent").append(`Your ${filling.word} is saved as a draft. Claude is filling the gap, which takes a few minutes: `, time, sending || told ? ". " : ".");
+    }
+    if (sending?.isToFill) $("sent").append(`Saving your ${sending.word} as a draft. Then Claude fills the gap.`);
+    else if (sending) $("sent").append(sending.isSaved ? `Your ${sending.word ?? "text"} is saved and goes online. This takes a few minutes.` : sending.post.source === null ? "Deleting your draft. This takes about half a minute." : sending.post.pictures.length ? `Saving your ${sending.word ?? "text"} and its pictures. This takes a minute or two.` : `Saving your ${sending.word ?? "text"}. This takes about half a minute.`);
+    else if (told) $("sent").append(told.words, " ", ...(told.page ? [link(told.page, "Open it"), " "] : []), ...(told.run ? [link(`https://github.com/${repository}/actions/runs/${told.run}`, "See why"), " "] : []), ...(told.needsToken ? [link(`https://github.com/${repository}/settings/secrets/actions/new`, "Add it on GitHub"), " "] : []), ...(told.isUnapproved ? [button("Approve it without the passkey", () => askLine().catch(fail)), " "] : []), button("OK", () => change({ told: null })));
   }
 
   /** The run of Publish that the Write workflow started. */
@@ -934,6 +952,13 @@ export function createWriter({ repository, github, textsTogether, startWorkflow,
       change({ ...withoutSent(sending), sending: { ...sending, run, isSaved: true } });
       if (library) await openPosts();
       // Another text that is open stays as it is, with its cursor.
+      const draft = sending.isToFill && library?.posts.find(({ file }) => file === post.file);
+      if (draft) {
+        change({ filling: { file: post.file, word, since: Date.now() } });
+        if (isOpen) turnTo(workOn(draft));
+        fill();
+        return { told: null };
+      }
       if (isOpen) fillEditor();
       else show();
       if (isRemoval) return { told: { words: "Your draft is deleted." } };
@@ -955,6 +980,41 @@ export function createWriter({ repository, github, textsTogether, startWorkflow,
     }
     return { told: { words: `Your ${word} is saved. It should be online in a few minutes.` } };
   }
+
+  /** Waits until Claude has filled the gaps of a draft, in one tab only, and takes the new text. */
+  const fill = () => navigator.locks.request(`${NOTE}:fill`, async () => {
+    const { filling } = read();
+    if (!filling || !hasKey()) return;
+    const { file, word } = filling;
+    let told;
+    try {
+      let { run } = filling;
+      if (!run) {
+        run = await startWorkflow("fill", { file });
+        change({ filling: { ...filling, run } });
+      }
+      const isDone = await outcomeOf(run) === "success";
+      // It may have filled one gap and not the next.
+      if (await prepare()) await openPosts();
+      if (isDone) told = { words: `The gap is filled. Read the text before you publish your ${word}.` };
+      else {
+        const { jobs } = await github(`actions/runs/${run}/jobs`);
+        const hasNoToken = jobs.some(({ steps }) => steps?.some(({ name, conclusion }) => name === "Look for the token" && conclusion === "failure"));
+        told = hasNoToken
+          ? { words: "The gap is not filled, because GitHub has no token for your Claude plan yet. In a terminal, “claude setup-token” gives one. Save it under the name CLAUDE_CODE_OAUTH_TOKEN.", needsToken: true }
+          : { words: "The gap is not filled.", run };
+      }
+    } catch (error) {
+      if (error.status === 401 || !error.status) return fail(error);
+      told = { words: `The gap is not filled. ${error.status === 404 ? `${repository} has no workflow “fill.yml” yet.` : error.status === 403 ? "The key may not start workflows. On GitHub, set its permission Actions to “Read and write”." : `${error.message}.`}` };
+    }
+    change({ filling: null, told });
+    const post = library?.posts.find((one) => one.file === file);
+    const { works, current } = read();
+    if (post && current === file) turnTo(workOn(post));
+    // Opened again later, it comes from GitHub.
+    else change({ works: works.filter(({ key }) => key !== file) });
+  });
 
   /** In one tab only. Without a connection, the post waits until the page is opened again. */
   const send = () => navigator.locks.request(`${NOTE}:work`, async () => {
@@ -980,7 +1040,7 @@ export function createWriter({ repository, github, textsTogether, startWorkflow,
   });
 
   /** Sends what is written, with this state; null deletes the draft, or the one `chosen` in the list. */
-  async function start(state, chosen = null) {
+  async function start(state, chosen = null, { isToFill = false } = {}) {
     const { sending, pictures } = read();
     const work = chosen ?? now();
     const isRemoval = state === null;
@@ -1021,8 +1081,8 @@ export function createWriter({ repository, github, textsTogether, startWorkflow,
       change({ told: { words: "Nothing was sent, because this device is not approved yet. If the passkey is not found, there is another way.", isUnapproved: true } });
       return closeSheet();
     }
-    change({ told: null, sending: { key: work.key, post, approval, word: wordFor({ ...work, source: source ?? work.source }) } });
-    if (!chosen) leave();
+    change({ told: null, sending: { key: work.key, post, approval, word: wordFor({ ...work, source: source ?? work.source }), isToFill } });
+    if (!chosen && !isToFill) leave();
     send();
     return undefined;
   }
@@ -1179,7 +1239,7 @@ export function createWriter({ repository, github, textsTogether, startWorkflow,
   // It is empty while only a part of it is typed.
   $("time").addEventListener("change", ({ target }) => { if (target.value) set("publish at", target.value.replace("T", " ")); });
   $("draft").addEventListener("click", () => start("draft"));
-  $("publish").addEventListener("click", () => (openGaps() ? goToGap() : start("publish")));
+  $("publish").addEventListener("click", () => (openGaps() ? fillGaps() : start("publish")));
   // Enter in a field is not a wish to publish.
   $("note").addEventListener("submit", (event) => event.preventDefault());
   addEventListener("storage", (event) => { if (event.key === NOTE) { fillEditor(); onChange(); } });
@@ -1219,7 +1279,7 @@ export function createWriter({ repository, github, textsTogether, startWorkflow,
   }
 
   return {
-    send, prepare,
+    send: () => Promise.all([send(), fill()]), prepare,
     /** Fetches all that writing needs, before it is asked for. */
     warm: () => (settings?.writing_key ? renew().catch(fail) : undefined),
     async open() { if (await ready()) goOn(); },

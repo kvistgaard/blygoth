@@ -375,8 +375,18 @@ test("the reading page in a browser", { skip: !chromium && "Playwright is not in
       // As the workflow does.
       const { file, source } = JSON.parse(inputs.post);
       if (github.deletes && source === null) delete files[`posts/${file}`];
+      if (github.keeps) files[`posts/${file}`] = source;
       return github.notes.length === 1 ? route.abort() : json({ workflow_run_id: "write" });
     }
+    if (name === "actions/workflows/fill.yml/dispatches") {
+      (github.fills ??= []).push(request.postDataJSON().inputs.file);
+      return json({ workflow_run_id: "fill" });
+    }
+    if (name === "actions/runs/fill") {
+      await github.held?.promise;
+      return json({ status: "completed", conclusion: github.hasToken ? "success" : "failure" });
+    }
+    if (name === "actions/runs/fill/jobs") return json({ jobs: [{ steps: [{ name: "Look for the token", conclusion: "failure" }] }] });
     if (name.startsWith("actions/runs/write")) return json({ status: "completed", conclusion: github.writing ?? "success", created_at: "2027-01-01T13:00:00Z" });
     if (name === "actions/workflows/publish.yml/runs") return json({ workflow_runs: [{ id: "publish" }] });
     if (name === "actions/runs/publish") return json({ status: "completed", conclusion: "success" });
@@ -873,18 +883,39 @@ test("the reading page in a browser", { skip: !chromium && "Playwright is not in
     await page.keyboard.insertText("Before\n\n[TK]\nOne\n[/TK]\n\n[TK]\nTwo\n[= a model, 2027-01-01T09:00:00Z]\nDone\n[/TK]\n");
     await about.getByText("1 of 2 gaps is open.").waitFor();
     assert.equal(await main.innerText(), "Fill the gap");
-    const before = github.notes.length;
+    const sent = () => JSON.parse(github.notes.at(-1).post);
     await page.click("#preview");
-    await main.click();
-    await page.getByText("Nothing fills this gap yet").waitFor();
+    await about.getByRole("button", { name: "Go to it" }).click();
     assert.equal(await page.locator("#live").getAttribute("aria-pressed"), "true");
-    // The cursor is in the gap.
-    await page.keyboard.insertText("\n[=]\nFilled");
+
+    // The text is saved first, then Claude fills the gap in it. Without a token, the page says what is missing.
+    github.keeps = true;
+    await main.click();
+    await page.getByText("GitHub has no token for your Claude plan yet").waitFor();
+    assert.match(sent().source, /state: draft/);
+    assert.deepEqual(github.fills, [sent().file]);
+    assert.equal(await main.innerText(), "Fill the gap");
+
+    // It is saved already, so it is only filled. The text cannot be changed meanwhile.
+    const before = github.notes.length;
+    github.held = Promise.withResolvers();
+    await main.click();
+    await page.getByText("Claude is filling the gap, which takes a few minutes: 0:01").waitFor();
+    assert.equal(await main.innerText(), "Filling the gap…");
+    assert.equal(await main.isDisabled(), true);
+    assert.equal(await page.locator(".cm-content").getAttribute("aria-readonly"), "true");
+    const place = `posts/${sent().file}`;
+    files[place] = files[place].replace("One\n", "One\n[= claude-opus-5-6, 2027-01-01T09:00:00Z]\nFilled by Claude\n");
+    github.hasToken = true;
+    github.held.resolve();
+    await page.getByText("The gap is filled. Read the text before you publish your note.").waitFor();
     await about.getByText("All 2 gaps are filled.").waitFor();
+    assert.match(await page.locator(".cm-content").innerText(), /Filled by Claude/);
     assert.equal(await main.innerText(), "Publish");
+    assert.equal(await main.isDisabled(), false);
     assert.equal(github.notes.length, before);
-    await about.getByRole("button", { name: "Delete" }).click();
-    await about.getByRole("button", { name: "Yes, delete it" }).click();
+    github.keeps = false;
+    delete files[place];
     await page.click("#all");
     await clean();
   });

@@ -1,0 +1,24 @@
+name: blygoth fill
+description: Let Claude Code write the open gaps of a post, and save it as a draft
+inputs:
+  file:
+    description: The name of the file in the folder posts
+    required: true
+  token:
+    description: The token that `claude setup-token` gives
+    required: true
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      run: npm install --prefix "$RUNNER_TEMP/claude" --no-audit --no-fund --loglevel=error @anthropic-ai/claude-code@2
+    - shell: bash
+      env:
+        FILE: ${{ inputs.file }}
+        CLAUDE_CODE_OAUTH_TOKEN: ${{ inputs.token }}
+        BLYG_MESSAGE: ${{ runner.temp }}/message.txt
+      run: CLAUDE="$RUNNER_TEMP/claude/node_modules/.bin/claude" node "$GITHUB_ACTION_PATH/../bin/blygoth.js" fill "$FILE"
+    # Also what was filled before something went wrong.
+    - if: ${{ !cancelled() }}
+      shell: bash
+      run: if [ -f "$RUNNER_TEMP/message.txt" ]; then bash "$GITHUB_ACTION_PATH/../scripts/save.sh" . posts "$(cat "$RUNNER_TEMP/message.txt")"; fi

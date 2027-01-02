@@ -22,7 +22,7 @@
 import { HEAD, copiesOf } from "../crosspost/count.js";
 import { TARGET } from "../crosspost/text.js";
 import { locateClaude, pathFromRegistry } from "./claude.js";
-import { answerIn, changesFor, examplesFrom, gapsIn, readable, requestFor, signed, sourcesOf, stepIn } from "./fill.js";
+import { CLAUDE_WORDS, answerIn, changesFor, examplesFrom, gapsIn, readable, requestFor, signed, sourcesOf, stepIn } from "./fill.js";
 import { isPicture, pictureAt, pictureLine, picturesFor, restOf } from "./pictures.js";
 
 const { EditorSuggest, MarkdownView, Modal, Notice, Platform, Plugin, TFile, debounce, editorInfoField, moment } = require("obsidian");
@@ -534,11 +534,7 @@ function askClaude(request, onStep) {
     const file = findClaude();
     // Windows runs a .cmd file, which npm and others make, only through its shell. None of these words needs more than quotes there.
     const isScript = /\.cmd$/i.test(file);
-    const words = [
-      "--print", "--output-format", "stream-json", "--verbose", "--include-partial-messages", "--tools", "WebSearch,WebFetch", "--allowedTools", "WebSearch,WebFetch", "--strict-mcp-config", "--setting-sources", "user",
-      "--disable-slash-commands", "--no-session-persistence", "--system-prompt", "You write a missing passage of a blog post in the voice of its author. What you write becomes part of the post and is not a reply to anyone.",
-    ];
-    const claude = spawn(isScript ? `"${file}"` : file, isScript ? words.map((word) => `"${word}"`) : words, {
+    const claude = spawn(isScript ? `"${file}"` : file, isScript ? CLAUDE_WORDS.map((word) => `"${word}"`) : CLAUDE_WORDS, {
       cwd: tmpdir(), windowsHide: true, shell: isScript,
     });
     const limit = setTimeout(() => {

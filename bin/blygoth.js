@@ -2,7 +2,7 @@
 // Everything blygoth does, from a terminal or a timed job.
 import { execFile } from "node:child_process";
 import { existsSync } from "node:fs";
-import { appendFile, mkdtemp, readFile } from "node:fs/promises";
+import { appendFile, mkdtemp, readFile, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { promisify } from "node:util";
@@ -15,6 +15,7 @@ import { webmentionIo } from "../src/mentions/inbox.js";
 import { EXTENSION, NAME, describeMentions } from "../src/mentions/metadata.js";
 import { describeOwnBlyg } from "../src/mentions/verify.js";
 import { createFetcher } from "../src/net/fetch.js";
+import { askClaude, fillFile } from "../src/publish/fill.js";
 import { receive } from "../src/publish/receive.js";
 import { publish, readPublished } from "../src/publish/publish.js";
 import { annotations, consoleLines, stateOfPosts, summary } from "../src/publish/report.js";
@@ -40,6 +41,7 @@ const USAGE = `Usage:
   blygoth new [thread]       start a note, or a note that belongs to a thread
   blygoth new --thread       start a thread
   blygoth receive            save the post in POST, if POST_APPROVAL shows that its author approved it
+  blygoth fill <file>        let Claude Code write the open gaps of a post
   blygoth publish            write what changed in the posts to BLYG_FOLDER
   blygoth next               show in how many seconds a scheduled post is due, if that is soon
   blygoth share              send copies and mentions of posts that are online
@@ -190,6 +192,15 @@ async function main([command, ...names], env) {
   } else if (command === "receive") {
     const toPublish = await receive(sourceOf(env), JSON.parse(env.POST || "null"), env.POST_APPROVAL, { readPart });
     if (env.GITHUB_OUTPUT) await appendFile(env.GITHUB_OUTPUT, `publish=${toPublish ? "yes" : "no"}\n`);
+  } else if (command === "fill" && argument) {
+    await fillFile(sourceOf(env), argument, {
+      ask: (request) => askClaude(request, { env, onStep: (step) => console.log(step) }),
+      // For the commit, also when a later gap goes wrong.
+      onFilled: async (filled) => {
+        console.log(`Filled: ${filled.at(-1).asked}`);
+        if (env.BLYG_MESSAGE) await writeFile(env.BLYG_MESSAGE, `Fill a gap in ${argument}\n\n${filled.map(({ asked, model }) => `Instruction: “${asked}”\nModel: ${model}`).join("\n\n")}\n`);
+      },
+    });
   } else if (command === "publish") {
     await publishNow(context);
   } else if (command === "share") {
