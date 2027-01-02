@@ -141,7 +141,7 @@ function html(settings, marks) {
 </div>
 <form id="note" hidden>
 <div class="top"><button type="button" class="icon back" data-icon="back" aria-label="Back"></button>
-<p class="where"><select id="place" aria-label="Where it belongs"></select><button id="drafts" type="button" hidden>Drafts</button><button id="new" type="button" hidden>New</button></p>
+<p class="where"><select id="place" aria-label="Where it belongs"></select><button id="drafts" type="button" hidden>Drafts</button><button id="scheduled" type="button" hidden>Scheduled</button><button id="new" type="button" hidden>New</button></p>
 <span class="modes" role="group" aria-label="View"><button id="live" type="button">Live</button><button id="raw" type="button">Raw</button><button id="preview" type="button">Preview</button></span>
 <button id="next" type="button" class="pill main">Next</button></div>
 <p id="about" class="small"></p>

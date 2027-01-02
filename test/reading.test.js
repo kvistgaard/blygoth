@@ -862,6 +862,18 @@ test("the reading page in a browser", { skip: !chromium && "Playwright is not in
     await page.click("#mine");
     const entry = page.locator("#found button.name").filter({ hasText: "For later" });
     await entry.waitFor();
+    // The same while one writes, beside the drafts.
+    await page.click("#write");
+    assert.equal(await page.locator("#scheduled").textContent(), "Scheduled (1)");
+    await page.click("#scheduled");
+    assert.match((await page.locator("#panel li").allTextContents()).join("|"), /^Scheduled\|For laterOn Sat,? 31 Jan, 10:30$/);
+    await page.click("#drafts");
+    assert.equal(await page.locator("#panel").getByText("For later").count(), 0);
+    await page.click("#scheduled");
+    await page.locator("#panel").getByRole("button", { name: "For later" }).click();
+    await page.locator("#about").getByText("It goes online on Sat").waitFor();
+    assert.equal(await page.locator("#scheduled").isVisible(), false); // it is the one on the page
+    await page.click("#mine");
     assert.match(await page.locator("#found li").filter({ hasText: "For later" }).locator(".small").textContent(), /^On Sat,? 31 Jan, 10:30$/);
     await entry.click();
     await page.locator("#about").getByText("It goes online on Sat").waitFor();

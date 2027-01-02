@@ -160,7 +160,7 @@
 #line, #own-settings { display: block; margin: .6rem 0; padding: .6rem; border: 1px solid var(--rule); border-radius: 3px; background: var(--paper-sunk); overflow-wrap: anywhere; font-size: .85rem; }
 .ed-title { color: var(--ink-soft); font-size: 2.3rem; }
 .rows li.part { min-height: 48px; padding-top: 1.2rem !important; border: 0 !important; color: var(--ink-soft); }
-.drafts li.part:first-child { min-height: 0; padding-top: 0 !important; }
+.unsent li.part:first-child { min-height: 0; padding-top: 0 !important; }
 
 /* The app. */
 .app svg { display: block; flex: none; fill: currentColor; }
@@ -261,8 +261,9 @@ button.name:hover { text-decoration: var(--pencil) underline 1px; text-underline
 .reading-tools #note #place { width: auto; max-width: 100%; padding: 0; border: 0; text-overflow: ellipsis; margin-left: -4px; field-sizing: content; }
 .where { display: flex; flex: 1; gap: 1rem; justify-content: space-between; min-width: 0; }
 .reading-tools .where { margin: 0; }
-#drafts { margin-left: auto; white-space: nowrap; }
-#drafts, #new, .modes button { min-height: 44px; padding: 0; border: 0; background: none; color: var(--ink-soft); font: inherit; cursor: pointer; }
+#scheduled, #drafts { white-space: nowrap; }
+#place { margin-right: auto; }
+#scheduled, #drafts, #new, .modes button { min-height: 44px; padding: 0; border: 0; background: none; color: var(--ink-soft); font: inherit; cursor: pointer; }
 .modes { display: flex; gap: 1.2rem; }
 .modes button[aria-pressed="true"] { color: var(--ink); text-decoration: underline 1px; text-underline-offset: .35rem; }
 #note .top { display: flex; align-items: center; }

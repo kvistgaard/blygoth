@@ -519,7 +519,7 @@ export function createWriter({ repository, github, textsTogether, startWorkflow,
     lists = null;
     if (!editor) return;
     if (library) showShelf();
-    showDrafts();
+    showUnsent();
   }
 
   function show({ isTyping = false } = {}) {
@@ -630,29 +630,45 @@ export function createWriter({ repository, github, textsTogether, startWorkflow,
     const scheduled = posts.filter(isWaiting).sort((a, b) => waitsUntil(a) - waitsUntil(b));
     const others = posts.filter((post) => !isWaiting(post));
     const drafts = others.filter(({ published }) => !published);
-    const list = [
-      ...heading("Not finished", begun),
-      ...begun.map((work) => (doomed.has(work.file) ? gone(captionFor(work)) : row(captionFor(work), "Not sent yet", () => { turnTo(work); goWriting(); },
-        work.file ? removal(library?.posts.find(({ file }) => file === work.file)) : () => throwAway(work.key), work.file ?? work.key))),
-      ...heading("Scheduled", scheduled),
-      ...scheduled.map((post) => row(post.caption ?? post.name, `${post.published ? "A change, on" : "On"} ${dayAndTime(waitsUntil(post))}`, () => open(post))),
-      ...heading("Drafts", drafts),
-      ...drafts.slice(0, MOST_LISTED).map((post) => (doomed.has(post.file) ? gone(post.caption ?? post.name) : row(post.caption ?? post.name, post.problem ? "It has a problem" : "Draft", () => open(post), removal(post), post.file))),
-    ];
-    return { list, state: JSON.stringify([begun, scheduled.map(({ sha }) => sha), drafts.map(({ sha }) => sha), [...doomed]]), count: begun.length + scheduled.length + drafts.length, online: others.filter(({ published }) => published) };
+    return {
+      drafts: {
+        list: [
+          ...heading("Not finished", begun),
+          ...begun.map((work) => (doomed.has(work.file) ? gone(captionFor(work)) : row(captionFor(work), "Not sent yet", () => { turnTo(work); goWriting(); },
+            work.file ? removal(library?.posts.find(({ file }) => file === work.file)) : () => throwAway(work.key), work.file ?? work.key))),
+          ...heading("Drafts", drafts),
+          ...drafts.slice(0, MOST_LISTED).map((post) => (doomed.has(post.file) ? gone(post.caption ?? post.name) : row(post.caption ?? post.name, post.problem ? "It has a problem" : "Draft", () => open(post), removal(post), post.file))),
+        ],
+        count: begun.length + drafts.length, state: JSON.stringify([begun, drafts.map(({ sha }) => sha), [...doomed]]),
+      },
+      scheduled: {
+        list: [
+          ...heading("Scheduled", scheduled),
+          ...scheduled.map((post) => row(post.caption ?? post.name, `${post.published ? "A change, on" : "On"} ${dayAndTime(waitsUntil(post))}`, () => open(post))),
+        ],
+        count: scheduled.length, state: JSON.stringify(scheduled.map(({ sha }) => sha)),
+      },
+      online: others.filter(({ published }) => published),
+    };
   }
   /** The same while one writes, without the text that is open. */
   const besides = () => {
     const work = now();
     return pending((_, { key, file }) => (key ? key !== work.key : file !== work.file));
   };
-  function showDrafts() {
-    const { list, count, state } = besides();
-    $("drafts").hidden = !count;
-    $("drafts").textContent = `Drafts (${count})`;
-    const shown = $("panel").querySelector(".drafts");
+  const LISTS = { drafts: "Drafts", scheduled: "Scheduled" };
+  /** How many there are of each, and the list that is open. */
+  function showUnsent() {
+    const unsent = besides();
+    for (const [name, words] of Object.entries(LISTS)) {
+      $(name).hidden = !unsent[name].count;
+      $(name).textContent = `${words} (${unsent[name].count})`;
+    }
+    const shown = $("panel").querySelector(".unsent");
+    if (!shown) return;
+    const { list, count, state } = unsent[shown.dataset.name];
     // Only when something changed, because a question may be open there.
-    if (!shown || shown.dataset.state === state) return;
+    if (shown.dataset.state === state) return;
     if (!count) return closePanel();
     shown.dataset.state = state;
     // A question that is open stays open.
@@ -660,17 +676,19 @@ export function createWriter({ repository, github, textsTogether, startWorkflow,
     shown.replaceChildren(...list);
     for (const entry of list) if (asked.includes(entry.dataset.id)) entry.querySelector(".quiet button").click();
   }
-  function askDraft() {
-    if ($("panel").querySelector(".drafts")) return closePanel();
-    openPanel(make("ul", "rows drafts"));
-    return showDrafts();
+  function openList(name) {
+    if ($("panel").querySelector(".unsent")?.dataset.name === name) return closePanel();
+    const list = make("ul", "rows unsent");
+    list.dataset.name = name;
+    openPanel(list);
+    return showUnsent();
   }
 
   function showShelf() {
     $("shelf").hidden = false;
     const wanted = $("search").value.trim().toLowerCase();
-    const { list, online } = pending((text) => !wanted || text.toLowerCase().includes(wanted));
-    $("found").replaceChildren(...list,
+    const { scheduled, drafts, online } = pending((text) => !wanted || text.toLowerCase().includes(wanted));
+    $("found").replaceChildren(...scheduled.list, ...drafts.list,
       ...heading("Online", online),
       ...online.slice(0, MOST_LISTED).map((post) => row(post.caption ?? post.name, `${post.kind === "thread" ? "Thread" : "Note"}, ${new Date(post.published.created).toLocaleDateString("en-GB", { dateStyle: "medium" })}`, () => open(post))),
     );
@@ -1281,7 +1299,7 @@ export function createWriter({ repository, github, textsTogether, startWorkflow,
   });
   for (const name of ["live", "raw"]) $(name).addEventListener("click", () => look(name));
   $("preview").addEventListener("click", async () => { if (await prepare()) look("preview"); });
-  $("drafts").addEventListener("click", askDraft);
+  for (const name of Object.keys(LISTS)) $(name).addEventListener("click", () => openList(name));
   $("new").addEventListener("click", begin);
   $("next").addEventListener("click", () => { document.activeElement?.blur(); openSheet("sheet"); });
   $("search").addEventListener("input", showShelf);
